@@ -44,7 +44,28 @@ Every classic Stellar account is controlled by an Ed25519 key. A large enough qu
 
 The same run replayed the signed authorization (refused: `Error(Auth, ExistingValue)`) and tried a transfer signed by a different ML-DSA key (refused: `Error(Auth, InvalidAction)`). Full record: `deployments/testnet-e2e.json`.
 
-Mainnet deployment: not yet. It will be listed here with its transaction hashes.
+## Live on mainnet
+
+| What | Value |
+| --- | --- |
+| Factory | [`CAWBADD2BOGOIUPXXAF34ESOGBFEFRP6VP64JYUTH7DT4D3MCEHRLJC7`](https://stellar.expert/explorer/public/contract/CAWBADD2BOGOIUPXXAF34ESOGBFEFRP6VP64JYUTH7DT4D3MCEHRLJC7) |
+| Vault wasm hash | `ab4ae28465785c606e2bcda07e5e4ed0ca6b97e03ec52d2296099abdf8d73b15` (same as testnet and as `wasm/`) |
+| Factory wasm hash | `eaf8ed484d762af14b9e3b97493b4c95a9a2f7282efd36e70a33b1df652ac8eb` |
+| Vault code uploaded | [`a3a6151e…946a`](https://stellar.expert/explorer/public/tx/a3a6151e7246eedeadae04d510f6e43c17b48f58188d13e28059d78c994e946a) |
+| Factory code uploaded | [`35afd3d7…9b65`](https://stellar.expert/explorer/public/tx/35afd3d7a232d430683eadf8854a2e92b157abcda35fbfc38f1d89f9857f9b65) |
+| Factory created | [`693406a6…d832`](https://stellar.expert/explorer/public/tx/693406a6f005f0ba1ccc4199076fdd6229e99fad070a69f4069739017fc5d832) |
+
+Smoke test with small amounts (`npm run smoke:mainnet`, record in `deployments/mainnet-smoke.json`), vault [`CDNSZ7SY…NEIB`](https://stellar.expert/explorer/public/contract/CDNSZ7SYYCXI3LXJHSQGPAES5REB2IQCHTXQVENYQ7RI4WZYB4UPNEIB):
+
+| Step | Transaction |
+| --- | --- |
+| Vault deployed through the factory | [`06580262…7710`](https://stellar.expert/explorer/public/tx/0658026212b699a7426efc46a7f71efaed3144bdd63d497a16d36591e4157710) |
+| 3 XLM deposited into the vault | [`d00e6311…9d2a`](https://stellar.expert/explorer/public/tx/d00e6311321a0b6c6c1b16033480e908e1b88d9911c723cbaa7b0ba4e8cb9d2a) |
+| 1 XLM sent out with an ML-DSA-65 signature | [`354b001f…b5f8`](https://stellar.expert/explorer/public/tx/354b001f5fba4b9af7e331a4e518c02a105c3c769b791257a05034b5d961b5f8) |
+| Replay of that authorization | refused: `Error(Auth, ExistingValue)` |
+| 0.5 XLM swapped to USDC on Soroswap, ML-DSA-65 signed | [`a5eb267d…f8ab`](https://stellar.expert/explorer/public/tx/a5eb267de2459c2d903e9d586e9680c0cca1c7225cccdea0119c93f32be2f8ab) |
+| USDC swapped back to XLM | [`59720d06…9c10`](https://stellar.expert/explorer/public/tx/59720d0617966351e96fd3630a7453dcd2f5aa1fdfae2f20c41f5665eaee9c10) |
+| Vault emptied with an ML-DSA-65 signature | [`6e184977…9c1f`](https://stellar.expert/explorer/public/tx/6e18497766c9aa1785ead30d1ccd303855f5a58368a32b7a5ee031c7dba69c1f) |
 
 ## How to run
 
@@ -89,6 +110,7 @@ The committed `wasm/` files are byte-identical to a fresh build: CI rebuilds the
 ```bash
 npm run deploy:testnet    # creates and funds a deployer key, writes deployments/testnet.json
 npm run deploy:mainnet    # prints a deployer address and waits until you fund it
+npm run smoke:mainnet     # small-amount check with the deployer as courier: vault, ML-DSA transfer, replay, swaps
 ```
 
 The deployer secret is written to `.env`, which is git-ignored. See `.env.example`.
@@ -145,8 +167,8 @@ Honest list of what exists today and what does not:
 - [x] Vault and factory contracts, tested, deployed on testnet
 - [x] ML-DSA-65 authorization signing in JavaScript (`core/steq-core.mjs`), proven end to end on testnet
 - [x] Chrome extension: create or restore a wallet, lock and unlock, deploy the vault, receive, send, exchange deposits, courier rotation, seed reveal, side panel and full page. Driven end to end in Chrome against testnet.
-- [x] Swaps through Soroswap from the vault, with slippage control, price impact and quote expiry. Tested on testnet from the extension and from `npm run e2e:testnet`. Token list today: XLM and USDC. On mainnet the same code uses Soroswap's mainnet router; it will be tested there once the mainnet factory is deployed.
-- [ ] Mainnet deployment: the network switch shows mainnet as not deployed until it is
+- [x] Swaps through Soroswap from the vault, with slippage control, price impact and quote expiry. Tested on testnet from the extension and from `npm run e2e:testnet`, and on mainnet with `npm run smoke:mainnet`. Token list today: XLM and USDC.
+- [x] Mainnet deployment: factory live, vault deploy, ML-DSA-65 transfer, replay refusal and Soroswap swaps verified on mainnet with small amounts
 - [ ] Chrome Web Store listing
 - [ ] Incoming transfers in the Activity tab (today it lists what this wallet sent; incoming funds show in the balance)
 

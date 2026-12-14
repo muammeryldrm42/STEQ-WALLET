@@ -6,7 +6,7 @@ import type { NetworkName } from './messages';
  */
 export const FACTORY: Record<NetworkName, string | null> = {
   testnet: 'CB4EIOBXB2XUJ67QLRA2XDRHK36CNIAYTDWRDEXRPITGPNNDP6FZYHJR',
-  mainnet: null,
+  mainnet: 'CAWBADD2BOGOIUPXXAF34ESOGBFEFRP6VP64JYUTH7DT4D3MCEHRLJC7',
 };
 
 /** Minimum courier balance before the wallet lets it pay for a vault deployment, in XLM. */

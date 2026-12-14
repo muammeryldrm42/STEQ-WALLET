@@ -6,6 +6,7 @@ import { Send } from './Send';
 import { Receive } from './Receive';
 import { Swap } from './Swap';
 import { MoveFunds } from './MoveFunds';
+import { AccountButton, Accounts } from './Accounts';
 import { Activity, Assets, Security } from './Tabs';
 
 type Tab = 'assets' | 'activity' | 'security';
@@ -31,12 +32,25 @@ function IconButton({ label, onClick, children }: { label: string; onClick: () =
   );
 }
 
-function Header({ state, wide, onNetwork, onLock }: { state: WalletState; wide: boolean; onNetwork: (n: NetworkName) => void; onLock: () => void }) {
+function Header({
+  state,
+  wide,
+  onNetwork,
+  onLock,
+  onAccounts,
+}: {
+  state: WalletState;
+  wide: boolean;
+  onNetwork: (n: NetworkName) => void;
+  onLock: () => void;
+  onAccounts: () => void;
+}) {
   return (
     <header className={`flex flex-wrap items-center justify-between gap-3 ${wide ? 'border-b border-line px-8 py-4' : 'px-4 pt-4 pb-3'}`}>
       <div className="flex items-center gap-3">
         <Wordmark />
         {wide && <span className="text-[13px] text-mute">Quantum-safe Stellar wallet</span>}
+        <AccountButton name={state.accountName} onClick={onAccounts} />
       </div>
       <div className="flex items-center gap-1.5">
         <label className="relative">
@@ -140,6 +154,22 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
   const [tab, setTab] = useState<Tab>('assets');
   const [modal, setModal] = useState<'send' | 'receive' | 'swap' | 'move' | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [accountsOpen, setAccountsOpen] = useState(false);
+  const [vaultOnly, setVaultOnlyState] = useState(() => {
+    try {
+      return localStorage.getItem('steq.vaultOnly') === '1';
+    } catch {
+      return false;
+    }
+  });
+  const setVaultOnly = (v: boolean) => {
+    setVaultOnlyState(v);
+    try {
+      localStorage.setItem('steq.vaultOnly', v ? '1' : '0');
+    } catch {
+      /* storage unavailable: keep it for this page only */
+    }
+  };
 
   const load = useCallback(async () => {
     try {
@@ -156,7 +186,7 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
     void load();
     const t = setInterval(() => document.visibilityState === 'visible' && void load(), 20_000);
     return () => clearInterval(t);
-  }, [load, state.network, refreshKey]);
+  }, [load, state.network, state.accountId, refreshKey]);
 
   const refresh = () => setRefreshKey((k) => k + 1);
 
@@ -172,6 +202,17 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
         await call({ type: 'lock' });
         onStateChange();
       }}
+      onAccounts={() => setAccountsOpen(true)}
+    />
+  );
+  const accountsModal = accountsOpen && (
+    <Accounts
+      onClose={() => setAccountsOpen(false)}
+      onChanged={() => {
+        setOverview(null);
+        onStateChange();
+        refresh();
+      }}
     />
   );
 
@@ -179,6 +220,7 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
     return (
       <div className="min-h-screen">
         {header}
+        {accountsModal}
         <div className="flex flex-col items-center gap-3 px-6 py-16 text-center text-mute">
           {error ? (
             <>
@@ -202,8 +244,9 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
     return (
       <div className="min-h-screen">
         {header}
+        {accountsModal}
         <div className={wide ? 'mx-auto max-w-xl pt-6' : ''}>
-          <Setup overview={overview} network={state.network} onChanged={refresh} />
+          <Setup overview={overview} network={state.network} accountId={state.accountId} onChanged={refresh} />
         </div>
       </div>
     );
@@ -213,22 +256,55 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
   // Small XLM amounts are fee money (maybe a deliberate top-up); only flag real deposits.
   const deposits = overview.courierAssets.filter((a) => a.code !== 'XLM' || Number(a.amount) > 25);
 
+  const vaultXlm = overview.assets.find((a) => a.code === 'XLM')?.amount ?? '0';
+  const totalXlm = overview.totals?.find((a) => a.code === 'XLM')?.amount ?? vaultXlm;
+  const headline = vaultOnly
+    ? overview.totalUsd !== null
+      ? usd(overview.totalUsd)
+      : `${amountText(vaultXlm)} XLM`
+    : overview.totalUsdAll !== null && overview.totalUsdAll !== undefined
+      ? usd(overview.totalUsdAll)
+      : `${amountText(totalXlm)} XLM`;
+
   const balanceCard = (
     <Card className={`flex flex-col gap-3.5 ${wide ? 'p-6' : 'p-5'}`}>
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex flex-col gap-0.5">
-          <span className="text-xs text-mute">Vault</span>
-          <span className="flex items-center gap-2 font-mono text-[13px]">
-            {short(overview.vault)}
-            <CopyButton text={overview.vault} />
-          </span>
+      <div className="flex items-start justify-between gap-2">
+        {vaultOnly ? (
+          <div className="flex flex-col gap-0.5">
+            <span className="text-xs text-mute">Vault</span>
+            <span className="flex items-center gap-2 font-mono text-[13px]">
+              {short(overview.vault)}
+              <CopyButton text={overview.vault} />
+            </span>
+          </div>
+        ) : (
+          <div className="flex flex-col gap-0.5">
+            <span className="text-xs text-mute">Total balance</span>
+            <span className="text-[13px] text-soft">Vault + courier</span>
+          </div>
+        )}
+        <div className="flex items-center gap-2">
+          {vaultOnly && <ShieldBadge />}
+          <button
+            type="button"
+            aria-pressed={vaultOnly}
+            onClick={() => setVaultOnly(!vaultOnly)}
+            title={vaultOnly ? 'Show vault + courier' : 'Show the vault only'}
+            className={`flex h-8 items-center gap-1.5 rounded-full border px-3 text-xs font-medium ${vaultOnly ? 'border-accent bg-accent/15 text-accent' : 'border-line2 bg-bg text-soft hover:text-ink'}`}
+          >
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z" />
+            </svg>
+            Vault
+          </button>
         </div>
-        <ShieldBadge />
       </div>
-      <span className={`font-display font-semibold tracking-tight ${wide ? 'text-5xl' : 'text-4xl'}`}>
-        {overview.totalUsd !== null ? usd(overview.totalUsd) : `${amountText(overview.assets[0]?.amount ?? '0')} XLM`}
+      <span className={`font-display font-semibold tracking-tight ${wide ? 'text-5xl' : 'text-4xl'}`}>{headline}</span>
+      <span className="text-xs text-mute">
+        {vaultOnly
+          ? 'Every spend from this vault needs a post-quantum ML-DSA-65 signature.'
+          : `Vault ${amountText(vaultXlm)} XLM · Courier ${amountText(overview.courierXlm ?? '0')} XLM. Only the vault is quantum-safe.`}
       </span>
-      <span className="text-xs text-mute">Every spend from this vault needs a post-quantum ML-DSA-65 signature.</span>
     </Card>
   );
 
@@ -317,7 +393,7 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
         ))}
       </div>
       <div className="pt-2">
-        {tab === 'assets' && <Assets overview={overview} network={state.network} />}
+        {tab === 'assets' && <Assets overview={overview} network={state.network} vaultOnly={vaultOnly} />}
         {tab === 'activity' && <Activity explorer={state.explorer} refreshKey={refreshKey} />}
         {tab === 'security' && (
           <Security
@@ -362,6 +438,7 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
           </aside>
         </main>
         {modals}
+        {accountsModal}
       </div>
     );
   }
@@ -377,6 +454,7 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
         {tabs}
       </div>
       {modals}
+      {accountsModal}
     </div>
   );
 }

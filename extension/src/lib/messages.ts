@@ -32,6 +32,17 @@ export interface WalletState {
   autoLockMin: number;
   explorer: string;
   lockedUntil: number | null;
+  accountId: string;
+  accountName: string;
+}
+
+export interface AccountSummary {
+  id: string;
+  name: string;
+  imported: boolean;
+  active: boolean;
+  vault: string | null;
+  xlm: string | null; // vault + courier XLM on the current network
 }
 
 export interface Overview {
@@ -44,6 +55,9 @@ export interface Overview {
   assets: AssetBalance[];
   courierAssets: { code: string; amount: string }[];
   totalUsd: number | null;
+  /** vault + courier, per asset, and in USD */
+  totals: { code: string; amount: string; usd: number | null }[];
+  totalUsdAll: number | null;
   pricesFrom: string | null;
 }
 
@@ -93,6 +107,13 @@ export type Request =
   | { type: 'rotateCourier' }
   | { type: 'findCourier' }
   | { type: 'depositLimits' }
+  | { type: 'listAccounts' }
+  | { type: 'selectAccount'; id: string }
+  | { type: 'addAccount'; name?: string }
+  | { type: 'importAccount'; mnemonic: string; password: string; name?: string }
+  | { type: 'renameAccount'; id: string; name: string }
+  | { type: 'removeAccount'; id: string }
+  | { type: 'fundFromAccount'; fromId: string; amount: string }
   | { type: 'deposit'; code: string; amount: string }
   | { type: 'revealSeed'; password: string }
   | { type: 'setAutoLock'; minutes: number }

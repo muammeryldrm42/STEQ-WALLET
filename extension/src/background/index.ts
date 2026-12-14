@@ -27,7 +27,24 @@ interface Meta {
   history: Record<NetworkName, HistoryItem[]>;
   failed: { count: number; until: number };
   slippageBps: number;
+  // Accounts. The top-level courierIndex / vault / history above always hold the
+  // ACTIVE account's values; the other accounts keep theirs in this list.
+  accounts: Account[];
+  activeAccount: string;
 }
+
+interface Account {
+  id: string;
+  name: string;
+  seedId: string; // 'primary' or the id of an imported seed
+  index: number; // ML-DSA key index; courier keys start at index * 1000 (SEP-0005)
+  courierIndex: Record<NetworkName, number>;
+  vault: Record<NetworkName, string | null>;
+  history: Record<NetworkName, HistoryItem[]>;
+}
+
+const PRIMARY = 'primary';
+const COURIER_STRIDE = 1000;
 
 const DEFAULT_META: Meta = {
   network: 'testnet',
@@ -38,13 +55,30 @@ const DEFAULT_META: Meta = {
   history: { testnet: [], mainnet: [] },
   failed: { count: 0, until: 0 },
   slippageBps: 50,
+  accounts: [],
+  activeAccount: 'a0',
 };
 
 // ---------- storage ----------
 
 async function getMeta(): Promise<Meta> {
   const { meta } = await chrome.storage.local.get('meta');
-  return { ...DEFAULT_META, ...(meta ?? {}) };
+  const m: Meta = { ...DEFAULT_META, ...(meta ?? {}) };
+  if (!m.accounts.length) {
+    // Wallets created before multi-account support become "Account 1".
+    m.accounts = [{ id: 'a0', name: 'Account 1', seedId: PRIMARY, index: 0, courierIndex: m.courierIndex, vault: m.vault, history: m.history }];
+    m.activeAccount = 'a0';
+  }
+  return m;
+}
+
+function activeAccount(meta: Meta): Account {
+  return meta.accounts.find((a) => a.id === meta.activeAccount) ?? meta.accounts[0];
+}
+
+/** The account list with the active account's live values filled in. */
+function accountsSynced(meta: Meta): Account[] {
+  return meta.accounts.map((a) => (a.id === meta.activeAccount ? { ...a, courierIndex: meta.courierIndex, vault: meta.vault, history: meta.history } : a));
 }
 
 async function setMeta(patch: Partial<Meta>): Promise<Meta> {
@@ -61,23 +95,56 @@ async function hasWallet(): Promise<boolean> {
 // The unlocked phrase lives in session storage (RAM only) so the service
 // worker can restart without forcing a new unlock. A cached copy of the
 // derived seed is kept in this worker's memory.
-let cachedSeed: Uint8Array | null = null;
+const cachedSeeds = new Map<string, Uint8Array>();
 
 async function unlockedPhrase(): Promise<string | null> {
   const { phrase } = await chrome.storage.session.get('phrase');
   return phrase ?? null;
 }
 
-async function seed(): Promise<Uint8Array> {
-  if (cachedSeed) return cachedSeed;
-  const phrase = await unlockedPhrase();
+async function phraseFor(seedId: string): Promise<string> {
+  if (seedId === PRIMARY) {
+    const phrase = await unlockedPhrase();
+    if (!phrase) throw new Error('wallet is locked');
+    return phrase;
+  }
+  const { phrases } = await chrome.storage.session.get('phrases');
+  const phrase = (phrases as Record<string, string> | undefined)?.[seedId];
   if (!phrase) throw new Error('wallet is locked');
-  cachedSeed = seedFromMnemonic(phrase) as Uint8Array;
-  return cachedSeed;
+  return phrase;
+}
+
+async function seedFor(seedId: string): Promise<Uint8Array> {
+  const hit = cachedSeeds.get(seedId);
+  if (hit) return hit;
+  const s = seedFromMnemonic(await phraseFor(seedId)) as Uint8Array;
+  cachedSeeds.set(seedId, s);
+  return s;
+}
+
+/** Seed of the active account. */
+async function seed(): Promise<Uint8Array> {
+  return seedFor(activeAccount(await getMeta()).seedId);
+}
+
+/** Courier key number i of the active account. */
+async function courierAt(i: number) {
+  const acct = activeAccount(await getMeta());
+  return courierKeypair(await seedFor(acct.seedId), acct.index * COURIER_STRIDE + i);
+}
+
+/** Decrypts imported seeds into session storage after the main password check. */
+async function unlockExtras(password: string) {
+  const { extraKeystores } = await chrome.storage.local.get('extraKeystores');
+  const phrases: Record<string, string> = {};
+  for (const [id, box] of Object.entries((extraKeystores ?? {}) as Record<string, unknown>)) {
+    phrases[id] = await open(box, password);
+  }
+  await chrome.storage.session.set({ phrases });
 }
 
 async function lock() {
-  cachedSeed = null;
+  cachedSeeds.clear();
   pending.clear();
   await chrome.storage.session.clear();
   await chrome.alarms.clear('autolock');
@@ -106,9 +173,10 @@ chrome.runtime.onStartup.addListener(() => {
 
 async function keysFor(network: NetworkName) {
   const meta = await getMeta();
-  const s = await seed();
-  const courier = courierKeypair(s, meta.courierIndex[network]);
-  const vk = vaultKeys(s, 0) as { publicKey: Uint8Array; secretKey: Uint8Array };
+  const acct = activeAccount(meta);
+  const s = await seedFor(acct.seedId);
+  const courier = courierKeypair(s, acct.index * COURIER_STRIDE + meta.courierIndex[network]);
+  const vk = vaultKeys(s, acct.index) as { publicKey: Uint8Array; secretKey: Uint8Array };
   return { meta, courier, vk };
 }
 
@@ -208,6 +276,8 @@ async function handle(req: Request): Promise<unknown> {
         autoLockMin: meta.autoLockMin,
         explorer: networkConfig(meta.network).explorer,
         lockedUntil: meta.failed.until > Date.now() ? meta.failed.until : null,
+        accountId: activeAccount(meta).id,
+        accountName: activeAccount(meta).name,
       };
       return state;
     }
@@ -224,7 +294,7 @@ async function handle(req: Request): Promise<unknown> {
       await chrome.storage.local.set({ keystore });
       await setMeta({ ...DEFAULT_META });
       await chrome.storage.session.set({ phrase });
-      cachedSeed = null;
+      cachedSeeds.clear();
       await touch();
       return true;
     }
@@ -240,7 +310,8 @@ async function handle(req: Request): Promise<unknown> {
         const phrase = await open(keystore, req.password);
         await setMeta({ failed: { count: 0, until: 0 } });
         await chrome.storage.session.set({ phrase });
-        cachedSeed = null;
+        await unlockExtras(req.password);
+        cachedSeeds.clear();
         await touch();
         return true;
       } catch (e) {
@@ -279,6 +350,13 @@ async function handle(req: Request): Promise<unknown> {
         return { code: b.code, name: b.name, decimals: b.decimals, amount, price, usd: price === null ? null : Number(amount) * price };
       });
       const priced = assets.filter((a) => a.usd !== null);
+      const cb = courierBalances as { code: string; units: bigint; decimals: number }[];
+      const totals = (vaultBalances as { code: string; decimals: number; units: bigint }[]).map((b) => {
+        const units = b.units + (cb.find((c) => c.code === b.code)?.units ?? 0n);
+        const amount = fmt(units, b.decimals);
+        const price = (prices as Record<string, { usd: number }>)[b.code]?.usd ?? null;
+        return { code: b.code, amount, usd: price === null ? null : Number(amount) * price };
+      });
       const keepUnits = BigInt(Math.round(w.COURIER_KEEP_XLM * 1e7));
       const courierCourierUnits = courierUnits === null ? 0n : (courierUnits as bigint);
       const minUnits = BigInt(COURIER_MIN_XLM * 1e7);
@@ -294,6 +372,8 @@ async function handle(req: Request): Promise<unknown> {
           .filter((b) => b.units > 0n)
           .map((b) => ({ code: b.code, amount: fmt(b.units, b.decimals) })),
         totalUsd: priced.length ? priced.reduce((s, a) => s + (a.usd ?? 0), 0) : null,
+        totals,
+        totalUsdAll: totals.some((x) => x.usd !== null) ? totals.reduce((s, x) => s + (x.usd ?? 0), 0) : null,
         pricesFrom: priced.length ? 'Reflector oracle' : null,
       };
       return overview;
@@ -436,10 +516,9 @@ async function handle(req: Request): Promise<unknown> {
     case 'rotateCourier': {
       const meta = await getMeta();
       const network = meta.network;
-      const s = await seed();
       const oldIndex = meta.courierIndex[network];
-      const oldCourier = courierKeypair(s, oldIndex);
-      const newCourier = courierKeypair(s, oldIndex + 1);
+      const oldCourier = await courierAt(oldIndex);
+      const newCourier = await courierAt(oldIndex + 1);
       const { server, cfg } = await net(network);
       // Never switch to a courier that cannot pay fees: that would leave the vault with no way to move.
       const newXlm = (await w.accountXlm(server, cfg, newCourier.publicKey())) as bigint | null;
@@ -459,17 +538,16 @@ async function handle(req: Request): Promise<unknown> {
       // Recovery: switch back to the earlier courier (same seed) that still holds the most XLM.
       const meta = await getMeta();
       const network = meta.network;
-      const s = await seed();
       const { server, cfg } = await net(network);
       const current = meta.courierIndex[network];
       let best = { index: current, units: 0n };
       for (let i = 0; i <= current + 1; i++) {
-        const units = ((await w.accountXlm(server, cfg, courierKeypair(s, i).publicKey())) as bigint | null) ?? 0n;
+        const units = ((await w.accountXlm(server, cfg, (await courierAt(i)).publicKey())) as bigint | null) ?? 0n;
         if (units > best.units || (units === best.units && i === current)) best = { index: i, units };
       }
       if (best.units < 15_000_000n) throw new Error('no courier from this seed holds enough XLM. Send 3 or more XLM to the courier address.');
       if (best.index !== current) await setMeta({ courierIndex: { ...meta.courierIndex, [network]: best.index } });
-      return { courier: courierKeypair(s, best.index).publicKey(), index: best.index, xlm: fmt(best.units) };
+      return { courier: (await courierAt(best.index)).publicKey(), index: best.index, xlm: fmt(best.units) };
     }
 
     case 'getSlippage':
@@ -582,8 +660,152 @@ async function handle(req: Request): Promise<unknown> {
     }
 
     case 'revealSeed': {
-      const { keystore } = await chrome.storage.local.get('keystore');
-      return open(keystore, req.password);
+      const { keystore, extraKeystores } = await chrome.storage.local.get(['keystore', 'extraKeystores']);
+      await open(keystore, req.password); // the wallet password guards every reveal
+      const acct = activeAccount(await getMeta());
+      if (acct.seedId === PRIMARY) return open(keystore, req.password);
+      return open((extraKeystores as Record<string, unknown>)[acct.seedId], req.password);
+    }
+
+    case 'listAccounts': {
+      const meta = await getMeta();
+      const network = meta.network;
+      const { server, cfg } = await net(network);
+      const list = accountsSynced(meta);
+      return Promise.all(
+        list.map(async (a) => {
+          let vault = a.vault[network];
+          let xlm: string | null = null;
+          try {
+            const s = await seedFor(a.seedId);
+            const courier = courierKeypair(s, a.index * COURIER_STRIDE + a.courierIndex[network]).publicKey();
+            if (!vault && FACTORY[network]) vault = ((await w.vaultAddressOf(server, cfg, FACTORY[network], vaultKeys(s, a.index).publicKey)) as string) ?? null;
+            const [v, c] = await Promise.all([vault ? w.tokenBalance(server, cfg, w.knownAssets(cfg)[0].sac, vault) : 0n, w.accountXlm(server, cfg, courier)]);
+            xlm = fmt((v as bigint) + (((c as bigint | null) ?? 0n) as bigint));
+          } catch {
+            xlm = null;
+          }
+          return { id: a.id, name: a.name, imported: a.seedId !== PRIMARY, active: a.id === meta.activeAccount, vault, xlm };
+        }),
+      );
+    }
+
+    case 'selectAccount': {
+      const meta = await getMeta();
+      const target = meta.accounts.find((a) => a.id === req.id);
+      if (!target) throw new Error('unknown account');
+      if (target.id === meta.activeAccount) return true;
+      pending.clear();
+      const accounts = accountsSynced(meta);
+      const next = accounts.find((a) => a.id === req.id)!;
+      await setMeta({ accounts, activeAccount: next.id, courierIndex: next.courierIndex, vault: next.vault, history: next.history });
+      return true;
+    }
+
+    case 'addAccount': {
+      const meta = await getMeta();
+      const accounts = accountsSynced(meta);
+      const primaries = accounts.filter((a) => a.seedId === PRIMARY);
+      const used = new Set(primaries.map((a) => a.index));
+      // Lowest free index: re-adding a removed account brings back the same vault.
+      let index = 0;
+      while (used.has(index)) index++;
+      const acct: Account = {
+        id: `a${Date.now().toString(36)}`,
+        name: (req.name ?? '').trim().slice(0, 24) || `Account ${accounts.length + 1}`,
+        seedId: PRIMARY,
+        index,
+        courierIndex: { testnet: 0, mainnet: 0 },
+        vault: { testnet: null, mainnet: null },
+        history: { testnet: [], mainnet: [] },
+      };
+      pending.clear();
+      await setMeta({ accounts: [...accounts, acct], activeAccount: acct.id, courierIndex: acct.courierIndex, vault: acct.vault, history: acct.history });
+      return acct.id;
+    }
+
+    case 'importAccount': {
+      const phrase = normalizeMnemonic(req.mnemonic);
+      if (!isValidMnemonic(phrase)) throw new Error('this is not a valid 24-word seed phrase');
+      const { keystore, extraKeystores } = await chrome.storage.local.get(['keystore', 'extraKeystores']);
+      await open(keystore, req.password); // same password as the wallet
+      const extras = (extraKeystores ?? {}) as Record<string, unknown>;
+      const { phrases } = await chrome.storage.session.get('phrases');
+      const known = [await unlockedPhrase(), ...Object.values((phrases ?? {}) as Record<string, string>)];
+      if (known.includes(phrase)) throw new Error('this seed phrase is already in the wallet');
+      const seedId = `s${Date.now().toString(36)}`;
+      await chrome.storage.local.set({ extraKeystores: { ...extras, [seedId]: await seal(phrase, req.password) } });
+      await chrome.storage.session.set({ phrases: { ...((phrases ?? {}) as Record<string, string>), [seedId]: phrase } });
+      const meta = await getMeta();
+      const accounts = accountsSynced(meta);
+      const acct: Account = {
+        id: `a${Date.now().toString(36)}`,
+        name: (req.name ?? '').trim().slice(0, 24) || `Imported ${accounts.filter((a) => a.seedId !== PRIMARY).length + 1}`,
+        seedId,
+        index: 0,
+        courierIndex: { testnet: 0, mainnet: 0 },
+        vault: { testnet: null, mainnet: null },
+        history: { testnet: [], mainnet: [] },
+      };
+      pending.clear();
+      await setMeta({ accounts: [...accounts, acct], activeAccount: acct.id, courierIndex: acct.courierIndex, vault: acct.vault, history: acct.history });
+      return acct.id;
+    }
+
+    case 'renameAccount': {
+      const meta = await getMeta();
+      const name = req.name.trim().slice(0, 24);
+      if (!name) throw new Error('enter a name');
+      await setMeta({ accounts: accountsSynced(meta).map((a) => (a.id === req.id ? { ...a, name } : a)) });
+      return true;
+    }
+
+    case 'removeAccount': {
+      const meta = await getMeta();
+      const accounts = accountsSynced(meta);
+      const target = accounts.find((a) => a.id === req.id);
+      if (!target) throw new Error('unknown account');
+      if (target.seedId === PRIMARY && target.index === 0) throw new Error('the first account cannot be removed');
+      if (accounts.length === 1) throw new Error('the wallet needs at least one account');
+      const rest = accounts.filter((a) => a.id !== req.id);
+      const patch: Partial<Meta> = { accounts: rest };
+      if (meta.activeAccount === req.id) {
+        const next = rest[0];
+        Object.assign(patch, { activeAccount: next.id, courierIndex: next.courierIndex, vault: next.vault, history: next.history });
+        pending.clear();
+      }
+      if (target.seedId !== PRIMARY && !rest.some((a) => a.seedId === target.seedId)) {
+        const { extraKeystores } = await chrome.storage.local.get('extraKeystores');
+        const extras = { ...((extraKeystores ?? {}) as Record<string, unknown>) };
+        delete extras[target.seedId];
+        await chrome.storage.local.set({ extraKeystores: extras });
+        const { phrases } = await chrome.storage.session.get('phrases');
+        const p2 = { ...((phrases ?? {}) as Record<string, string>) };
+        delete p2[target.seedId];
+        await chrome.storage.session.set({ phrases: p2 });
+        cachedSeeds.delete(target.seedId);
+      }
+      await setMeta(patch);
+      return true;
+    }
+
+    case 'fundFromAccount': {
+      // Pays the active account's courier from another account's courier (both Ed25519, classic payment).
+      const meta = await getMeta();
+      const network = meta.network;
+      const from = accountsSynced(meta).find((a) => a.id === req.fromId);
+      if (!from || from.id === meta.activeAccount) throw new Error('pick another account to pay from');
+      const s = await seedFor(from.seedId);
+      const fromCourier = courierKeypair(s, from.index * COURIER_STRIDE + from.courierIndex[network]);
+      const { courier } = await keysFor(network);
+      const { server, cfg } = await net(network);
+      const units = w.parseUnits(req.amount, 7) as bigint;
+      const spare = ((await w.spendableXlm(server, fromCourier.publicKey())) as bigint) - BigInt(w.COURIER_FEE_CUSHION_XLM * 1e7);
+      if (units <= 0n) throw new Error('enter an amount above 0');
+      if (units > spare) throw new Error(`${from.name}'s courier can spare at most ${fmt(spare > 0n ? spare : 0n)} XLM`);
+      const moved = (await w.payCourier(server, cfg, fromCourier, courier.publicKey(), units)) as { hash: string };
+      await pushHistory(network, { at: Date.now(), kind: 'courier', hash: moved.hash, summary: `Received ${fmt(units)} XLM from ${from.name}`, ok: true });
+      return moved.hash;
     }
 
     case 'setAutoLock': {
@@ -622,6 +844,14 @@ const NEEDS_UNLOCK = new Set<Request['type']>([
   'findCourier',
   'depositLimits',
   'deposit',
+  'listAccounts',
+  'selectAccount',
+  'addAccount',
+  'importAccount',
+  'renameAccount',
+  'removeAccount',
+  'fundFromAccount',
+  'revealSeed',
 ]);
 
 chrome.runtime.onMessage.addListener((req: Request, sender, sendResponse: (r: Reply) => void) => {

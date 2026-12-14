@@ -5,10 +5,17 @@ import { AddressText, amountText, Button, Card, ErrorNote, Field, inputClass, sh
 
 const TOKEN_COLOR: Record<string, string> = { XLM: 'bg-ink text-bg', USDC: 'bg-[#2775CA] text-white' };
 
-export function Assets({ overview, network }: { overview: Overview; network: string }) {
+export function Assets({ overview, network, vaultOnly = true }: { overview: Overview; network: string; vaultOnly?: boolean }) {
+  // Total view: vault + courier per asset; vault view: vault only.
+  const rows = vaultOnly
+    ? overview.assets
+    : overview.assets.map((a) => {
+        const t = overview.totals?.find((x) => x.code === a.code);
+        return t ? { ...a, amount: t.amount, usd: t.usd } : a;
+      });
   return (
     <div className="flex flex-col">
-      {overview.assets.map((a) => (
+      {rows.map((a) => (
         <div key={a.code} className="flex items-center justify-between border-b border-line py-3 last:border-0">
           <div className="flex items-center gap-3">
             <span className={`flex h-9 w-9 items-center justify-center rounded-full text-[10.5px] font-bold ${TOKEN_COLOR[a.code] ?? 'bg-card2'}`}>{a.code}</span>

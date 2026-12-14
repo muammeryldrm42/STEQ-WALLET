@@ -301,6 +301,22 @@ export async function moveCourierXlm(server, cfg, from, to) {
   return { hash, units };
 }
 
+/** Pays `units` XLM from one courier to another G address, creating the account if needed. */
+export async function payCourier(server, cfg, from, to, units) {
+  let exists = true;
+  try {
+    await server.getAccount(to);
+  } catch {
+    exists = false;
+  }
+  if (!exists && units < 10_000_000n) throw new Error('a new courier needs at least 1 XLM to be created');
+  const amount = formatUnits(units, 7);
+  const op = exists
+    ? Operation.payment({ destination: to, asset: Asset.native(), amount })
+    : Operation.createAccount({ destination: to, startingBalance: amount });
+  return courierSubmit(server, cfg, from, op, { classic: true });
+}
+
 // Soroswap router (constant-product AMM). Addresses from github.com/soroswap/core public/*.contracts.json
 export const SOROSWAP_ROUTER = {
   testnet: 'CCJUD55AG6W5HAI5LRVNKAE5WDP5XGZBUDS5WNTIVDU7O264UZZE7BRD',

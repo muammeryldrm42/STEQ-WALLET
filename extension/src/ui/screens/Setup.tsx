@@ -1,9 +1,67 @@
-import { useState } from 'react';
-import { call, type NetworkName, type Overview } from '../../lib/messages';
-import { AddressText, Button, Card, CopyButton, ErrorNote, Qr, ShieldBadge } from '../components';
+import { useEffect, useState } from 'react';
+import { call, type AccountSummary, type NetworkName, type Overview } from '../../lib/messages';
+import { AddressText, amountText, Button, Card, CopyButton, ErrorNote, inputClass, Qr, ShieldBadge } from '../components';
+
+/** Pays this account's courier from another account's courier. */
+function FundFromAccount({ accountId, needs, onDone }: { accountId: string; needs: string; onDone: () => void }) {
+  const [others, setOthers] = useState<AccountSummary[]>([]);
+  const [fromId, setFromId] = useState('');
+  // Default to what the courier still needs for its reserve and the vault deployment.
+  const [amount, setAmount] = useState(String(Math.max(1, Math.ceil(Number(needs) || 5))));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    call<AccountSummary[]>({ type: 'listAccounts' })
+      .then((list) => {
+        const o = list.filter((a) => a.id !== accountId);
+        setOthers(o);
+        setFromId(o[0]?.id ?? '');
+      })
+      .catch(() => setOthers([]));
+  }, [accountId]);
+
+  if (!others.length) return null;
+  return (
+    <form
+      className="flex flex-col gap-3 rounded-xl border border-line p-3"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        setError(null);
+        try {
+          await call({ type: 'fundFromAccount', fromId, amount });
+          onDone();
+        } catch (err) {
+          setError((err as Error).message);
+        } finally {
+          setBusy(false);
+        }
+      }}
+    >
+      <span className="text-[13px] font-medium">Or pay it from another account</span>
+      <div className="flex gap-2">
+        <select aria-label="Pay from account" className={`${inputClass.replace('w-full', 'min-w-0 flex-1')}`} value={fromId} onChange={(e) => setFromId(e.target.value)}>
+          {others.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
+              {a.xlm !== null ? ` · ${amountText(a.xlm)} XLM` : ''}
+            </option>
+          ))}
+        </select>
+        <input aria-label="XLM to send" className={inputClass.replace('w-full', 'w-28 shrink-0')} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value.replace(',', '.'))} />
+      </div>
+      <span className="text-xs text-mute">XLM goes from that account's courier to this one. Both are Ed25519 fee accounts, so no vault signature is involved.</span>
+      <ErrorNote error={error} />
+      <Button type="submit" variant="secondary" busy={busy} disabled={!fromId || !(Number(amount) > 0)}>
+        Send {amount || 0} XLM to this courier
+      </Button>
+    </form>
+  );
+}
 
 /** Shown until the vault exists: fund the courier, then deploy the vault. */
-export function Setup({ overview, network, onChanged }: { overview: Overview; network: NetworkName; onChanged: () => void }) {
+export function Setup({ overview, network, accountId, onChanged }: { overview: Overview; network: NetworkName; accountId?: string; onChanged: () => void }) {
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -60,6 +118,7 @@ export function Setup({ overview, network, onChanged }: { overview: Overview; ne
                 I sent it, check again
               </Button>
             )}
+            {accountId && <FundFromAccount accountId={accountId} needs={overview.courierNeedsXlm} onDone={onChanged} />}
           </>
         )}
       </Card>

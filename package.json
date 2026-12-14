@@ -1,0 +1,20 @@
+{
+  "name": "steq-wallet",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "STEQ: a post-quantum Stellar wallet. Funds live in a Soroban smart account that only accepts ML-DSA-65 signatures.",
+  "engines": { "node": ">=22.12" },
+  "scripts": {
+    "vectors": "node scripts/gen-vectors.mjs",
+    "deploy:testnet": "node scripts/deploy.mjs testnet",
+    "deploy:mainnet": "node scripts/deploy.mjs mainnet",
+    "e2e:testnet": "node scripts/e2e.mjs testnet"
+  },
+  "dependencies": {
+    "@noble/hashes": "2.5.0",
+    "@noble/post-quantum": "0.8.0",
+    "@stellar/stellar-sdk": "17.5.0",
+    "dotenv": "18.0.10"
+  }
+}

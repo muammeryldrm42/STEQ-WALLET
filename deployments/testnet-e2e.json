@@ -1,0 +1,13 @@
+{
+  "network": "testnet",
+  "factory": "CB4EIOBXB2XUJ67QLRA2XDRHK36CNIAYTDWRDEXRPITGPNNDP6FZYHJR",
+  "at": "2026-12-14T16:10:46.614Z",
+  "tx": {
+    "deploy_vault": "994b0273a88bcd0f1caa713a23283e9b3e2ad5a10c21d7875ee66042704e98ac",
+    "fund_vault": "fdc8c23102a3ea07f1c98452c4d0571eb656771c7393e250cbf9cd484161a532",
+    "ml_dsa_transfer": "72e9c85e8fb6c322b12fe0f3fde7da77a88fa996eb1da459f76cc4e9b7dc9102"
+  },
+  "vault": "CCJV2DUH6FVMJ2P3JP4VM6VSRQONZIIVM6HFJJVAZYV6ITTI2PV5EAQW",
+  "replay_rejected": true,
+  "wrong_key_rejected": true
+}

@@ -1,0 +1,116 @@
+// STEQ core: post-quantum vault authorization for Stellar / Soroban.
+//
+// Shared by the scripts and the browser extension. No secrets are stored here:
+// every function receives the keys it needs and returns plain data.
+import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
+import { sha256 } from '@noble/hashes/sha2.js';
+import { hkdf } from '@noble/hashes/hkdf.js';
+import { utf8ToBytes } from '@noble/hashes/utils.js';
+import { xdr, Address, StrKey, authorizeEntry } from '@stellar/stellar-sdk';
+
+/** Domain separation context. Must match SIGNING_CONTEXT in the vault contract. */
+export const SIGNING_CONTEXT = utf8ToBytes('steq/v1');
+/** ML-DSA-65 sizes (FIPS 204). */
+export const PUBLIC_KEY_BYTES = 1952;
+export const SIGNATURE_BYTES = 3309;
+/** How long a vault signature stays valid, in ledgers (about 5 minutes). */
+export const SIGNATURE_TTL_LEDGERS = 60;
+
+/**
+ * Derives the vault's ML-DSA-65 key pair from a 64-byte BIP39 seed (or any
+ * high-entropy seed). Deterministic: the same seed always gives the same keys.
+ * @param {Uint8Array} seed
+ * @param {number} [index=0] key index, bumped when the vault key is rotated
+ */
+export function deriveVaultKeys(seed, index = 0) {
+  if (!(seed instanceof Uint8Array) || seed.length < 32) {
+    throw new Error('seed must be at least 32 bytes');
+  }
+  const info = utf8ToBytes(`steq/ml-dsa-65/${index}`);
+  const keySeed = hkdf(sha256, seed, undefined, info, 32);
+  return ml_dsa65.keygen(keySeed);
+}
+
+/** Address credentials of an entry, for every credential form the network accepts. */
+function addressCredentials(credentials) {
+  switch (credentials.type) {
+    case 'sorobanCredentialsAddress':
+      return credentials.address;
+    case 'sorobanCredentialsAddressV2':
+      return credentials.addressV2;
+    case 'sorobanCredentialsAddressWithDelegates':
+      return credentials.addressWithDelegates.addressCredentials;
+    default:
+      return null;
+  }
+}
+
+/** The address (G... or C...) an authorization entry is for, or null for source-account entries. */
+export function entryAddress(entry) {
+  const creds = addressCredentials(entry.credentials);
+  return creds ? Address.fromScAddress(creds.address).toString() : null;
+}
+
+/**
+ * Signs one Soroban authorization entry for the vault. The SDK builds the
+ * preimage exactly as the host does (network id, nonce, expiration ledger,
+ * invocation tree) and hands us sha256(preimage); we sign that payload with
+ * ML-DSA-65 and the `steq/v1` context, and the vault's __check_auth verifies it.
+ *
+ * @param {xdr.SorobanAuthorizationEntry} entry entry from simulation
+ * @param {Uint8Array} secretKey ML-DSA-65 secret key
+ * @param {number} validUntilLedger last ledger the signature is valid for
+ * @param {string} networkPassphrase
+ * @param {string} vaultAddress the vault's C... address
+ * @returns {Promise<xdr.SorobanAuthorizationEntry>} a signed copy
+ */
+export async function signVaultAuthEntry(entry, secretKey, validUntilLedger, networkPassphrase, vaultAddress) {
+  return authorizeEntry(
+    entry,
+    async (_preimage, payload) => {
+      if (payload.length !== 32) throw new Error('unexpected payload length');
+      const signature = ml_dsa65.sign(payload, secretKey, { context: SIGNING_CONTEXT });
+      if (signature.length !== SIGNATURE_BYTES) throw new Error(`unexpected signature length ${signature.length}`);
+      return { signatureScVal: xdr.ScVal.scvBytes(signature), address: vaultAddress };
+    },
+    validUntilLedger,
+    networkPassphrase,
+    vaultAddress,
+  );
+}
+
+/**
+ * Signs every entry that belongs to `vaultAddress` and leaves the others.
+ * @param {xdr.SorobanAuthorizationEntry[]} entries
+ */
+export async function signVaultEntries(entries, vaultAddress, secretKey, validUntilLedger, networkPassphrase) {
+  if (!StrKey.isValidContract(vaultAddress)) throw new Error('vault address must be a C... address');
+  const out = [];
+  for (const e of entries) {
+    out.push(
+      entryAddress(e) === vaultAddress
+        ? await signVaultAuthEntry(e, secretKey, validUntilLedger, networkPassphrase, vaultAddress)
+        : e,
+    );
+  }
+  return out;
+}
+
+/**
+ * Human-readable lines describing what an authorization allows, for the
+ * "what you see is what you sign" confirmation screen.
+ */
+export function describeInvocation(invocation, depth = 0) {
+  const fn = invocation.function;
+  const pad = '  '.repeat(depth);
+  const lines = [];
+  if (fn.type === 'sorobanAuthorizedFunctionTypeContractFn') {
+    const call = fn.contractFn;
+    const contract = Address.fromScAddress(call.contractAddress).toString();
+    lines.push(`${pad}${contract}.${call.functionName.toString()}(${call.args.length} args)`);
+  } else {
+    lines.push(`${pad}create contract`);
+  }
+  for (const sub of invocation.subInvocations) lines.push(...describeInvocation(sub, depth + 1));
+  return lines;
+}

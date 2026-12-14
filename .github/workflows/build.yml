@@ -1,0 +1,59 @@
+name: build
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  contracts:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust (pinned in rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+
+      - name: Install Stellar CLI 30.0.1
+        run: |
+          curl -sSL -o cli.tgz https://github.com/stellar/stellar-cli/releases/download/v30.0.1/stellar-cli-30.0.1-x86_64-unknown-linux-gnu.tar.gz
+          tar xzf cli.tgz stellar
+          sudo mv stellar /usr/local/bin/stellar
+          stellar --version
+
+      - name: Build contracts
+        run: stellar contract build
+
+      - name: Test contracts
+        run: cargo test --locked
+
+      - name: Check that committed wasm matches this build
+        run: |
+          for f in steq_vault steq_factory; do
+            built=$(sha256sum target/wasm32v1-none/release/$f.wasm | cut -d' ' -f1)
+            committed=$(sha256sum wasm/$f.wasm | cut -d' ' -f1)
+            echo "$f built=$built committed=$committed"
+            if [ "$built" != "$committed" ]; then
+              echo "::error::wasm/$f.wasm does not match a fresh build"
+              exit 1
+            fi
+          done
+
+      - name: Upload wasm
+        uses: actions/upload-artifact@v4
+        with:
+          name: contracts-wasm
+          path: target/wasm32v1-none/release/*.wasm
+
+  scripts:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Regenerate test vectors and check they are unchanged
+        run: |
+          npm run vectors
+          git diff --exit-code test-vectors contracts/vault/src/test_vectors.rs
+      - run: npm audit --omit=dev --audit-level=high

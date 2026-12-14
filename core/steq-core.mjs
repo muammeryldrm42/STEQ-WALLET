@@ -6,7 +6,7 @@ import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { hkdf } from '@noble/hashes/hkdf.js';
 import { utf8ToBytes } from '@noble/hashes/utils.js';
-import { xdr, Address, StrKey, authorizeEntry } from '@stellar/stellar-sdk';
+import { xdr, Address, StrKey, authorizeEntry, scValToNative } from '@stellar/stellar-sdk';
 
 /** Domain separation context. Must match SIGNING_CONTEXT in the vault contract. */
 export const SIGNING_CONTEXT = utf8ToBytes('steq/v1');
@@ -97,20 +97,39 @@ export async function signVaultEntries(entries, vaultAddress, secretKey, validUn
 }
 
 /**
+ * Decodes an authorized invocation tree into plain objects, straight from the
+ * XDR the vault is about to sign: { contract, fn, args (native values), subs }.
+ */
+export function decodeInvocation(invocation) {
+  const fn = invocation.function;
+  const subs = invocation.subInvocations.map(decodeInvocation);
+  if (fn.type === 'sorobanAuthorizedFunctionTypeContractFn') {
+    const call = fn.contractFn;
+    return {
+      contract: Address.fromScAddress(call.contractAddress).toString(),
+      fn: call.functionName.toString(),
+      args: call.args.map((a) => {
+        try {
+          return scValToNative(a);
+        } catch {
+          return '(unreadable)';
+        }
+      }),
+      subs,
+    };
+  }
+  return { contract: null, fn: 'create contract', args: [], subs };
+}
+
+/**
  * Human-readable lines describing what an authorization allows, for the
  * "what you see is what you sign" confirmation screen.
  */
 export function describeInvocation(invocation, depth = 0) {
-  const fn = invocation.function;
+  const d = decodeInvocation(invocation);
   const pad = '  '.repeat(depth);
-  const lines = [];
-  if (fn.type === 'sorobanAuthorizedFunctionTypeContractFn') {
-    const call = fn.contractFn;
-    const contract = Address.fromScAddress(call.contractAddress).toString();
-    lines.push(`${pad}${contract}.${call.functionName.toString()}(${call.args.length} args)`);
-  } else {
-    lines.push(`${pad}create contract`);
-  }
+  const args = d.args.map((a) => (typeof a === 'bigint' ? a.toString() : typeof a === 'string' ? a : JSON.stringify(a)));
+  const lines = [`${pad}${d.contract ?? ''}${d.contract ? '.' : ''}${d.fn}(${args.join(', ')})`];
   for (const sub of invocation.subInvocations) lines.push(...describeInvocation(sub, depth + 1));
   return lines;
 }

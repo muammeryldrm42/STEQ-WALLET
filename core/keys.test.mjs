@@ -1,0 +1,76 @@
+import { describe, it, expect } from 'vitest';
+import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
+import { generateMnemonic, isValidMnemonic, seedFromMnemonic, courierKeypair, vaultKeys, normalizeMnemonic } from './keys.mjs';
+import { seal, open } from './crypto-box.mjs';
+import { SIGNING_CONTEXT } from './steq-core.mjs';
+
+// SEP-0005 test vector 1 (https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0005.md)
+const SEP5_PHRASE = 'illness spike retreat truth genius clock brain pass fit cave bargain toe';
+
+describe('seed phrase', () => {
+  it('generates valid 24-word phrases', () => {
+    const m = generateMnemonic();
+    expect(m.split(' ')).toHaveLength(24);
+    expect(isValidMnemonic(m)).toBe(true);
+  });
+
+  it('rejects a phrase with a wrong checksum', () => {
+    const words = generateMnemonic().split(' ');
+    words[23] = words[23] === 'abandon' ? 'zoo' : 'abandon';
+    expect(isValidMnemonic(words.join(' '))).toBe(false);
+  });
+
+  it('normalises spacing and case', () => {
+    expect(normalizeMnemonic('  Illness   SPIKE\nretreat ')).toBe('illness spike retreat');
+  });
+});
+
+describe('courier keys (SEP-0005)', () => {
+  it('matches the SEP-0005 test vector', () => {
+    const seed = seedFromMnemonic(SEP5_PHRASE);
+    expect(courierKeypair(seed, 0).publicKey()).toBe('GDRXE2BQUC3AZNPVFSCEZ76NJ3WWL25FYFK6RGZGIEKWE4SOOHSUJUJ6');
+    expect(courierKeypair(seed, 1).publicKey()).toBe('GBAW5XGWORWVFE2XTJYDTLDHXTY2Q2MO73HYCGB3XMFMQ562Q2W2GJQX');
+  });
+});
+
+describe('vault keys (ML-DSA-65)', () => {
+  it('are deterministic per seed and index', () => {
+    const seed = seedFromMnemonic(generateMnemonic());
+    const a = vaultKeys(seed, 0);
+    const b = vaultKeys(seed, 0);
+    const c = vaultKeys(seed, 1);
+    expect(a.publicKey).toEqual(b.publicKey);
+    expect(a.publicKey).not.toEqual(c.publicKey);
+    expect(a.publicKey).toHaveLength(1952);
+  });
+
+  it('sign with the steq/v1 context', () => {
+    const { publicKey, secretKey } = vaultKeys(seedFromMnemonic(generateMnemonic()));
+    const msg = new Uint8Array(32).fill(1);
+    const sig = ml_dsa65.sign(msg, secretKey, { context: SIGNING_CONTEXT });
+    expect(ml_dsa65.verify(sig, msg, publicKey, { context: SIGNING_CONTEXT })).toBe(true);
+    expect(ml_dsa65.verify(sig, msg, publicKey)).toBe(false);
+  });
+});
+
+describe('encrypted key store', () => {
+  it('round-trips with the right password', async () => {
+    const box = await seal('secret words', 'correct horse battery');
+    expect(await open(box, 'correct horse battery')).toBe('secret words');
+  });
+
+  it('refuses a wrong password', async () => {
+    const box = await seal('secret words', 'correct horse battery');
+    await expect(open(box, 'wrong horse battery')).rejects.toThrow('wrong password');
+  });
+
+  it('refuses short passwords', async () => {
+    await expect(seal('x', 'short')).rejects.toThrow();
+  });
+
+  it('detects tampering', async () => {
+    const box = await seal('secret words', 'correct horse battery');
+    const flipped = (parseInt(box.ct[0], 16) ^ 1).toString(16);
+    await expect(open({ ...box, ct: flipped + box.ct.slice(1) }, 'correct horse battery')).rejects.toThrow('wrong password');
+  });
+});

@@ -1,0 +1,320 @@
+import { useCallback, useEffect, useState } from 'react';
+import { call, type NetworkName, type Overview, type WalletState } from '../../lib/messages';
+import { amountText, Button, Card, CopyButton, ErrorNote, ShieldBadge, short, Spinner, usd, WarnNote, Wordmark } from '../components';
+import { Setup } from './Setup';
+import { Send } from './Send';
+import { Receive } from './Receive';
+import { Activity, Assets, Security } from './Tabs';
+
+type Tab = 'assets' | 'activity' | 'security';
+
+async function openFullPage() {
+  const url = chrome.runtime.getURL('desktop.html');
+  const contexts = await chrome.runtime.getContexts({ contextTypes: [chrome.runtime.ContextType.TAB], documentUrls: [url] });
+  const existing = contexts.find((c) => c.tabId !== undefined && c.tabId >= 0);
+  if (existing) {
+    await chrome.tabs.update(existing.tabId, { active: true });
+    if (existing.windowId !== undefined && existing.windowId >= 0) await chrome.windows.update(existing.windowId, { focused: true });
+  } else {
+    await chrome.tabs.create({ url });
+  }
+  window.close();
+}
+
+function IconButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button type="button" aria-label={label} title={label} onClick={onClick} className="flex h-9 w-9 items-center justify-center rounded-lg border border-line2 bg-card text-soft hover:text-ink">
+      {children}
+    </button>
+  );
+}
+
+function Header({ state, wide, onNetwork, onLock }: { state: WalletState; wide: boolean; onNetwork: (n: NetworkName) => void; onLock: () => void }) {
+  return (
+    <header className={`flex flex-wrap items-center justify-between gap-3 ${wide ? 'border-b border-line px-8 py-4' : 'px-4 pt-4 pb-3'}`}>
+      <div className="flex items-center gap-3">
+        <Wordmark />
+        {wide && <span className="text-[13px] text-mute">Quantum-safe Stellar wallet</span>}
+      </div>
+      <div className="flex items-center gap-1.5">
+        <label className="relative">
+          <span className="sr-only">Network</span>
+          <span className={`pointer-events-none absolute top-1/2 left-2.5 h-[7px] w-[7px] -translate-y-1/2 rounded-full ${state.network === 'mainnet' ? 'bg-good' : 'bg-warn'}`} />
+          <select
+            value={state.network}
+            onChange={(e) => onNetwork(e.target.value as NetworkName)}
+            className="h-9 appearance-none rounded-full border border-line2 bg-card pr-3 pl-6 text-xs text-soft"
+          >
+            <option value="testnet">Testnet</option>
+            <option value="mainnet">Mainnet</option>
+          </select>
+        </label>
+        {!wide && (
+          <IconButton label="Open full page" onClick={() => void openFullPage()}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M14 4h6v6M20 4l-8 8M10 4H4v16h16v-6" />
+            </svg>
+          </IconButton>
+        )}
+        <IconButton label="Lock" onClick={onLock}>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <rect x="5" y="11" width="14" height="10" rx="2" />
+            <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+          </svg>
+        </IconButton>
+      </div>
+    </header>
+  );
+}
+
+function ActionButton({ label, onClick, disabled, children }: { label: string; onClick?: () => void; disabled?: boolean; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className="flex h-16 flex-col items-center justify-center gap-1.5 rounded-xl border border-line bg-card text-xs text-ink hover:border-line2"
+    >
+      {children}
+      {label}
+    </button>
+  );
+}
+
+export function Home({ state, wide, onStateChange }: { state: WalletState; wide: boolean; onStateChange: () => void }) {
+  const [overview, setOverview] = useState<Overview | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [tab, setTab] = useState<Tab>('assets');
+  const [modal, setModal] = useState<'send' | 'receive' | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const load = useCallback(async () => {
+    try {
+      setOverview(await call<Overview>({ type: 'overview' }));
+      setError(null);
+    } catch (e) {
+      const msg = (e as Error).message;
+      if (msg === 'wallet is locked') onStateChange();
+      else setError(msg);
+    }
+  }, [onStateChange]);
+
+  useEffect(() => {
+    void load();
+    const t = setInterval(() => document.visibilityState === 'visible' && void load(), 20_000);
+    return () => clearInterval(t);
+  }, [load, state.network, refreshKey]);
+
+  const refresh = () => setRefreshKey((k) => k + 1);
+
+  const header = (
+    <Header
+      state={state}
+      wide={wide}
+      onNetwork={async (n) => {
+        await call({ type: 'setNetwork', network: n });
+        onStateChange();
+      }}
+      onLock={async () => {
+        await call({ type: 'lock' });
+        onStateChange();
+      }}
+    />
+  );
+
+  if (!overview) {
+    return (
+      <div className="min-h-screen">
+        {header}
+        <div className="flex flex-col items-center gap-3 px-6 py-16 text-center text-mute">
+          {error ? (
+            <>
+              <ErrorNote error={error} />
+              <Button variant="secondary" onClick={() => void load()}>
+                Try again
+              </Button>
+            </>
+          ) : (
+            <>
+              <Spinner />
+              <span>Reading the ledger…</span>
+            </>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  if (!overview.deployed) {
+    return (
+      <div className="min-h-screen">
+        {header}
+        <div className={wide ? 'mx-auto max-w-xl pt-6' : ''}>
+          <Setup overview={overview} network={state.network} onChanged={refresh} />
+        </div>
+      </div>
+    );
+  }
+
+  const courierXlm = Number(overview.courierXlm ?? 0);
+  const deposits = overview.courierAssets.filter((a) => a.code !== 'XLM' || Number(a.amount) > 4);
+
+  const balanceCard = (
+    <Card className={`flex flex-col gap-3.5 ${wide ? 'p-6' : 'p-5'}`}>
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-col gap-0.5">
+          <span className="text-xs text-mute">Vault</span>
+          <span className="flex items-center gap-2 font-mono text-[13px]">
+            {short(overview.vault)}
+            <CopyButton text={overview.vault} />
+          </span>
+        </div>
+        <ShieldBadge />
+      </div>
+      <span className={`font-display font-semibold tracking-tight ${wide ? 'text-5xl' : 'text-4xl'}`}>
+        {overview.totalUsd !== null ? usd(overview.totalUsd) : `${amountText(overview.assets[0]?.amount ?? '0')} XLM`}
+      </span>
+      <span className="text-xs text-mute">Every spend from this vault needs a post-quantum ML-DSA-65 signature.</span>
+    </Card>
+  );
+
+  const actions = (
+    <div className="grid grid-cols-4 gap-2">
+      <ActionButton label="Send" onClick={() => setModal('send')} disabled={courierXlm < 1.1}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5EEAD4" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M12 19V5M5 12l7-7 7 7" />
+        </svg>
+      </ActionButton>
+      <ActionButton label="Receive" onClick={() => setModal('receive')}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5EEAD4" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M12 5v14M5 12l7 7 7-7" />
+        </svg>
+      </ActionButton>
+      <ActionButton label="Swap · soon" disabled>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" />
+        </svg>
+      </ActionButton>
+      <ActionButton label="History" onClick={() => setTab('activity')}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5EEAD4" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7v5l3 2" />
+        </svg>
+      </ActionButton>
+    </div>
+  );
+
+  const courierStrip = (
+    <Card className="flex items-center justify-between gap-3 px-4 py-3">
+      <div className="flex flex-col gap-0.5">
+        <span className="text-xs text-mute">Courier (fee payer)</span>
+        <span className="font-mono text-[12.5px]">
+          {short(overview.courier)} · {amountText(overview.courierXlm ?? '0')} XLM
+        </span>
+      </div>
+      {courierXlm >= 1.5 ? (
+        <span className="text-xs font-medium whitespace-nowrap text-good">Fees covered</span>
+      ) : (
+        <span className="text-xs font-medium whitespace-nowrap text-warn">Needs XLM</span>
+      )}
+    </Card>
+  );
+
+  const banners = (
+    <>
+      {courierXlm < 1.5 && (
+        <WarnNote>
+          The courier is low on XLM and cannot pay fees. Send 2 or more XLM to {short(overview.courier, 6, 6)} (Receive, "From an exchange").
+        </WarnNote>
+      )}
+      {deposits.length > 0 && (
+        <Card className="flex items-center justify-between gap-3 border-accent/40 px-4 py-3">
+          <span className="text-[13px]">
+            {deposits.map((d) => `${amountText(d.amount)} ${d.code}`).join(', ')} waiting on the courier
+          </span>
+          <Button className="min-h-9 px-3 text-xs" onClick={() => setTab('security')}>
+            Move to vault
+          </Button>
+        </Card>
+      )}
+    </>
+  );
+
+  const tabs = (
+    <div className="flex flex-col">
+      <div className="flex gap-5 border-b border-line" role="tablist">
+        {(['assets', 'activity', 'security'] as const).map((t) => (
+          <button
+            key={t}
+            type="button"
+            role="tab"
+            aria-selected={tab === t}
+            onClick={() => setTab(t)}
+            className={`-mb-px border-b-2 pb-2.5 text-sm capitalize ${tab === t ? 'border-accent font-semibold text-ink' : 'border-transparent text-mute'}`}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+      <div className="pt-2">
+        {tab === 'assets' && <Assets overview={overview} network={state.network} />}
+        {tab === 'activity' && <Activity explorer={state.explorer} refreshKey={refreshKey} />}
+        {tab === 'security' && (
+          <Security
+            state={state}
+            overview={overview}
+            onChanged={() => {
+              refresh();
+              onStateChange();
+            }}
+          />
+        )}
+      </div>
+    </div>
+  );
+
+  const modals = (
+    <>
+      {modal === 'send' && <Send assets={overview.assets} explorer={state.explorer} onClose={() => setModal(null)} onSent={refresh} />}
+      {modal === 'receive' && <Receive vault={overview.vault} courier={overview.courier} onClose={() => setModal(null)} />}
+    </>
+  );
+
+  if (wide) {
+    return (
+      <div className="min-h-screen">
+        {header}
+        <main className="mx-auto flex max-w-[1200px] flex-wrap gap-6 px-8 py-7">
+          <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-5">
+            {balanceCard}
+            {actions}
+            {banners}
+            {tabs}
+          </div>
+          <aside className="flex flex-[1_1_300px] flex-col gap-4">
+            {courierStrip}
+            <Card className="border-accent/35 bg-accent/5 p-5 text-[13px] leading-relaxed text-soft">
+              Your vault only obeys ML-DSA-65 signatures. Network fees still travel with an Ed25519 courier, which holds no power over your funds.
+            </Card>
+            {state.network === 'mainnet' && <WarnNote>Mainnet: the STEQ contracts are unaudited. Keep amounts small.</WarnNote>}
+          </aside>
+        </main>
+        {modals}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex min-h-screen flex-col gap-3 pb-4">
+      {header}
+      <div className="flex flex-col gap-3 px-4">
+        {balanceCard}
+        {actions}
+        {courierStrip}
+        {banners}
+        {tabs}
+      </div>
+      {modals}
+    </div>
+  );
+}

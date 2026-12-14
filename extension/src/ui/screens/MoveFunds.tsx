@@ -1,0 +1,210 @@
+import { useEffect, useState } from 'react';
+import { call, type AssetBalance, type SendPreview } from '../../lib/messages';
+import { amountText, Button, ErrorNote, Field, inputClass, Modal, ShieldBadge, TxLink, WarnNote } from '../components';
+
+export type Direction = 'toVault' | 'toCourier';
+
+interface Limit {
+  code: string;
+  held: string;
+  max: string;
+}
+
+/**
+ * Moves a chosen amount between the courier (G, fee payer) and the vault (C, ML-DSA-65).
+ * Courier to vault is signed by the courier. Vault to courier is a normal ML-DSA-65 send
+ * whose recipient is the courier, with the same "what you sign" review.
+ */
+export function MoveFunds({
+  initial,
+  vaultAssets,
+  courier,
+  explorer,
+  onClose,
+  onDone,
+}: {
+  initial: Direction;
+  vaultAssets: AssetBalance[];
+  courier: string;
+  explorer: string;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [dir, setDir] = useState<Direction>(initial);
+  const [code, setCode] = useState('XLM');
+  const [amount, setAmount] = useState('');
+  const [limits, setLimits] = useState<Limit[] | null>(null);
+  const [preview, setPreview] = useState<SendPreview | null>(null);
+  const [done, setDone] = useState<{ hash: string; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    call<Limit[]>({ type: 'depositLimits' })
+      .then(setLimits)
+      .catch((e) => setError((e as Error).message));
+  }, []);
+
+  const max = dir === 'toVault' ? limits?.find((l) => l.code === code)?.max : vaultAssets.find((a) => a.code === code)?.amount;
+  // Both sides use the same token list; the vault list is known before the courier limits load.
+  const codes = vaultAssets.map((a) => a.code);
+
+  function switchDir(d: Direction) {
+    setDir(d);
+    setAmount('');
+    setError(null);
+  }
+
+  async function submit() {
+    setBusy(true);
+    setError(null);
+    try {
+      if (dir === 'toVault') {
+        const r = await call<{ amount: string; hash: string }>({ type: 'deposit', code, amount });
+        setDone({ hash: r.hash, text: `${r.amount} ${code} moved to your vault` });
+        onDone();
+      } else {
+        setPreview(await call<SendPreview>({ type: 'prepareSend', code, to: courier, amount }));
+      }
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function confirm() {
+    if (!preview) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const hash = await call<string>({ type: 'confirmSend', id: preview.id });
+      setDone({ hash, text: `${preview.amount} ${preview.code} moved to the courier, signed with ML-DSA-65` });
+      onDone();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (done) {
+    return (
+      <Modal title="Done" onClose={onClose}>
+        <div className="flex flex-col items-center gap-3 py-2 text-center">
+          <p className="text-[14px]">{done.text}</p>
+          <TxLink explorer={explorer} hash={done.hash} />
+          <Button className="mt-2 w-full" onClick={onClose}>
+            Close
+          </Button>
+        </div>
+      </Modal>
+    );
+  }
+
+  if (preview) {
+    return (
+      <Modal title="Review" onClose={onClose}>
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1 rounded-xl bg-bg p-4">
+            <span className="text-xs text-mute">Vault to courier</span>
+            <span className="font-display text-2xl font-semibold">
+              {preview.amount} {preview.code}
+            </span>
+            <span className="mt-2 text-xs text-mute">Network fee (paid by courier)</span>
+            <span className="text-[13px]">{preview.feeXlm} XLM</span>
+          </div>
+          <div className="flex flex-col gap-2 rounded-xl border border-line p-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-mute">Your vault authorizes exactly</span>
+              <ShieldBadge />
+            </div>
+            {preview.calls.map((c, i) => (
+              <code key={i} className="text-[12.5px] leading-relaxed break-all whitespace-pre-wrap text-soft">
+                {c}
+              </code>
+            ))}
+          </div>
+          {preview.warnings.map((w, i) => (
+            <WarnNote key={i}>{w}</WarnNote>
+          ))}
+          <WarnNote>Funds on the courier are protected by an Ed25519 key only. Keep there just what you need for fees.</WarnNote>
+          <ErrorNote error={error} />
+          <div className="flex gap-2">
+            <Button variant="secondary" className="flex-1" onClick={() => setPreview(null)} disabled={busy}>
+              Back
+            </Button>
+            <Button className="flex-1" onClick={confirm} busy={busy}>
+              Sign and move
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    );
+  }
+
+  return (
+    <Modal title="Move funds" onClose={onClose}>
+      <form
+        className="flex flex-col gap-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
+        <div role="tablist" aria-label="Direction" className="grid grid-cols-2 gap-1 rounded-xl bg-bg p-1">
+          {(
+            [
+              ['toVault', 'Courier → Vault'],
+              ['toCourier', 'Vault → Courier'],
+            ] as const
+          ).map(([d, label]) => (
+            <button
+              key={d}
+              type="button"
+              role="tab"
+              aria-selected={dir === d}
+              onClick={() => switchDir(d)}
+              className={`h-9 rounded-lg text-[13px] font-medium ${dir === d ? 'bg-card text-ink' : 'text-mute hover:text-soft'}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <p className="text-xs leading-relaxed text-mute">
+          {dir === 'toVault'
+            ? 'Deposits from an exchange land on the courier. Move them into the quantum-safe vault. The courier keeps its reserve plus 1.5 XLM for fees.'
+            : 'Top up the courier so it can pay network fees, or pull funds out to the G address. Signed with your ML-DSA-65 key.'}
+        </p>
+        <Field label="Asset">
+          <select className={inputClass} value={code} onChange={(e) => setCode(e.target.value)}>
+            {codes.map((c) => (
+              <option key={c} value={c}>
+                {c}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field
+          label="Amount"
+          hint={
+            max !== undefined ? (
+              <button type="button" className="text-accent" onClick={() => setAmount(max)}>
+                Max {amountText(max)} {code}
+              </button>
+            ) : (
+              'Checking the courier balance...'
+            )
+          }
+        >
+          <input aria-label="Amount to move" className={inputClass} inputMode="decimal" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value.replace(',', '.'))} />
+        </Field>
+        {dir === 'toVault' && limits && Number(max ?? 0) === 0 && <WarnNote>Nothing to move: the courier has no {code} above what it needs for fees.</WarnNote>}
+        <ErrorNote error={error} />
+        <Button type="submit" busy={busy} disabled={!amount || Number(amount) <= 0}>
+          {dir === 'toVault' ? 'Move to vault' : 'Review'}
+        </Button>
+      </form>
+    </Modal>
+  );
+}

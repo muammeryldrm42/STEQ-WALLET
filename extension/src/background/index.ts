@@ -15,7 +15,7 @@ import { seal, open, MIN_PASSWORD_LENGTH } from '../../../core/crypto-box.mjs';
 import { connect, friendbot, networkConfig } from '../../../core/network.mjs';
 // @ts-expect-error JS module without types
 import * as w from '../../../core/wallet.mjs';
-import type { HistoryItem, NetworkName, Overview, Reply, Request, SendPreview, WalletState } from '../lib/messages';
+import type { HistoryItem, NetworkName, Overview, Reply, Request, SendPreview, SwapPreview, WalletState } from '../lib/messages';
 import { COURIER_MIN_XLM, FACTORY } from '../lib/config';
 
 interface Meta {
@@ -26,6 +26,7 @@ interface Meta {
   sentTo: Record<NetworkName, string[]>;
   history: Record<NetworkName, HistoryItem[]>;
   failed: { count: number; until: number };
+  slippageBps: number;
 }
 
 const DEFAULT_META: Meta = {
@@ -36,6 +37,7 @@ const DEFAULT_META: Meta = {
   sentTo: { testnet: [], mainnet: [] },
   history: { testnet: [], mainnet: [] },
   failed: { count: 0, until: 0 },
+  slippageBps: 50,
 };
 
 // ---------- storage ----------
@@ -135,6 +137,10 @@ async function pushHistory(network: NetworkName, item: HistoryItem) {
 // ---------- pending sends ----------
 
 interface Pending {
+  kind: 'send' | 'swap';
+  summary: string;
+  needsAck?: boolean;
+  ttlMs: number;
   network: NetworkName;
   vault: string;
   to: string;
@@ -145,7 +151,34 @@ interface Pending {
   createdAt: number;
 }
 const pending = new Map<string, Pending>();
-const PENDING_TTL_MS = 120_000;
+const SEND_TTL_MS = 120_000;
+const SWAP_TTL_MS = 30_000;
+const MAX_SLIPPAGE_BPS = 500;
+
+/** Human-readable lines for what the vault signs, decoded from the simulated invocation tree. */
+function prettyCalls(decoded: Decoded[], assets: { code: string; sac: string; decimals: number }[], vault: string, router: string | null, courier?: string): string[] {
+  let poolLabel: string | null = null;
+  const name = (addr: string) => (addr === vault ? 'your vault' : addr === courier ? `your courier ${addr}` : poolLabel ? `${poolLabel} ${addr}` : addr);
+  const tok = (sac: string) => assets.find((a) => a.sac === sac);
+  const walk = (c: Decoded, depth: number): string[] => {
+    const pad = '  '.repeat(depth);
+    let line: string;
+    const token = c.contract ? tok(c.contract) : undefined;
+    if (token && c.fn === 'transfer' && c.args.length === 3) {
+      line = `${pad}${token.code} token: transfer ${fmt(BigInt(c.args[2] as bigint), token.decimals)} ${token.code} from ${name(String(c.args[0]))} to ${name(String(c.args[1]))}`;
+    } else if (router && c.contract === router && c.fn === 'swap_exact_tokens_for_tokens' && c.args.length === 5) {
+      const path = c.args[2] as string[];
+      const a = tok(path[0]);
+      const b = tok(path[path.length - 1]);
+      poolLabel = `the Soroswap ${a?.code ?? '?'}/${b?.code ?? '?'} pool`;
+      line = `${pad}Soroswap router: swap ${a ? fmt(BigInt(c.args[0] as bigint), a.decimals) : String(c.args[0])} ${a?.code ?? path[0]} for at least ${b ? fmt(BigInt(c.args[1] as bigint), b.decimals) : String(c.args[1])} ${b?.code ?? path[path.length - 1]}, paid to ${name(String(c.args[3]))}`;
+    } else {
+      line = `${pad}${c.contract ?? ''} ${c.fn}(${c.args.map((x) => (typeof x === 'object' ? JSON.stringify(x, (_, v) => (typeof v === 'bigint' ? v.toString() : v)) : String(x))).join(', ')})`;
+    }
+    return [line, ...c.subs.flatMap((s) => walk(s, depth + 1))];
+  };
+  return decoded.flatMap((c) => walk(c, 0));
+}
 
 // ---------- handlers ----------
 
@@ -303,6 +336,9 @@ async function handle(req: Request): Promise<unknown> {
       const prep = await w.prepareVaultTransfer(server, cfg, { courierPub: courier.publicKey(), vault, sac: asset.sac, to, units });
       const id = crypto.randomUUID();
       pending.set(id, {
+        kind: 'send',
+        summary: `Sent ${fmt(units, asset.decimals)} ${req.code} to ${to}`,
+        ttlMs: SEND_TTL_MS,
         network,
         vault,
         to,
@@ -312,21 +348,11 @@ async function handle(req: Request): Promise<unknown> {
         authXdr: prep.authXdr,
         createdAt: Date.now(),
       });
-      // Describe exactly what the vault will sign, decoded from the simulated invocation.
       const assets = w.knownAssets(cfg) as { code: string; sac: string; decimals: number }[];
-      const label = (addr: string) => (addr === vault ? 'your vault' : addr);
-      const calls = (prep.calls as Decoded[]).flatMap(function walk(c: Decoded, depth = 0): string[] {
-        const token = assets.find((a) => a.sac === c.contract);
-        const pad = '  '.repeat(depth);
-        let line: string;
-        if (token && c.fn === 'transfer' && c.args.length === 3) {
-          line = `${pad}${token.code} token: transfer ${fmt(BigInt(c.args[2] as bigint), token.decimals)} ${token.code} from ${label(String(c.args[0]))} to ${label(String(c.args[1]))}`;
-        } else {
-          line = `${pad}${c.contract ?? ''} ${c.fn}(${c.args.map(String).join(', ')})`;
-        }
-        return [line, ...c.subs.flatMap((s) => walk(s, depth + 1))];
-      });
-      const firstTime = !meta.sentTo[network].includes(to);
+      const calls = prettyCalls(prep.calls as Decoded[], assets, vault, null, courier.publicKey());
+      const toCourier = to === courier.publicKey();
+      if (toCourier) pending.get(id)!.summary = `Moved ${fmt(units, asset.decimals)} ${req.code} from vault to courier`;
+      const firstTime = !toCourier && !meta.sentTo[network].includes(to);
       if (firstTime) warnings.unshift('You have never sent to this address. Check the first and last characters.');
       const preview: SendPreview = {
         id,
@@ -344,7 +370,7 @@ async function handle(req: Request): Promise<unknown> {
     case 'confirmSend': {
       const p = pending.get(req.id);
       pending.delete(req.id);
-      if (!p || Date.now() - p.createdAt > PENDING_TTL_MS) throw new Error('this preview expired, review the transfer again');
+      if (!p || p.kind !== 'send' || Date.now() - p.createdAt > p.ttlMs) throw new Error('this preview expired, review the transfer again');
       const meta = await getMeta();
       if (meta.network !== p.network) throw new Error('the network changed, review the transfer again');
       const { courier, vk } = await keysFor(p.network);
@@ -359,7 +385,7 @@ async function handle(req: Request): Promise<unknown> {
       const fresh = await getMeta();
       const sentTo = fresh.sentTo[p.network].includes(p.to) ? fresh.sentTo : { ...fresh.sentTo, [p.network]: [...fresh.sentTo[p.network], p.to] };
       await setMeta({ sentTo });
-      await pushHistory(p.network, { at: Date.now(), kind: 'send', hash, summary: `Sent ${p.amount} ${p.code} to ${p.to}`, ok: true });
+      await pushHistory(p.network, { at: Date.now(), kind: 'send', hash, summary: p.summary, ok: true });
       return hash;
     }
 
@@ -374,6 +400,28 @@ async function handle(req: Request): Promise<unknown> {
         await pushHistory(meta.network, { at: Date.now(), kind: 'sweep', hash: m.hash, summary: `Moved ${fmt(m.units)} ${m.code} from courier to vault`, ok: true });
       }
       return moved.map((m) => ({ code: m.code, amount: fmt(m.units), hash: m.hash }));
+    }
+
+    case 'depositLimits': {
+      const meta = await getMeta();
+      const { courier } = await keysFor(meta.network);
+      const { server, cfg } = await net(meta.network);
+      const limits = (await w.depositLimits(server, cfg, courier.publicKey())) as { code: string; decimals: number; held: bigint; max: bigint }[];
+      return limits.map((l) => ({ code: l.code, held: fmt(l.held, l.decimals), max: fmt(l.max, l.decimals) }));
+    }
+
+    case 'deposit': {
+      const meta = await getMeta();
+      const { courier } = await keysFor(meta.network);
+      const { server, cfg } = await net(meta.network);
+      const vault = await vaultAddress(meta.network);
+      if (!(await w.vaultExists(server, cfg, vault))) throw new Error('create your vault first');
+      const asset = (w.knownAssets(cfg) as { code: string; decimals: number }[]).find((a) => a.code === req.code);
+      if (!asset) throw new Error('unknown asset');
+      const units = w.parseUnits(req.amount, asset.decimals) as bigint;
+      const { hash } = (await w.depositToVault(server, cfg, courier, vault, req.code, units)) as { hash: string };
+      await pushHistory(meta.network, { at: Date.now(), kind: 'sweep', hash, summary: `Moved ${fmt(units, asset.decimals)} ${req.code} from courier to vault`, ok: true });
+      return { amount: fmt(units, asset.decimals), hash };
     }
 
     case 'addTrustline': {
@@ -393,12 +441,144 @@ async function handle(req: Request): Promise<unknown> {
       const oldCourier = courierKeypair(s, oldIndex);
       const newCourier = courierKeypair(s, oldIndex + 1);
       const { server, cfg } = await net(network);
+      // Never switch to a courier that cannot pay fees: that would leave the vault with no way to move.
+      const newXlm = (await w.accountXlm(server, cfg, newCourier.publicKey())) as bigint | null;
+      const spendable = (await w.spendableXlm(server, oldCourier.publicKey())) as bigint;
+      if ((newXlm ?? 0n) < 15_000_000n && spendable < 20_000_000n) {
+        throw new Error(`the courier has only ${fmt(spendable)} XLM to spare, too little to fund a new one. Send it at least 3 XLM first.`);
+      }
       const moved = (await w.moveCourierXlm(server, cfg, oldCourier, newCourier.publicKey())) as { hash: string; units: bigint } | null;
       await setMeta({ courierIndex: { ...meta.courierIndex, [network]: oldIndex + 1 } });
       if (moved) {
         await pushHistory(network, { at: Date.now(), kind: 'courier', hash: moved.hash, summary: `Courier rotated, moved ${fmt(moved.units)} XLM`, ok: true });
       }
       return { courier: newCourier.publicKey(), moved: moved ? fmt(moved.units) : '0' };
+    }
+
+    case 'findCourier': {
+      // Recovery: switch back to the earlier courier (same seed) that still holds the most XLM.
+      const meta = await getMeta();
+      const network = meta.network;
+      const s = await seed();
+      const { server, cfg } = await net(network);
+      const current = meta.courierIndex[network];
+      let best = { index: current, units: 0n };
+      for (let i = 0; i <= current + 1; i++) {
+        const units = ((await w.accountXlm(server, cfg, courierKeypair(s, i).publicKey())) as bigint | null) ?? 0n;
+        if (units > best.units || (units === best.units && i === current)) best = { index: i, units };
+      }
+      if (best.units < 15_000_000n) throw new Error('no courier from this seed holds enough XLM. Send 3 or more XLM to the courier address.');
+      if (best.index !== current) await setMeta({ courierIndex: { ...meta.courierIndex, [network]: best.index } });
+      return { courier: courierKeypair(s, best.index).publicKey(), index: best.index, xlm: fmt(best.units) };
+    }
+
+    case 'getSlippage':
+      return (await getMeta()).slippageBps;
+
+    case 'setSlippage': {
+      const bps = Math.round(req.bps);
+      if (!(bps >= 1 && bps <= MAX_SLIPPAGE_BPS)) throw new Error('slippage must be between 0.01% and 5%');
+      await setMeta({ slippageBps: bps });
+      return bps;
+    }
+
+    case 'quoteSwap': {
+      const meta = await getMeta();
+      const network = meta.network;
+      const bps = Math.round(req.slippageBps);
+      if (!(bps >= 1 && bps <= MAX_SLIPPAGE_BPS)) throw new Error('slippage must be between 0.01% and 5%');
+      if (req.from === req.to) throw new Error('pick two different tokens');
+      const { courier } = await keysFor(network);
+      const { server, cfg } = await net(network);
+      const vault = await vaultAddress(network);
+      const assets = w.knownAssets(cfg) as { code: string; sac: string; decimals: number }[];
+      const from = assets.find((a) => a.code === req.from);
+      const to = assets.find((a) => a.code === req.to);
+      if (!from || !to) throw new Error('unknown token');
+      const units = w.parseUnits(req.amount, from.decimals) as bigint;
+      const { out, impactBps } = (await w.quoteSwap(server, cfg, { fromSac: from.sac, toSac: to.sac, units })) as { out: bigint; impactBps: number };
+      const minOut = (out * BigInt(10_000 - bps)) / 10_000n;
+      const warnings: string[] = [];
+      // Oracle check: compare the pool's price with Reflector (mainnet only).
+      let oracle: SwapPreview['oracle'] = null;
+      const prices = (await w.usdPrices(server, cfg, [from.code, to.code]).catch(() => ({}))) as Record<string, { usd: number }>;
+      if (prices[from.code] && prices[to.code]) {
+        const expected = (Number(units) * prices[from.code].usd) / prices[to.code].usd;
+        const deviationPct = ((expected - Number(out)) / expected) * 100;
+        oracle = { deviationPct, source: 'Reflector oracle' };
+        if (deviationPct > 2) warnings.push(`The pool pays ${deviationPct.toFixed(2)}% less than the Reflector oracle price. The pool may be thin or manipulated.`);
+      } else if (network === 'testnet') {
+        warnings.push('Testnet has no oracle prices, so the pool price is not cross-checked.');
+      }
+      const impactPct = impactBps / 100;
+      if (impactPct > 1) warnings.push(`This trade moves the pool price by ${impactPct.toFixed(2)}%.`);
+      if (bps > 100) warnings.push(`High slippage (${bps / 100}%): you may receive up to ${bps / 100}% less than quoted.`);
+      const needsAck = impactPct > 5 || (oracle !== null && oracle.deviationPct > 2);
+      const prep = await w.prepareVaultSwap(server, cfg, {
+        courierPub: courier.publicKey(),
+        vault,
+        fromSac: from.sac,
+        toSac: to.sac,
+        units,
+        minOut,
+        deadlineSec: Math.floor(Date.now() / 1000) + 300,
+      });
+      const id = crypto.randomUUID();
+      const createdAt = Date.now();
+      pending.set(id, {
+        kind: 'swap',
+        summary: `Swapped ${fmt(units, from.decimals)} ${from.code} for at least ${fmt(minOut, to.decimals)} ${to.code}`,
+        needsAck,
+        ttlMs: SWAP_TTL_MS,
+        network,
+        vault,
+        to: w.SOROSWAP_ROUTER[network],
+        code: from.code,
+        amount: fmt(units, from.decimals),
+        hostFnXdr: prep.hostFnXdr,
+        authXdr: prep.authXdr,
+        createdAt,
+      });
+      await setMeta({ slippageBps: bps });
+      const rate = Number(out) / 10 ** to.decimals / (Number(units) / 10 ** from.decimals);
+      const preview: SwapPreview = {
+        id,
+        fromCode: from.code,
+        toCode: to.code,
+        amountIn: fmt(units, from.decimals),
+        expectedOut: fmt(out, to.decimals),
+        minOut: fmt(minOut, to.decimals),
+        rate: rate.toPrecision(6),
+        slippagePct: bps / 100,
+        impactPct,
+        oracle,
+        calls: prettyCalls(prep.calls as Decoded[], assets, vault, w.SOROSWAP_ROUTER[network]),
+        feeXlm: fmt(prep.feeStroops as bigint),
+        warnings,
+        needsAck,
+        expiresAt: createdAt + SWAP_TTL_MS,
+      };
+      return preview;
+    }
+
+    case 'confirmSwap': {
+      const p = pending.get(req.id);
+      pending.delete(req.id);
+      if (!p || p.kind !== 'swap' || Date.now() - p.createdAt > p.ttlMs) throw new Error('this quote expired, get a new quote');
+      if (p.needsAck && !req.acknowledged) throw new Error('confirm the warning first');
+      const meta = await getMeta();
+      if (meta.network !== p.network) throw new Error('the network changed, get a new quote');
+      const { courier, vk } = await keysFor(p.network);
+      const { server, cfg } = await net(p.network);
+      const { hash } = await w.sendPreparedVaultTx(server, cfg, {
+        courier,
+        vault: p.vault,
+        mlDsaSecret: vk.secretKey,
+        hostFnXdr: p.hostFnXdr,
+        authXdr: p.authXdr,
+      });
+      await pushHistory(p.network, { at: Date.now(), kind: 'swap', hash, summary: p.summary, ok: true });
+      return hash;
     }
 
     case 'revealSeed': {
@@ -429,6 +609,8 @@ async function handle(req: Request): Promise<unknown> {
 }
 
 const NEEDS_UNLOCK = new Set<Request['type']>([
+  'quoteSwap',
+  'confirmSwap',
   'overview',
   'fundTestnet',
   'createVault',
@@ -437,6 +619,9 @@ const NEEDS_UNLOCK = new Set<Request['type']>([
   'sweep',
   'addTrustline',
   'rotateCourier',
+  'findCourier',
+  'depositLimits',
+  'deposit',
 ]);
 
 chrome.runtime.onMessage.addListener((req: Request, sender, sendResponse: (r: Reply) => void) => {

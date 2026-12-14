@@ -4,6 +4,8 @@ import { amountText, Button, Card, CopyButton, ErrorNote, ShieldBadge, short, Sp
 import { Setup } from './Setup';
 import { Send } from './Send';
 import { Receive } from './Receive';
+import { Swap } from './Swap';
+import { MoveFunds } from './MoveFunds';
 import { Activity, Assets, Security } from './Tabs';
 
 type Tab = 'assets' | 'activity' | 'security';
@@ -81,11 +83,62 @@ function ActionButton({ label, onClick, disabled, children }: { label: string; o
   );
 }
 
+function CourierRescue({ courier, network, canSearch, onFixed }: { courier: string; network: NetworkName; canSearch: boolean; onFixed: () => void }) {
+  const [busy, setBusy] = useState<'friendbot' | 'find' | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function run(kind: 'friendbot' | 'find') {
+    setBusy(kind);
+    setError(null);
+    setNote(null);
+    try {
+      if (kind === 'friendbot') {
+        await call({ type: 'fundTestnet' });
+        setNote('Courier funded with testnet XLM.');
+      } else {
+        const r = await call<{ courier: string; index: number; xlm: string }>({ type: 'findCourier' });
+        setNote(`Switched to courier ${short(r.courier)} with ${amountText(r.xlm)} XLM.`);
+      }
+      onFixed();
+    } catch (e) {
+      const msg = (e as Error).message;
+      setError(kind === 'friendbot' && /fund|exist|400/i.test(msg) ? 'Friendbot refused (it only funds a brand new account). Send XLM to the courier instead.' : msg);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border border-warn/40 bg-warn/10 px-4 py-3">
+      <span className="text-[13px] text-warn">
+        The courier is low on XLM and cannot pay fees. Send 3 or more XLM to {short(courier, 6, 6)} (Receive, "From an exchange").
+      </span>
+      {(network === 'testnet' || canSearch) && (
+        <div className="flex flex-wrap gap-2">
+          {network === 'testnet' && (
+            <Button className="min-h-9 px-3 text-xs" busy={busy === 'friendbot'} disabled={busy !== null} onClick={() => void run('friendbot')}>
+              Fund with friendbot
+            </Button>
+          )}
+          {canSearch && (
+            <Button variant="secondary" className="min-h-9 px-3 text-xs" busy={busy === 'find'} disabled={busy !== null} onClick={() => void run('find')}>
+              Use an earlier courier
+            </Button>
+          )}
+        </div>
+      )}
+      {note && <span className="text-xs text-good">{note}</span>}
+      <ErrorNote error={error} />
+    </div>
+  );
+}
+
 export function Home({ state, wide, onStateChange }: { state: WalletState; wide: boolean; onStateChange: () => void }) {
   const [overview, setOverview] = useState<Overview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('assets');
-  const [modal, setModal] = useState<'send' | 'receive' | null>(null);
+  const [modal, setModal] = useState<'send' | 'receive' | 'swap' | 'move' | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
 
   const load = useCallback(async () => {
@@ -157,7 +210,8 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
   }
 
   const courierXlm = Number(overview.courierXlm ?? 0);
-  const deposits = overview.courierAssets.filter((a) => a.code !== 'XLM' || Number(a.amount) > 4);
+  // Small XLM amounts are fee money (maybe a deliberate top-up); only flag real deposits.
+  const deposits = overview.courierAssets.filter((a) => a.code !== 'XLM' || Number(a.amount) > 25);
 
   const balanceCard = (
     <Card className={`flex flex-col gap-3.5 ${wide ? 'p-6' : 'p-5'}`}>
@@ -190,8 +244,8 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
           <path d="M12 5v14M5 12l7 7 7-7" />
         </svg>
       </ActionButton>
-      <ActionButton label="Swap · soon" disabled>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <ActionButton label="Swap" onClick={() => setModal('swap')} disabled={courierXlm < 1.1}>
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5EEAD4" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" />
         </svg>
       </ActionButton>
@@ -223,16 +277,22 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
   const banners = (
     <>
       {courierXlm < 1.5 && (
-        <WarnNote>
-          The courier is low on XLM and cannot pay fees. Send 2 or more XLM to {short(overview.courier, 6, 6)} (Receive, "From an exchange").
-        </WarnNote>
+        <CourierRescue
+          courier={overview.courier}
+          network={state.network}
+          canSearch={state.courierIndex > 0}
+          onFixed={() => {
+            refresh();
+            onStateChange();
+          }}
+        />
       )}
       {deposits.length > 0 && (
         <Card className="flex items-center justify-between gap-3 border-accent/40 px-4 py-3">
           <span className="text-[13px]">
             {deposits.map((d) => `${amountText(d.amount)} ${d.code}`).join(', ')} waiting on the courier
           </span>
-          <Button className="min-h-9 px-3 text-xs" onClick={() => setTab('security')}>
+          <Button className="min-h-9 px-3 text-xs" onClick={() => setModal('move')}>
             Move to vault
           </Button>
         </Card>
@@ -276,6 +336,8 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
   const modals = (
     <>
       {modal === 'send' && <Send assets={overview.assets} explorer={state.explorer} onClose={() => setModal(null)} onSent={refresh} />}
+      {modal === 'move' && <MoveFunds initial="toVault" vaultAssets={overview.assets} courier={overview.courier} explorer={state.explorer} onClose={() => setModal(null)} onDone={refresh} />}
+      {modal === 'swap' && <Swap assets={overview.assets} explorer={state.explorer} network={state.network} onClose={() => setModal(null)} onSwapped={refresh} />}
       {modal === 'receive' && <Receive vault={overview.vault} courier={overview.courier} onClose={() => setModal(null)} />}
     </>
   );

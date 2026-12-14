@@ -34,10 +34,13 @@ Every classic Stellar account is controlled by an Ed25519 key. A large enough qu
 | Factory | [`CB4EIOBXB2XUJ67QLRA2XDRHK36CNIAYTDWRDEXRPITGPNNDP6FZYHJR`](https://stellar.expert/explorer/testnet/contract/CB4EIOBXB2XUJ67QLRA2XDRHK36CNIAYTDWRDEXRPITGPNNDP6FZYHJR) |
 | Vault wasm hash | `ab4ae28465785c606e2bcda07e5e4ed0ca6b97e03ec52d2296099abdf8d73b15` |
 | Factory wasm hash | `eaf8ed484d762af14b9e3b97493b4c95a9a2f7282efd36e70a33b1df652ac8eb` |
-| Example vault (e2e script) | [`CAPAHWDPLEO75YUKHIQFHNCPNAJHLBJMFNMWFUWEX323SGGQLPAWWFLQ`](https://stellar.expert/explorer/testnet/contract/CAPAHWDPLEO75YUKHIQFHNCPNAJHLBJMFNMWFUWEX323SGGQLPAWWFLQ) |
-| Vault deployed | [`8d9410cc…000e`](https://stellar.expert/explorer/testnet/tx/8d9410cc8e94737f31d23d1b1a7dcc9448c5db2b928db0a511c6e15e8481000e) |
-| 10 XLM sent out of the vault with an ML-DSA-65 signature | [`81e6faf1…4786`](https://stellar.expert/explorer/testnet/tx/81e6faf170331ec7d094fbb0842940f7987cfe19928b570446f61b64a7824786) |
+| Example vault (e2e script) | [`CDDA7MN6O5RKKZWDC5WTB4JWGHZ7LUIGLNW2H7QDFHRRPIT4SFJYVHIE`](https://stellar.expert/explorer/testnet/contract/CDDA7MN6O5RKKZWDC5WTB4JWGHZ7LUIGLNW2H7QDFHRRPIT4SFJYVHIE) |
+| Vault deployed | [`bc56362b…3743`](https://stellar.expert/explorer/testnet/tx/bc56362beb2b514b9246edc46fcde016fcfdd95462ffcc7af20dbeebade33743) |
+| 10 XLM sent out of the vault with an ML-DSA-65 signature | [`dd06b7dd…33d7`](https://stellar.expert/explorer/testnet/tx/dd06b7dd8712369a8d3f665cea3b47bed304b331b775f12ac80b33a2c5c333d7) |
+| 5 XLM swapped to USDC on Soroswap from the vault, ML-DSA-65 signed (e2e script) | [`7826d181…13ba`](https://stellar.expert/explorer/testnet/tx/7826d1814c4779f57569da978fae921458b1d85f2cf58a7d90cf5536df1013ba) |
 | 7.25 XLM sent from the extension's Send screen | [`a9ac4238…8935`](https://stellar.expert/explorer/testnet/tx/a9ac4238c04bb3cc1757eec7d51e29e82a9fa45f2f79cb65c366981e9ec28935) |
+| 250 XLM swapped to USDC from the extension's Swap screen | [`f357c57d…d8f6`](https://stellar.expert/explorer/testnet/tx/f357c57da822efc7197946b782941ee0d01b96cd6a427f196c70df2e96b9d8f6) |
+| 5 USDC swapped back to XLM from the extension | [`a9b3ab87…d471`](https://stellar.expert/explorer/testnet/tx/a9b3ab87ec1a05d97685ca324e0d87d205643391a1c145a2545d6814cafad471) |
 
 The same run replayed the signed authorization (refused: `Error(Auth, ExistingValue)`) and tried a transfer signed by a different ML-DSA key (refused: `Error(Auth, InvalidAction)`). Full record: `deployments/testnet-e2e.json`.
 
@@ -59,6 +62,7 @@ npm run ext:build
 3. It starts on **testnet**: create a wallet, write down the 24 words, pass the 3-word check, set a password.
 4. **Fund with friendbot**, then **Create vault**. Friendbot's XLM lands on the courier, so a banner offers **Move to vault**.
 5. **Send** some XLM anywhere. The review screen shows exactly what the vault authorizes, decoded from the transaction it is about to sign.
+6. **Swap** XLM to USDC (or back). Pick a max slippage, get a quote, check the review and sign.
 
 ### The protocol, from the command line
 
@@ -67,7 +71,7 @@ npm ci
 npm run e2e:testnet
 ```
 
-That one command runs the whole flow above against the live testnet factory with fresh keys: derive an ML-DSA-65 key, deploy a vault, fund it, move XLM out with an ML-DSA signature, then check that a replay and a forged signature are both refused. No secrets or environment variables are needed.
+That one command runs the whole flow above against the live testnet factory with fresh keys: derive an ML-DSA-65 key, deploy a vault, fund it, move XLM out with an ML-DSA signature, then check that a replay and a forged signature are both refused, and finally swap 5 XLM to USDC on Soroswap from the vault. No secrets or environment variables are needed.
 
 ### Rebuild and test the contracts
 
@@ -97,8 +101,14 @@ The deployer secret is written to `.env`, which is git-ignored. See `.env.exampl
 - **At rest:** the phrase is encrypted with AES-256-GCM under an Argon2id key (19 MiB, t=2). While unlocked it sits only in `chrome.storage.session` (memory). Auto-lock after 15 minutes by default; growing delays after 5 wrong passwords.
 - **What you see is what you sign:** the review screen is generated from the simulated authorization tree, not from the form.
 - **Address poisoning:** the first and last 6 characters are highlighted, and a first-time recipient gets a warning.
-- **Exchange deposits:** exchanges withdraw to G addresses, so the Receive screen offers the courier address and STEQ moves arrivals into the vault in one click. USDC needs a one-time courier trustline (Security tab).
+- **Exchange deposits:** exchanges withdraw to G addresses, so the Receive screen offers the courier address. **Move funds** then moves a chosen amount from the courier into the vault (the courier always keeps its reserve plus 1.5 XLM for fees), or a chosen amount from the vault back to the courier, for example to top up fees. The vault-to-courier direction is an ML-DSA-65 signed transfer with the same decoded review as Send. USDC needs a one-time courier trustline (Security tab).
+- **Never stuck without fees:** courier rotation is refused when the current courier cannot fund the new one. If the courier is empty anyway, the warning offers **Use an earlier courier** (switches back to the courier from the same seed that still holds XLM) and, on testnet, **Fund with friendbot**.
 - **Courier rotation:** one click derives the next courier and moves its XLM over. The vault address never changes.
+- **Swaps:** through the [Soroswap](https://soroswap.finance) router (`swap_exact_tokens_for_tokens`), straight from the vault. The vault signs one ML-DSA-65 authorization that covers the router call and the single token transfer into the pool; the review screen shows both, decoded.
+  - Max slippage: 0.1%, 0.5% (default) or 1%, or a custom value up to 5%. Above 1% the wallet warns. The last choice is remembered. The minimum output is enforced on chain by the router, so a worse price fails instead of filling.
+  - A quote is valid for 30 seconds, then the button turns into **Refresh quote**. The signed authorization itself expires after about 5 minutes (60 ledgers) and the router call carries a 5 minute deadline.
+  - Price impact is measured against a quote for 1/1000 of the amount. Above 1% it is flagged; above 5% you must tick a confirmation box.
+  - On mainnet the pool price is also checked against the Reflector oracle; more than 2% below the oracle needs the same confirmation. Testnet has no oracle, and the review says so.
 - **Strict CSP:** no remote code, fonts bundled locally, network access limited to the Stellar RPC and friendbot hosts.
 - **Prices:** USD values come from the Reflector oracle on mainnet. Testnet tokens are labelled "test asset" instead of showing a made-up price.
 
@@ -133,7 +143,7 @@ Honest list of what exists today and what does not:
 - [x] Vault and factory contracts, tested, deployed on testnet
 - [x] ML-DSA-65 authorization signing in JavaScript (`core/steq-core.mjs`), proven end to end on testnet
 - [x] Chrome extension: create or restore a wallet, lock and unlock, deploy the vault, receive, send, exchange deposits, courier rotation, seed reveal, side panel and full page. Driven end to end in Chrome against testnet.
-- [ ] Swaps through Soroban DEXes (the button says "soon")
+- [x] Swaps through Soroswap from the vault, with slippage control, price impact and quote expiry. Tested on testnet from the extension and from `npm run e2e:testnet`. Token list today: XLM and USDC. On mainnet the same code uses Soroswap's mainnet router; it will be tested there once the mainnet factory is deployed.
 - [ ] Mainnet deployment: the network switch shows mainnet as not deployed until it is
 - [ ] Chrome Web Store listing
 - [ ] Incoming transfers in the Activity tab (today it lists what this wallet sent; incoming funds show in the balance)

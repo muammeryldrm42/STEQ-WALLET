@@ -5,6 +5,7 @@
 //   4. move XLM OUT of the vault with an ML-DSA-65 signed authorization
 //   5. replay the same signed authorization and expect the network to refuse it
 //   6. try a transfer signed by a different ML-DSA key and expect a refusal
+//   7. swap XLM to USDC on Soroswap from the vault
 //
 //   npm run e2e:testnet
 import 'dotenv/config';
@@ -13,6 +14,7 @@ import { randomBytes } from 'node:crypto';
 import { Keypair, Operation, Asset, Address, nativeToScVal, scValToNative, xdr } from '@stellar/stellar-sdk';
 import { connect, newTx, sendAndWait, friendbot } from '../core/network.mjs';
 import { deriveVaultKeys, signVaultEntries, SIGNATURE_TTL_LEDGERS, describeInvocation } from '../core/steq-core.mjs';
+import { knownAssets, quoteSwap, prepareVaultSwap, sendPreparedVaultTx, tokenBalance } from '../core/wallet.mjs';
 
 const network = process.argv[2] ?? 'testnet';
 if (network !== 'testnet') {
@@ -127,6 +129,28 @@ async function main() {
     const forged = await signedTransfer(attacker, XLM(10));
     await submitSigned('forged', forged.hostFn, forged.signedAuth);
   });
+
+  // 7. swap from the vault through Soroswap, signed with ML-DSA-65
+  console.log('Swapping 5 XLM to USDC on Soroswap from the vault (0.5% slippage)...');
+  const usdc = knownAssets(cfg).find((a) => a.code === 'USDC');
+  const { out } = await quoteSwap(server, cfg, { fromSac: xlmSac, toSac: usdc.sac, units: XLM(5) });
+  const minOut = (out * 9950n) / 10000n;
+  const swap = await prepareVaultSwap(server, cfg, {
+    courierPub: courier.publicKey(),
+    vault,
+    fromSac: xlmSac,
+    toSac: usdc.sac,
+    units: XLM(5),
+    minOut,
+    deadlineSec: Math.floor(Date.now() / 1000) + 300,
+  });
+  const usdcBefore = await tokenBalance(server, cfg, usdc.sac, vault);
+  const swapped = await sendPreparedVaultTx(server, cfg, { courier, vault, mlDsaSecret: owner.secretKey, ...swap });
+  report.tx.soroswap_swap = swapped.hash;
+  console.log(`  soroswap_swap: ${link(swapped.hash)}`);
+  const gotUsdc = (await tokenBalance(server, cfg, usdc.sac, vault)) - usdcBefore;
+  console.log(`  vault received ${Number(gotUsdc) / 1e7} USDC (minimum was ${Number(minOut) / 1e7})`);
+  if (gotUsdc < minOut) throw new Error('swap paid less than the minimum');
 
   writeFileSync(`deployments/${network}-e2e.json`, JSON.stringify(report, null, 2) + '\n');
   console.log(`\nAll checks passed. Report saved to deployments/${network}-e2e.json`);

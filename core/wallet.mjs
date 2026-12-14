@@ -215,6 +215,50 @@ export async function sweepCourier(server, cfg, courier, vault) {
   return results;
 }
 
+/** XLM kept spendable on the courier so it can keep paying fees after a deposit. */
+export const COURIER_FEE_CUSHION_XLM = 1.5;
+
+/** How much of each asset the courier can move to the vault without losing its ability to pay fees. */
+export async function depositLimits(server, cfg, courier) {
+  const out = [];
+  for (const a of knownAssets(cfg)) {
+    const held = await tokenBalance(server, cfg, a.sac, courier);
+    let max = held;
+    if (a.code === 'XLM') {
+      const spare = (await spendableXlm(server, courier)) - BigInt(COURIER_FEE_CUSHION_XLM * 1e7);
+      max = spare > 0n ? spare : 0n;
+    }
+    out.push({ code: a.code, decimals: a.decimals, held, max });
+  }
+  return out;
+}
+
+/** Moves a chosen amount of one asset from the courier to the vault (courier signs, Ed25519). */
+export async function depositToVault(server, cfg, courier, vault, code, units) {
+  const a = knownAssets(cfg).find((x) => x.code === code);
+  if (!a) throw new Error('unknown asset');
+  if (units <= 0n) throw new Error('enter an amount above 0');
+  const limit = (await depositLimits(server, cfg, courier.publicKey())).find((x) => x.code === code);
+  if (units > limit.max) {
+    throw new Error(
+      code === 'XLM'
+        ? `at most ${formatUnits(limit.max, 7)} XLM: the courier keeps its reserve plus ${COURIER_FEE_CUSHION_XLM} XLM for fees`
+        : `the courier holds only ${formatUnits(limit.max, a.decimals)} ${code}`,
+    );
+  }
+  const { hash } = await courierSubmit(
+    server,
+    cfg,
+    courier,
+    Operation.invokeContractFunction({
+      contract: a.sac,
+      function: 'transfer',
+      args: [Address.fromString(courier.publicKey()).toScVal(), Address.fromString(vault).toScVal(), nativeToScVal(units, { type: 'i128' })],
+    }),
+  );
+  return { hash, units };
+}
+
 /** Opens a USDC trustline on the courier so exchanges can send it USDC. */
 export async function addCourierTrustline(server, cfg, courier, code = 'USDC') {
   const asset = knownAssets(cfg).find((a) => a.code === code).asset;
@@ -257,6 +301,68 @@ export async function moveCourierXlm(server, cfg, from, to) {
   return { hash, units };
 }
 
+// Soroswap router (constant-product AMM). Addresses from github.com/soroswap/core public/*.contracts.json
+export const SOROSWAP_ROUTER = {
+  testnet: 'CCJUD55AG6W5HAI5LRVNKAE5WDP5XGZBUDS5WNTIVDU7O264UZZE7BRD',
+  mainnet: 'CAG5LRYQ5JVEUI5TEID72EYOVX44TTUJT5BQR2J6J77FH65PCCFAJDDH',
+};
+
+const pathScVal = (path) => xdr.ScVal.scvVec(path.map((a) => Address.fromString(a).toScVal()));
+
+/** Output amount for `units` of `fromSac` through the Soroswap pair, or null if there is no pool. */
+async function amountOut(server, cfg, fromSac, toSac, units) {
+  const out = await readCall(server, cfg, SOROSWAP_ROUTER[cfg.name], 'router_get_amounts_out', [
+    nativeToScVal(units, { type: 'i128' }),
+    pathScVal([fromSac, toSac]),
+  ]);
+  if (!out) return null;
+  return BigInt(out[out.length - 1]);
+}
+
+/**
+ * Quote for swapping `units` of one token into another.
+ * Price impact compares the quote with a quote for 1/1000 of the amount (the
+ * pool's near-spot price), so it shows how much this trade moves the pool.
+ */
+export async function quoteSwap(server, cfg, { fromSac, toSac, units }) {
+  const out = await amountOut(server, cfg, fromSac, toSac, units);
+  if (out === null || out <= 0n) throw new Error('no liquidity for this pair on Soroswap');
+  const small = units / 1000n > 0n ? units / 1000n : 1n;
+  const smallOut = await amountOut(server, cfg, fromSac, toSac, small);
+  let impactBps = 0;
+  if (smallOut && smallOut > 0n) {
+    const spotOut = (smallOut * units) / small;
+    impactBps = spotOut > out ? Number(((spotOut - out) * 10000n) / spotOut) : 0;
+  }
+  return { out, impactBps };
+}
+
+/** Prepares a swap from the vault (Soroswap swap_exact_tokens_for_tokens) and simulates it. */
+export async function prepareVaultSwap(server, cfg, { courierPub, vault, fromSac, toSac, units, minOut, deadlineSec }) {
+  const op = Operation.invokeContractFunction({
+    contract: SOROSWAP_ROUTER[cfg.name],
+    function: 'swap_exact_tokens_for_tokens',
+    args: [
+      nativeToScVal(units, { type: 'i128' }),
+      nativeToScVal(minOut, { type: 'i128' }),
+      pathScVal([fromSac, toSac]),
+      Address.fromString(vault).toScVal(),
+      nativeToScVal(BigInt(deadlineSec), { type: 'u64' }),
+    ],
+  });
+  const account = await server.getAccount(courierPub);
+  const draft = newTx(account, cfg).addOperation(op).build();
+  const sim = await server.simulateTransaction(draft);
+  if (!sim.result) throw new Error(simulationError(sim));
+  const vaultEntries = sim.result.auth.filter((e) => e.credentials.type !== 'sorobanCredentialsSourceAccount');
+  return {
+    hostFnXdr: draft.operations[0].func.toXdr('base64'),
+    authXdr: sim.result.auth.map((e) => e.toXdr('base64')),
+    calls: vaultEntries.map((e) => decodeInvocation(e.rootInvocation)),
+    feeStroops: BigInt(sim.minResourceFee ?? 0) + 100n,
+  };
+}
+
 // Reflector (SEP-40) on mainnet, external CEX and DEX prices, quoted in USD.
 const REFLECTOR_MAINNET = 'CAFJZQWSED6YAWZU3GWRTOCNPPCGBN32L7QV43XX5LZLFTK6JLN34DLN';
 
@@ -283,5 +389,8 @@ function simulationError(sim) {
   const raw = String(sim.error ?? 'simulation failed');
   if (raw.includes('balance is not sufficient') || raw.includes('#10')) return 'not enough balance in the vault';
   if (raw.includes('trustline')) return 'the recipient cannot receive this token (no trustline)';
+  if (raw.includes('InsufficientOutputAmount') || raw.includes('#507') || raw.includes('Error(Contract, #2')) {
+    return 'the price moved beyond your slippage limit, get a new quote';
+  }
   return raw.split('\n')[0].slice(0, 200);
 }

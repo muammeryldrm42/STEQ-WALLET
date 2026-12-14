@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { call, type HistoryItem, type Overview, type WalletState } from '../../lib/messages';
+import { MoveFunds, type Direction } from './MoveFunds';
 import { AddressText, amountText, Button, Card, ErrorNote, Field, inputClass, short, TxLink, usd, WarnNote } from '../components';
 
 const TOKEN_COLOR: Record<string, string> = { XLM: 'bg-ink text-bg', USDC: 'bg-[#2775CA] text-white' };
@@ -65,6 +66,7 @@ export function Security({
   const [note, setNote] = useState<string | null>(null);
   const [revealPw, setRevealPw] = useState('');
   const [seed, setSeed] = useState<string | null>(null);
+  const [move, setMove] = useState<Direction | null>(null);
 
   async function run(label: string, fn: () => Promise<string | null>) {
     setBusy(label);
@@ -80,7 +82,6 @@ export function Security({
     }
   }
 
-  const hasCourierFunds = overview.courierAssets.some((a) => a.code !== 'XLM' || Number(a.amount) > 4);
 
   return (
     <div className="flex flex-col gap-4 py-2">
@@ -108,21 +109,15 @@ export function Security({
         </dl>
         <p className="text-xs leading-relaxed text-mute">If the courier key leaks, only its fee balance is at risk. Rotate it and your vault address stays the same.</p>
         <div className="grid grid-cols-2 gap-2">
-          <Button
-            variant="secondary"
-            disabled={!hasCourierFunds}
-            busy={busy === 'sweep'}
-            onClick={() =>
-              run('sweep', async () => {
-                const moved = await call<{ code: string; amount: string }[]>({ type: 'sweep' });
-                return moved.length ? `Moved ${moved.map((m) => `${m.amount} ${m.code}`).join(', ')} to the vault.` : 'Nothing to move.';
-              })
-            }
-          >
+          <Button variant="secondary" onClick={() => setMove('toVault')}>
             Move to vault
+          </Button>
+          <Button variant="secondary" onClick={() => setMove('toCourier')}>
+            Move to courier
           </Button>
           <Button
             variant="secondary"
+            className="col-span-2"
             busy={busy === 'rotate'}
             onClick={() =>
               run('rotate', async () => {
@@ -200,6 +195,16 @@ export function Security({
       {state.network === 'mainnet' && <WarnNote>Mainnet: the STEQ contracts are unaudited. Keep amounts small.</WarnNote>}
       {note && <p className="rounded-xl border border-good/40 bg-good/10 px-3 py-2 text-[13px] text-good">{note}</p>}
       <ErrorNote error={error} />
+      {move && (
+        <MoveFunds
+          initial={move}
+          vaultAssets={overview.assets}
+          courier={overview.courier}
+          explorer={state.explorer}
+          onClose={() => setMove(null)}
+          onDone={onChanged}
+        />
+      )}
     </div>
   );
 }

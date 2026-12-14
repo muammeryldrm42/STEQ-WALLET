@@ -16,7 +16,7 @@ export interface AssetBalance {
 
 export interface HistoryItem {
   at: number;
-  kind: 'send' | 'deploy' | 'sweep' | 'trustline' | 'courier';
+  kind: 'send' | 'swap' | 'deploy' | 'sweep' | 'trustline' | 'courier';
   hash: string;
   summary: string;
   ok: boolean;
@@ -58,6 +58,24 @@ export interface SendPreview {
   firstTime: boolean;
 }
 
+export interface SwapPreview {
+  id: string;
+  fromCode: string;
+  toCode: string;
+  amountIn: string;
+  expectedOut: string;
+  minOut: string;
+  rate: string; // 1 fromCode = rate toCode
+  slippagePct: number;
+  impactPct: number;
+  oracle: { deviationPct: number; source: string } | null;
+  calls: string[];
+  feeXlm: string;
+  warnings: string[];
+  needsAck: boolean;
+  expiresAt: number;
+}
+
 export type Request =
   | { type: 'state' }
   | { type: 'newMnemonic' }
@@ -73,9 +91,16 @@ export type Request =
   | { type: 'sweep' }
   | { type: 'addTrustline' }
   | { type: 'rotateCourier' }
+  | { type: 'findCourier' }
+  | { type: 'depositLimits' }
+  | { type: 'deposit'; code: string; amount: string }
   | { type: 'revealSeed'; password: string }
   | { type: 'setAutoLock'; minutes: number }
   | { type: 'history' }
+  | { type: 'quoteSwap'; from: string; to: string; amount: string; slippageBps: number }
+  | { type: 'confirmSwap'; id: string; acknowledged: boolean }
+  | { type: 'getSlippage' }
+  | { type: 'setSlippage'; bps: number }
   | { type: 'resetWallet'; password: string };
 
 export type Reply<T = unknown> = { ok: true; data: T } | { ok: false; error: string };

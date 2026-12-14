@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { call, type HistoryItem, type Overview, type WalletState } from '../../lib/messages';
 import { MoveFunds, type Direction } from './MoveFunds';
-import { AddressText, amountText, Button, Card, ErrorNote, Field, inputClass, short, TxLink, usd, WarnNote } from '../components';
+import { AddressText, amountText, Button, Card, short, TxLink, usd, WarnNote } from '../components';
 
 const TOKEN_COLOR: Record<string, string> = { XLM: 'bg-ink text-bg', USDC: 'bg-[#2775CA] text-white' };
 
@@ -68,27 +68,7 @@ export function Security({
   overview: Overview;
   onChanged: () => void;
 }) {
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [note, setNote] = useState<string | null>(null);
-  const [revealPw, setRevealPw] = useState('');
-  const [seed, setSeed] = useState<string | null>(null);
   const [move, setMove] = useState<Direction | null>(null);
-
-  async function run(label: string, fn: () => Promise<string | null>) {
-    setBusy(label);
-    setError(null);
-    setNote(null);
-    try {
-      setNote(await fn());
-      onChanged();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(null);
-    }
-  }
-
 
   return (
     <div className="flex flex-col gap-4 py-2">
@@ -122,86 +102,16 @@ export function Security({
           <Button variant="secondary" onClick={() => setMove('toCourier')}>
             Move to courier
           </Button>
-          <Button
-            variant="secondary"
-            className="col-span-2"
-            busy={busy === 'rotate'}
-            onClick={() =>
-              run('rotate', async () => {
-                const r = await call<{ courier: string; moved: string }>({ type: 'rotateCourier' });
-                const funding = Number(r.moved) >= 1 ? `Moved ${r.moved} XLM to it.` : 'The old courier had too little XLM to move: send the new one 5 XLM so it can pay fees.';
-                return `New courier ${short(r.courier)}. ${funding} Update the withdrawal address saved at your exchange.`;
-              })
-            }
-          >
-            Rotate courier
-          </Button>
         </div>
-        <Button
-          variant="ghost"
-          className="min-h-9 text-[13px]"
-          busy={busy === 'trust'}
-          onClick={() => run('trust', async () => (await call({ type: 'addTrustline' }), 'The courier can now receive USDC from exchanges.'))}
-        >
-          Let the courier receive USDC (0.5 XLM reserve)
-        </Button>
+        <p className="text-xs text-mute">Rotate courier, USDC receiving, seed phrase and auto-lock are in Settings (gear icon).</p>
       </Card>
 
-      <Card className="flex flex-col gap-3 p-4">
-        <span className="font-semibold">Seed phrase</span>
-        {seed ? (
-          <>
-            <p className="rounded-xl bg-bg p-3 text-[13px] leading-relaxed break-words">{seed}</p>
-            <Button variant="secondary" onClick={() => setSeed(null)}>
-              Hide
-            </Button>
-          </>
-        ) : (
-          <form
-            className="flex gap-2"
-            onSubmit={async (e) => {
-              e.preventDefault();
-              setError(null);
-              try {
-                setSeed(await call<string>({ type: 'revealSeed', password: revealPw }));
-              } catch {
-                setError('Wrong password.');
-              } finally {
-                setRevealPw('');
-              }
-            }}
-          >
-            <input type="password" aria-label="Password to reveal the seed" placeholder="Password" className={inputClass} value={revealPw} onChange={(e) => setRevealPw(e.target.value)} />
-            <Button type="submit" variant="secondary" disabled={!revealPw}>
-              Reveal
-            </Button>
-          </form>
-        )}
-      </Card>
-
-      <Card className="flex flex-col gap-3 p-4">
-        <Field label="Auto-lock after (minutes)">
-          <select
-            className={inputClass}
-            value={state.autoLockMin}
-            onChange={(e) => run('lock', async () => (await call({ type: 'setAutoLock', minutes: Number(e.target.value) }), null))}
-          >
-            {[5, 15, 30, 60].map((m) => (
-              <option key={m} value={m}>
-                {m}
-              </option>
-            ))}
-          </select>
-        </Field>
-        <div className="flex flex-col gap-1 text-[13px]">
-          <span className="text-xs text-mute">Vault address</span>
-          <AddressText value={overview.vault} />
-        </div>
+      <Card className="flex flex-col gap-1 p-4 text-[13px]">
+        <span className="text-xs text-mute">Vault address</span>
+        <AddressText value={overview.vault} />
       </Card>
 
       {state.network === 'mainnet' && <WarnNote>Mainnet: the STEQ contracts are unaudited. Keep amounts small.</WarnNote>}
-      {note && <p className="rounded-xl border border-good/40 bg-good/10 px-3 py-2 text-[13px] text-good">{note}</p>}
-      <ErrorNote error={error} />
       {move && (
         <MoveFunds
           initial={move}

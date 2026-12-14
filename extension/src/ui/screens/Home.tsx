@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
 import { call, type NetworkName, type Overview, type WalletState } from '../../lib/messages';
-import { amountText, Button, Card, CopyButton, ErrorNote, ShieldBadge, short, Spinner, usd, WarnNote, Wordmark } from '../components';
+import { amountText, Button, Logo, Card, CopyButton, ErrorNote, ShieldBadge, short, Spinner, usd, WarnNote, Wordmark } from '../components';
 import { Setup } from './Setup';
 import { Send } from './Send';
 import { Receive } from './Receive';
 import { Swap } from './Swap';
 import { MoveFunds } from './MoveFunds';
 import { AccountButton, Accounts } from './Accounts';
+import { Settings } from './Settings';
 import { Activity, Assets, Security } from './Tabs';
 
 type Tab = 'assets' | 'activity' | 'security';
@@ -38,17 +39,19 @@ function Header({
   onNetwork,
   onLock,
   onAccounts,
+  onSettings,
 }: {
   state: WalletState;
   wide: boolean;
   onNetwork: (n: NetworkName) => void;
   onLock: () => void;
   onAccounts: () => void;
+  onSettings: () => void;
 }) {
   return (
-    <header className={`flex flex-wrap items-center justify-between gap-3 ${wide ? 'border-b border-line px-8 py-4' : 'px-4 pt-4 pb-3'}`}>
+    <header className={`flex flex-wrap items-center justify-between ${wide ? 'gap-3' : 'gap-2'} ${wide ? 'border-b border-line px-8 py-4' : 'px-4 pt-4 pb-3'}`}>
       <div className="flex items-center gap-3">
-        <Wordmark />
+        {wide ? <Wordmark /> : <Logo />}
         {wide && <span className="text-[13px] text-mute">Quantum-safe Stellar wallet</span>}
         <AccountButton name={state.accountName} onClick={onAccounts} />
       </div>
@@ -72,6 +75,12 @@ function Header({
             </svg>
           </IconButton>
         )}
+        <IconButton label="Settings" onClick={onSettings}>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+          </svg>
+        </IconButton>
         <IconButton label="Lock" onClick={onLock}>
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <rect x="5" y="11" width="14" height="10" rx="2" />
@@ -155,6 +164,7 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
   const [modal, setModal] = useState<'send' | 'receive' | 'swap' | 'move' | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [accountsOpen, setAccountsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [vaultOnly, setVaultOnlyState] = useState(() => {
     try {
       return localStorage.getItem('steq.vaultOnly') === '1';
@@ -203,6 +213,18 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
         onStateChange();
       }}
       onAccounts={() => setAccountsOpen(true)}
+      onSettings={() => setSettingsOpen(true)}
+    />
+  );
+  const settingsModal = settingsOpen && (
+    <Settings
+      state={state}
+      overview={overview}
+      onClose={() => setSettingsOpen(false)}
+      onChanged={() => {
+        onStateChange();
+        refresh();
+      }}
     />
   );
   const accountsModal = accountsOpen && (
@@ -221,6 +243,7 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
       <div className="min-h-screen">
         {header}
         {accountsModal}
+{settingsModal}
         <div className="flex flex-col items-center gap-3 px-6 py-16 text-center text-mute">
           {error ? (
             <>
@@ -245,6 +268,7 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
       <div className="min-h-screen">
         {header}
         {accountsModal}
+{settingsModal}
         <div className={wide ? 'mx-auto max-w-xl pt-6' : ''}>
           <Setup overview={overview} network={state.network} accountId={state.accountId} onChanged={refresh} />
         </div>
@@ -439,6 +463,7 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
         </main>
         {modals}
         {accountsModal}
+{settingsModal}
       </div>
     );
   }
@@ -455,6 +480,7 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
       </div>
       {modals}
       {accountsModal}
+{settingsModal}
     </div>
   );
 }

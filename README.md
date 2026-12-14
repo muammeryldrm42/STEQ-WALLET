@@ -90,6 +90,9 @@ Proven on mainnet (see the smoke test table below): 0.5 XLM swapped to USDC and 
 - The vault works with Soroban contracts and Stellar Asset Contract tokens. Classic-only features that need a `G...` source account (for example SDEX path payments) are not available from the vault.
 - ML-DSA-65 signatures are 3,309 bytes, so vault transactions cost more than a plain Ed25519 payment. On mainnet an ML-DSA-65 signed transfer cost 0.0018 XLM in fees and a swap 0.040 XLM.
 - The contracts are not audited yet.
+- **Long inactivity (state archival).** Soroban archives contract state that is not used for a long time; archived state is not deleted. The vault extends its own lifetime to the network maximum on every signature check, and the token contract extends the vault's balance entry by about 30 days on every transfer. Since Protocol 23, an archived entry is restored automatically inside the next transaction when simulation puts it in the restore list, and the wallet simulates every transaction before sending it.
+  - Tested: on a local network we pushed the ledger past the balance entry's lifetime, confirmed the vault's XLM balance entry was archived, then sent 5 XLM from the vault with the wallet's normal code path. The entry was restored inside the same transaction and the balance was intact (100 XLM before, 95 after).
+  - Not tested end to end: the vault contract itself being archived (after roughly six months without use). Stellar's documentation says the same automatic restore covers contract instances and contract code, but we have not run that case.
 
 ## Live on testnet
 
@@ -192,6 +195,7 @@ The deployer secret is written to `.env`, which is git-ignored. See `.env.exampl
 - **Exchange deposits:** exchanges withdraw to G addresses, so the Receive screen offers the courier address. **Move funds** then moves a chosen amount from the courier into the vault (the courier always keeps its reserve plus 1.5 XLM for fees), or a chosen amount from the vault back to the courier, for example to top up fees. The vault-to-courier direction is an ML-DSA-65 signed transfer with the same decoded review as Send. USDC needs a one-time courier trustline (Security tab).
 - **Never stuck without fees:** courier rotation is refused when the current courier cannot fund the new one. If the courier is empty anyway, the warning offers **Use an earlier courier** (switches back to the courier from the same seed that still holds XLM) and, on testnet, **Fund with friendbot**.
 - **Courier rotation:** one click derives the next courier and moves its XLM over. The vault address never changes.
+- **Settings (gear icon):** seed phrase reveal (password), auto-lock, network, courier rotation and USDC receiving, contract addresses and version, and a wallet reset that needs the password plus typing RESET.
 - **Swaps:** through the [Soroswap](https://soroswap.finance) router (`swap_exact_tokens_for_tokens`), straight from the vault. The vault signs one ML-DSA-65 authorization that covers the router call and the single token transfer into the pool; the review screen shows both, decoded.
   - Max slippage: 0.1%, 0.5% (default) or 1%, or a custom value up to 5%. Above 1% the wallet warns. The last choice is remembered. The minimum output is enforced on chain by the router, so a worse price fails instead of filling.
   - A quote is valid for 30 seconds, then the button turns into **Refresh quote**. The signed authorization itself expires after about 5 minutes (60 ledgers) and the router call carries a 5 minute deadline.

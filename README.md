@@ -27,6 +27,70 @@ Every classic Stellar account is controlled by an Ed25519 key. A large enough qu
 - **Courier**: Stellar transaction envelopes are still signed with Ed25519 at the protocol level, so someone has to submit them and pay the fee. The courier is a plain account that does exactly that. It has no authority over the vault: if its key leaks or is broken, only the fee balance is at risk.
 - **Domain separation**: every signature uses the ML-DSA context string `steq/v1`, so a signature made for another app with the same key cannot be replayed here.
 
+## The vault, in detail
+
+### Why we call it a vault
+
+STEQ splits a wallet into two parts with very different jobs, like a bank vault and the courier who carries paperwork to it:
+
+| | Vault | Courier |
+| --- | --- | --- |
+| Address | `C...` (Soroban contract) | `G...` (classic account) |
+| Controlled by | ML-DSA-65 (post-quantum) | Ed25519 (classic) |
+| Holds | your funds | a few XLM for fees |
+| Can move your funds | yes, with an ML-DSA-65 signature | no |
+| If its key is broken by a quantum computer | still safe: nothing to break | the attacker gets the fee XLM, nothing else |
+
+The vault is where value lives. The courier only carries signed messages to the network and pays for the postage. That is why the wallet shows "Every spend from this vault needs a post-quantum ML-DSA-65 signature": it is a statement about where the money is, not about the whole wallet.
+
+### Why this design
+
+A Stellar `G...` account is an Ed25519 key at the protocol level, and every transaction must carry an Ed25519 signature from an account that pays its fee. There is no way to make a `G...` account obey ML-DSA. Protocol 30 added ML-DSA verification, but only inside Soroban contracts. So the only way to put funds behind a post-quantum signature today, without waiting for a protocol change, is a contract account. We looked at the alternatives:
+
+- **Multisig on a G account:** every signer is still Ed25519. A quantum attacker breaks each one.
+- **A contract with a `withdraw(signature)` function:** works for one token, but every token and every app would need its own integration.
+- **A third-party relayer that pays fees:** removes the courier, but the wallet then depends on a server staying online and paying. Most exchanges also only withdraw to `G...` addresses, so a pure contract wallet could not receive from them.
+
+STEQ uses a Soroban **custom account** instead. The vault implements `__check_auth`, so it is a first-class Soroban address: any contract that calls `vault.require_auth()` (every Stellar Asset Contract token, Soroswap, any future dApp) automatically asks the vault for an ML-DSA-65 signature. Nothing needs to be integrated on their side. The courier keeps the parts that are still Ed25519 by design (fees, exchange deposits) away from the money.
+
+### What exactly the vault signs
+
+When the vault spends, the Soroban host builds an authorization payload and the vault verifies the ML-DSA-65 signature over its SHA-256 hash. The payload contains:
+
+- the **network id**, so a testnet signature is useless on mainnet and the other way round;
+- a **single-use nonce**, so the same signature can never be submitted twice (tested on testnet and on mainnet: the replay fails with `Error(Auth, ExistingValue)`);
+- an **expiration ledger** about 5 minutes ahead (60 ledgers);
+- the **full invocation tree**: which contract, which function, which arguments, and every sub-call that needs the vault's approval.
+
+The courier submits the transaction, but it cannot change any of this. A different amount, recipient, token, swap route or minimum output produces a different payload, and the signature no longer verifies. Tests in `contracts/vault/src/test.rs` check exactly these cases (tampered payload, changed amount, changed recipient, wrong key, wrong context, replay). The extension shows the decoded tree before you sign, so what you see is what the vault authorizes.
+
+### Quantum-resistant swaps
+
+Swaps go through the [Soroswap](https://soroswap.finance) router directly from the vault, and the vault signs them with ML-DSA-65 like any other spend:
+
+```
+ Vault signs (ML-DSA-65) ─▶ Soroswap router: swap_exact_tokens_for_tokens(
+                               amount_in, amount_out_min, path, to = vault, deadline)
+                               └─▶ XLM token: transfer(vault → pool, amount_in)
+                                   └─▶ vault.__check_auth  ✔ same signature covers this
+ Pool pays the output token ─▶ straight into the vault
+```
+
+- The signature covers the router call **and** the token transfer into the pool, with the exact amount, path, minimum output, recipient and deadline. The courier cannot redirect the output, swap a different amount or loosen the slippage.
+- The output is paid to the vault itself. It never passes through the Ed25519 courier.
+- The minimum output (your slippage, 0.5% by default, at most 5%) is enforced on chain by the router: if the price moves too far, the swap fails instead of filling at a bad price.
+- On mainnet the pool price is also compared with the Reflector oracle before you sign.
+- ML-DSA-65 verification costs about 2.57 million CPU instructions per signature, which fits comfortably inside a swap transaction. On mainnet the fee for the ML-DSA-65 signed swap was 0.040 XLM, paid by the courier.
+
+Proven on mainnet (see the smoke test table below): 0.5 XLM swapped to USDC and back from a vault, each step signed with ML-DSA-65.
+
+### What stays classic, honestly
+
+- The courier is Ed25519. Keep only fee money there and use **Move funds** to put exchange deposits into the vault.
+- The vault works with Soroban contracts and Stellar Asset Contract tokens. Classic-only features that need a `G...` source account (for example SDEX path payments) are not available from the vault.
+- ML-DSA-65 signatures are 3,309 bytes, so vault transactions cost more than a plain Ed25519 payment. On mainnet an ML-DSA-65 signed transfer cost 0.0018 XLM in fees and a swap 0.040 XLM.
+- The contracts are not audited yet.
+
 ## Live on testnet
 
 | What | Value |

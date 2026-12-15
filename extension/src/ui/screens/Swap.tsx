@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { call, type AssetBalance, type SwapPreview } from '../../lib/messages';
-import { Button, ErrorNote, Field, inputClass, Modal, ShieldBadge, TxLink, WarnNote } from '../components';
+import { amountText, Button, ErrorNote, Field, inputClass, Modal, ShieldBadge, TxLink, WarnNote } from '../components';
+import { TokenBadge } from './Tabs';
 
 const QUICK_BPS = [10, 50, 100];
 const MAX_BPS = 500;
@@ -58,6 +59,72 @@ function SlippagePicker({ bps, onChange }: { bps: number; onChange: (bps: number
       {customError && <span className="text-xs text-bad">{customError}</span>}
       {!customError && bps > 100 && <span className="text-xs text-warn">High slippage: you may get up to {bps / 100}% less than quoted.</span>}
     </div>
+  );
+}
+
+/** Token button that opens a searchable list (code, name, balance). */
+function TokenPicker({ value, assets, exclude, label, onPick }: { value: string; assets: AssetBalance[]; exclude?: string; label: string; onPick: (code: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const list = assets
+    .filter((a) => !q || a.code.toLowerCase().includes(q.toLowerCase()) || a.name.toLowerCase().includes(q.toLowerCase()) || a.sac === q.trim())
+    .sort((a, b) => Number(b.amount) - Number(a.amount));
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={label}
+        onClick={() => setOpen(true)}
+        className="flex h-11 w-32 shrink-0 items-center justify-between gap-2 rounded-xl border border-line2 bg-bg px-2.5 text-[14px] font-semibold hover:border-accent/60"
+      >
+        <span className="flex items-center gap-2">
+          <TokenBadge code={value} size={24} />
+          {value}
+        </span>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
+          <path d="M6 9l6 6 6-6" />
+        </svg>
+      </button>
+      {open && (
+        <div role="dialog" aria-label={label} className="fixed inset-0 z-50 flex items-start justify-center bg-black/60 p-3 pt-10" onClick={() => setOpen(false)}>
+          <div className="flex max-h-[80vh] w-full max-w-sm flex-col gap-3 rounded-2xl border border-line bg-card p-4" onClick={(e) => e.stopPropagation()}>
+            <div className="flex items-center justify-between">
+              <span className="font-semibold">Select a token</span>
+              <button type="button" aria-label="Close token list" onClick={() => setOpen(false)} className="text-mute hover:text-ink">
+                ✕
+              </button>
+            </div>
+            <input autoFocus className={inputClass} placeholder="Search name or paste address" value={q} onChange={(e) => setQ(e.target.value)} />
+            <ul className="flex flex-col overflow-y-auto">
+              {list.map((a) => (
+                <li key={a.code}>
+                  <button
+                    type="button"
+                    disabled={a.code === exclude}
+                    onClick={() => {
+                      onPick(a.code);
+                      setOpen(false);
+                      setQ('');
+                    }}
+                    className="flex w-full items-center justify-between gap-3 rounded-xl px-2 py-2.5 text-left hover:bg-bg disabled:opacity-40"
+                  >
+                    <span className="flex items-center gap-3">
+                      <TokenBadge code={a.code} size={32} />
+                      <span className="flex flex-col">
+                        <span className="font-semibold">{a.code}</span>
+                        <span className="text-xs text-mute">{a.name}</span>
+                      </span>
+                    </span>
+                    <span className="text-[13px] text-soft">{Number(a.amount) > 0 ? amountText(a.amount) : ''}</span>
+                  </button>
+                </li>
+              ))}
+              {!list.length && <li className="py-4 text-center text-[13px] text-mute">No token matches. Only tokens with a working route on Soroswap, Aquarius or Phoenix are listed.</li>}
+            </ul>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -199,7 +266,7 @@ export function Swap({
               {preview.oracle ? `${preview.oracle.deviationPct > 0 ? '-' : '+'}${Math.abs(preview.oracle.deviationPct).toFixed(2)}% vs ${preview.oracle.source}` : 'not available'}
             </Row>
             <Row label="Route">
-              Soroswap{preview.route && preview.route.length ? `: ${preview.route.join(' → ')}` : ''} ({network})
+              {preview.venue ?? 'Soroswap'}{preview.route && preview.route.length ? `: ${preview.route.join(' → ')}` : ''} ({network})
             </Row>
             <Row label="Network fee (courier)">{preview.feeXlm} XLM</Row>
           </div>
@@ -285,22 +352,16 @@ export function Swap({
         >
           <div className="flex gap-2">
             <input aria-label="Amount to pay" className={`${inputClass} min-w-0 flex-1`} inputMode="decimal" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value.replace(',', '.'))} />
-            <select
-              aria-label="Token to pay"
-              className={inputClass.replace('w-full', 'w-28 shrink-0')}
+            <TokenPicker
+              label="Token to pay"
               value={from}
-              onChange={(e) => {
-                const v = e.target.value;
+              assets={assets}
+              exclude={undefined}
+              onPick={(v) => {
                 if (v === to) setTo(from);
                 setFrom(v);
               }}
-            >
-              {codes.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
+            />
           </div>
         </Field>
         <div className="-my-2 flex justify-center">
@@ -310,24 +371,18 @@ export function Swap({
             </svg>
           </button>
         </div>
-        <Field label="You receive">
-          <select
-            aria-label="Token to receive"
-            className={inputClass}
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs text-mute">You receive</span>
+          <TokenPicker
+            label="Token to receive"
             value={to}
-            onChange={(e) => {
-              const v = e.target.value;
+            assets={assets}
+            onPick={(v) => {
               if (v === from) setFrom(to);
               setTo(v);
             }}
-          >
-            {codes.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-        </Field>
+          />
+        </div>
         <div role="group" aria-label="Max slippage" className="flex flex-col gap-1.5">
           <span className="text-xs text-mute">Max slippage</span>
           <SlippagePicker bps={bps} onChange={setBps} />
@@ -336,7 +391,7 @@ export function Swap({
         <Button type="submit" busy={busy} disabled={!amount || from === to}>
           Get quote
         </Button>
-        <p className="text-center text-xs text-mute">Quotes from the Soroswap router. A quote is valid for 30 seconds.</p>
+        <p className="text-center text-xs text-mute">{network === 'mainnet' ? 'Best quote from Soroswap, Aquarius and Phoenix.' : 'Quotes from the Soroswap router.'} A quote is valid for 30 seconds.</p>
       </form>
     </Modal>
   );

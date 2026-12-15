@@ -66,7 +66,7 @@ The courier submits the transaction, but it cannot change any of this. A differe
 
 ### Quantum-resistant swaps
 
-Swaps go through the [Soroswap](https://soroswap.finance) router directly from the vault, and the vault signs them with ML-DSA-65 like any other spend:
+Swaps go through an AMM router directly from the vault, and the vault signs them with ML-DSA-65 like any other spend. STEQ talks to three protocols itself, with no aggregator API and no server in between: [Soroswap](https://soroswap.finance) (testnet and mainnet), [Aquarius](https://aqua.network) and [Phoenix](https://www.phoenix-hub.io) (mainnet). Every quote asks all of them and uses whichever pays most. A Soroswap swap looks like this:
 
 ```
  Vault signs (ML-DSA-65) ─▶ Soroswap router: swap_exact_tokens_for_tokens(
@@ -75,6 +75,8 @@ Swaps go through the [Soroswap](https://soroswap.finance) router directly from t
                                    └─▶ vault.__check_auth  ✔ same signature covers this
  Pool pays the output token ─▶ straight into the vault
 ```
+
+An Aquarius swap has the same shape, with `swap_chained(user = vault, hops, token_in, amount_in, out_min)` on the Aquarius router (`CBQDHNBF…C6QUK`) at the root. Each hop names the pair, the pool id and the token out, so the signature pins the exact pools too. A Phoenix swap is `swap(recipient = vault, operations, …)` on the Phoenix multihop contract (`CCLZRD4E…IO2G`); the minimum output sits in the last hop and the vault's authorization covers the pool's `swap` and the token transfer below it.
 
 - The signature covers the router call **and** the token transfer into the pool, with the exact amount, path, minimum output, recipient and deadline. The courier cannot redirect the output, swap a different amount or loosen the slippage.
 - The output is paid to the vault itself. It never passes through the Ed25519 courier.
@@ -93,6 +95,38 @@ Proven on mainnet (see the smoke test table below): 0.5 XLM swapped to USDC and 
 - **Long inactivity (state archival).** Soroban archives contract state that is not used for a long time; archived state is not deleted. The vault extends its own lifetime to the network maximum on every signature check, and the token contract extends the vault's balance entry by about 30 days on every transfer. Since Protocol 23, an archived entry is restored automatically inside the next transaction when simulation puts it in the restore list, and the wallet simulates every transaction before sending it.
   - Tested: on a local network we pushed the ledger past the balance entry's lifetime, confirmed the vault's XLM balance entry was archived, then sent 5 XLM from the vault with the wallet's normal code path. The entry was restored inside the same transaction and the balance was intact (100 XLM before, 95 after).
   - Not tested end to end: the vault contract itself being archived (after roughly six months without use). Stellar's documentation says the same automatic restore covers contract instances and contract code, but we have not run that case.
+
+## Connect to dApps (SEP-43)
+
+Websites can use STEQ like any Stellar wallet. The extension injects `window.steq` into https pages (and `http://localhost`), with the [SEP-43](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0043.md) methods `getAddress`, `getNetwork`, `signTransaction`, `signAuthEntry`, `signMessage` and `disconnect`, plus `getPublicKey`. For [Stellar Wallets Kit](https://stellarwalletskit.dev) there is a ready module: [`site/lib/steq-module.ts`](site/lib/steq-module.ts).
+
+```ts
+import { StellarWalletsKit } from '@creit.tech/stellar-wallets-kit';
+import { SteqModule } from './steq-module';
+StellarWalletsKit.init({ modules: [new SteqModule(), /* other wallets */] });
+const { address } = await StellarWalletsKit.authModal(); // the vault, C...
+```
+
+What a site gets, and what it cannot get:
+
+- **Connect:** the first `getAddress` opens a STEQ window asking to connect the site. The address is the **vault** (a `C...` contract), the account that holds the funds. Connected sites are listed in Settings and can be disconnected there.
+- **Every signature opens a STEQ approval window** that shows the site's origin (taken from Chrome, never from the page), the network and the decoded calls the vault would authorize. Closing the window rejects the request.
+- **`signTransaction`:** STEQ keeps only the transaction's single contract call and simulates it again with its courier as source and fee payer, so the site cannot choose the fee, the source or the authorizations. The vault's entries are signed with ML-DSA-65 and the site gets back a transaction that is ready to submit (its source is the courier, not what the site built).
+- **`signAuthEntry`:** for sites that pay the fee themselves. STEQ returns the raw ML-DSA-65 signature (3309 bytes, base64); the site puts it in the entry's credentials as `bytes`, exactly like STEQ does for its own entries.
+- **`signMessage` (SEP-53):** ML-DSA-65 over `sha256("Stellar Signed Message:\n" + message)` with the `steq/v1` context. Anyone can check it against the key the vault contract returns from `public_key()`.
+- **Refused before anything is signed:** any call into the vault contract itself (`rotate_key`, `upgrade`), any call that needs the courier's own authorization, and any call that needs another account's signature. A page cannot reach any other wallet function: the content script forwards only the dApp methods.
+
+Try it: the website has a small dApp at **`/demo`** that connects through Stellar Wallets Kit, signs a message and verifies it in the browser against the vault's on-chain key, and sends XLM from the vault with `signTransaction`. From the command line, `npm run e2e:dapp` runs the same flows on testnet with fresh keys:
+
+| Step (testnet) | Transaction |
+| --- | --- |
+| `signTransaction`: 2 XLM out of the vault, source and fee replaced by the courier, submitted by the "dApp" | [`2e70e95d…d151`](https://stellar.expert/explorer/testnet/tx/2e70e95d9e52c3540430ddc560e1d30c886657dc44871ea7a1faaeccdabfd151) |
+| `signAuthEntry`: 1 XLM out of the vault with a detached ML-DSA-65 signature, fee paid by the "dApp" | [`e328f365…9ace`](https://stellar.expert/explorer/testnet/tx/e328f365cf3e26a8921c33130b95d94049636dcc676e1a5e79fb6388bcbc9ace) |
+| From the extension and the `/demo` page in Chrome: 0.1 XLM self-transfer approved in the STEQ window | [`c544381d…15b1`](https://stellar.expert/explorer/testnet/tx/c544381d3213f1da03e10ba893ec08d1680fd2d53684b024fd38162cf64d15b1) |
+
+The same run checks a SEP-53 signature against `public_key()` (and that a changed message fails) and confirms the two refusals. Record: `deployments/testnet-dapp.json`.
+
+Honest limits: many dApps still assume a `G...` account (they load the account from Horizon or use it as the transaction source). Those will not work with a contract wallet until they support smart accounts; dApps that build Soroban contract calls and accept `C...` addresses do.
 
 ## Live on testnet
 
@@ -134,9 +168,33 @@ Smoke test with small amounts (`npm run smoke:mainnet`, record in `deployments/m
 | USDC swapped back to XLM | [`59720d06…9c10`](https://stellar.expert/explorer/public/tx/59720d0617966351e96fd3630a7453dcd2f5aa1fdfae2f20c41f5665eaee9c10) |
 | Vault emptied with an ML-DSA-65 signature | [`6e184977…9c1f`](https://stellar.expert/explorer/public/tx/6e18497766c9aa1785ead30d1ccd303855f5a58368a32b7a5ee031c7dba69c1f) |
 
+Aquarius swaps from a vault (`npm run smoke:aquarius`, record in `deployments/mainnet-aquarius-smoke.json`), vault [`CAKKYBJI…CCVE`](https://stellar.expert/explorer/public/contract/CAKKYBJIRXHPQDTLFVHZ66JRYSGXAMOP32FGQV5QWKRB2JE3GD75CCVE). Every swap filled exactly at its quote:
+
+| Step | Transaction |
+|---|---|
+| Vault deployed for the Aquarius test | [`9dfb0dfa…b8fd`](https://stellar.expert/explorer/public/tx/9dfb0dfa1fc7cd20f42a184f6c296252b9c9a450b20d34b7f4bbb7724a5cb8fd) |
+| 1 XLM swapped to USDT0 on Aquarius (`XLM → USDC → USDT0`, `swap_chained`), ML-DSA-65 signed | [`90f9df20…06f4`](https://stellar.expert/explorer/public/tx/90f9df2068b63775c20a6a140efeeb5c7f2368ca101c33f6354b487902a906f4) |
+| USDT0 swapped back to XLM on Aquarius (0.998 XLM back) | [`1aac15d1…9dc9`](https://stellar.expert/explorer/public/tx/1aac15d1ba6148d60e19cc81fc92bafaadac9da28aeacf169dc9a001f18e9dc9) |
+| 0.5 XLM swapped to AQUA on Aquarius (direct pool) | [`6238415d…2e8e`](https://stellar.expert/explorer/public/tx/6238415d1739ac7efe06aaeba2f417f4f81486cfcb29178326925e235e332e8e) |
+| AQUA swapped back to XLM on Aquarius | [`469fe623…d8b9`](https://stellar.expert/explorer/public/tx/469fe623a24f2642192909eea35912a5131608f2d25cc1746284a2adc680d8b9) |
+| Aquarius test vault emptied back to its courier | [`6b5f6af5…2c68`](https://stellar.expert/explorer/public/tx/6b5f6af5f7101a50ee56006fa9e6963c60dfcf75fe7dd34c11b092adf7992c68) |
+
+Phoenix swaps from a vault (`npm run smoke:phoenix`, record in `deployments/mainnet-phoenix-smoke.json`), vault [`CD4N3WQ6…KLIL`](https://stellar.expert/explorer/public/contract/CD4N3WQ6EQHD7ATTSQW3EKJVNS5YGGXSGGBFMLQBA5WFPQFXXYYVKLIL). Every swap filled exactly at its quote:
+
+| Step | Transaction |
+|---|---|
+| Vault deployed for the Phoenix test | [`c68bf2c0…ea93`](https://stellar.expert/explorer/public/tx/c68bf2c003a768a3060c83edb348ca1e22fcf32ab951897c8389cf15403aea93) |
+| 1 XLM swapped to USDC on Phoenix, ML-DSA-65 signed | [`42c592ba…43cd`](https://stellar.expert/explorer/public/tx/42c592ba1de66320a0c21d4fb65d3a8c1c068530da08f0e9fa49fae4287d43cd) |
+| USDC swapped back to XLM on Phoenix | [`6687e1eb…16ad`](https://stellar.expert/explorer/public/tx/6687e1ebb5271336484b5e276842534eaa70efead60ba7134a55dd631ac116ad) |
+| 0.5 XLM swapped to EURC on Phoenix | [`6dc87a43…d620`](https://stellar.expert/explorer/public/tx/6dc87a4362379e9cc5ca462da99552f41005303c9a0997efcd105aee0791d620) |
+| EURC swapped back to XLM on Phoenix | [`90db9124…b747`](https://stellar.expert/explorer/public/tx/90db912479e26aa31cf8824a7d7764cc45ebc22fe497df21e9b36f67a6fab747) |
+| Phoenix test vault emptied back to its courier | [`6cf6f01d…38e3`](https://stellar.expert/explorer/public/tx/6cf6f01da7d32814faabf42047abb03ce5901a9370fd2de46208d1ae08d938e3) |
+
 ## How to run
 
 Requirements: Node.js 22.12+ and Chrome 116+. Rust is only needed to rebuild the contracts.
+
+Short version for agents and reviewers: [AGENTS.md](AGENTS.md).
 
 ### The wallet (Chrome extension)
 
@@ -159,7 +217,9 @@ npm ci
 npm run e2e:testnet
 ```
 
-That one command runs the whole flow above against the live testnet factory with fresh keys: derive an ML-DSA-65 key, deploy a vault, fund it, move XLM out with an ML-DSA signature, then check that a replay and a forged signature are both refused, and finally swap 5 XLM to USDC on Soroswap from the vault. No secrets or environment variables are needed.
+`npm run e2e:dapp` does the same for the dApp interface (signTransaction, signAuthEntry, signMessage and the refusals), also on testnet with fresh keys and no secrets.
+
+That first command runs the whole flow above against the live testnet factory with fresh keys: derive an ML-DSA-65 key, deploy a vault, fund it, move XLM out with an ML-DSA signature, then check that a replay and a forged signature are both refused, and finally swap 5 XLM to USDC on Soroswap from the vault. No secrets or environment variables are needed.
 
 ### Rebuild and test the contracts
 
@@ -178,6 +238,8 @@ The committed `wasm/` files are byte-identical to a fresh build: CI rebuilds the
 npm run deploy:testnet    # creates and funds a deployer key, writes deployments/testnet.json
 npm run deploy:mainnet    # prints a deployer address and waits until you fund it
 npm run smoke:mainnet     # small-amount check with the deployer as courier: vault, ML-DSA transfer, replay, swaps
+npm run smoke:aquarius    # Aquarius swaps from a fresh vault (needs SMOKE_COURIER_SECRET_MAINNET in .env, about 10 XLM)
+npm run smoke:phoenix     # the same for Phoenix
 ```
 
 The deployer secret is written to `.env`, which is git-ignored. See `.env.example`.
@@ -198,7 +260,7 @@ On Vercel: import the repository, set **Root Directory** to `site`, keep the Nex
 ## The extension
 
 - **Side panel and full page.** Manifest V3; one React app with a narrow and a wide layout.
-- **Keys never reach the UI.** Signing happens only in the background service worker. UI pages send requests ("prepare this transfer", "confirm it") and get results back. Messages from anything other than STEQ's own pages are refused.
+- **Keys never reach the UI.** Signing happens only in the background service worker. UI pages send requests ("prepare this transfer", "confirm it") and get results back. Web pages can only send the dApp methods (through the content script); every other message from anything but STEQ's own pages is refused.
 - **Seed phrase:** 24 BIP39 words. The vault key is ML-DSA-65 derived with HKDF-SHA256; courier keys follow SEP-0005 (`m/44'/148'/n'`), so a courier also opens in any SEP-0005 Stellar wallet.
 - **Accounts:** like Phantom or OKX, one wallet holds several accounts. **Create a new account** derives it from the same 24 words: ML-DSA-65 key `n` (HKDF info `steq/ml-dsa-65/n`), its own vault, and couriers starting at SEP-0005 index `n × 1000`, so accounts are not linked on chain through a shared fee payer. **Import a seed phrase** adds another 24-word wallet, encrypted with the same password. A new account's courier can be funded from another account in one step. Restoring the 24 words brings back Account 1; adding accounts again brings back the same vaults in order.
 - **Total or vault view:** the balance card and asset list show vault + courier by default. The **Vault** button switches to the vault only, the part protected by ML-DSA-65.
@@ -208,14 +270,16 @@ On Vercel: import the repository, set **Root Directory** to `site`, keep the Nex
 - **Exchange deposits:** exchanges withdraw to G addresses, so the Receive screen offers the courier address. **Move funds** then moves a chosen amount from the courier into the vault (the courier always keeps its reserve plus 1.5 XLM for fees), or a chosen amount from the vault back to the courier, for example to top up fees. The vault-to-courier direction is an ML-DSA-65 signed transfer with the same decoded review as Send. USDC needs a one-time courier trustline (Security tab).
 - **Never stuck without fees:** courier rotation is refused when the current courier cannot fund the new one. If the courier is empty anyway, the warning offers **Use an earlier courier** (switches back to the courier from the same seed that still holds XLM) and, on testnet, **Fund with friendbot**.
 - **Courier rotation:** one click derives the next courier and moves its XLM over. The vault address never changes.
-- **Settings (gear icon):** seed phrase reveal (password), auto-lock, network, courier rotation and USDC receiving, contract addresses and version, and a wallet reset that needs the password plus typing RESET.
-- **Swaps:** through the [Soroswap](https://soroswap.finance) router (`swap_exact_tokens_for_tokens`), straight from the vault. The vault signs one ML-DSA-65 authorization that covers the router call and the single token transfer into the pool; the review screen shows both, decoded.
+- **Settings (gear icon):** seed phrase reveal (password), auto-lock, address book, connected sites, network, courier rotation and USDC receiving, contract addresses and version, and a wallet reset that needs the password plus typing RESET.
+- **Address book:** save addresses with a name (Settings, or right after a send). The Send screen picks from it and shows the contact's name on the review. Saved contacts skip the first-time warning, and a new address that starts and ends like a saved contact is refused when saving and flagged in red when sending to it.
+- **dApps:** see [Connect to dApps](#connect-to-dapps-sep-43). Approval window per request, connected sites in Settings.
+- **Swaps:** through the [Soroswap](https://soroswap.finance) router (`swap_exact_tokens_for_tokens`), the [Aquarius](https://aqua.network) router (`swap_chained`, mainnet) or the [Phoenix](https://www.phoenix-hub.io) multihop contract (`swap`, mainnet), straight from the vault. All three are called directly (no API key, no backend). The quote asks each of them for the direct pair and for one hop through XLM or USDC, and keeps the single best route; a route never mixes protocols. The vault signs one ML-DSA-65 authorization that covers the router call and the token transfer into the pool; the review screen shows the protocol, the route and both calls, decoded.
   - Max slippage: 0.1%, 0.5% (default) or 1%, or a custom value up to 5%. Above 1% the wallet warns. The last choice is remembered. The minimum output is enforced on chain by the router, so a worse price fails instead of filling.
   - A quote is valid for 30 seconds, then the button turns into **Refresh quote**. The signed authorization itself expires after about 5 minutes (60 ledgers) and the router call carries a 5 minute deadline.
   - Price impact is measured against a quote for 1/1000 of the amount. Above 1% it is flagged; above 5% you must tick a confirmation box.
   - **Price guard (mainnet):** the pool price is checked against the median of Reflector, RedStone and Chainlink. Each feed has a freshness limit (Reflector 30 minutes; RedStone and Chainlink 26 hours, because their stablecoin feeds only update on a 0.5% move or once a day); stale feeds are dropped and shown crossed out. More than 2% below the median, or oracles disagreeing with each other by more than 2%, needs a confirmation tick. Fewer than two fresh feeds for a token is called out. A token without any oracle feed (AQUA) is swapped without the check, and the review says so. Testnet has no oracles.
-  - **Tokens and routes:** mainnet XLM, USDC, EURC and AQUA; testnet XLM, USDC and Soroswap's test tokens EURC, XTAR and XRP. Each was checked for a live Soroswap pool before it was added. USDT0, PYUSD and USDe have no Soroswap pool yet, so they are not offered. The quote tries the direct pool and one hop through XLM or USDC and takes the route that pays most; the review shows the route (for example `EURC → XLM → XTAR`).
-- **Strict CSP:** no remote code, fonts bundled locally, network access limited to the Stellar RPC and friendbot hosts.
+  - **Tokens and routes:** mainnet XLM, USDC, EURC, AQUA, USTRY, BLND, BLNT, DAWG, XTAR, CARBON, LIBRE, USDT0, PYUSD, USDY, USDGLO, USDx, yUSDC, yXLM, CETES, BTC, ETH, XRP, VELO, SHX and XRF; testnet XLM, USDC and Soroswap's test tokens EURC, XTAR and XRP. The mainnet tokens come from Soroswap's official token list (v1.6.3, 57 tokens). Each one was checked on mainnet with a 50 XLM round trip (XLM to the token and back) through the best of Soroswap and Aquarius, and only tokens that gave back at least 85% were added. Tokens such as USDT0, PYUSD, BTC and ETH have no usable Soroswap pool and trade through Aquarius only. BTC, ETH and XRP here are wrapped classic assets from their named issuers, priced against the real asset by the oracles, so a depeg shows up as a warning. SODAX stock tokens use a separate cross-chain system and are out of scope. The review shows the route (for example `XLM → USDC → USDT0` on Aquarius). The token picker has search and accepts a pasted contract address; the asset list hides tokens with no balance until you ask for all of them.
+- **Strict CSP:** no remote code, fonts bundled locally, network access limited to the Stellar RPC and friendbot hosts. The content script and `inpage.js` are about 1 KB each and only pass messages.
 - **Prices:** USD values come from the Reflector oracle on mainnet. Testnet tokens are labelled "test asset" instead of showing a made-up price.
 
 ## Tests
@@ -236,7 +300,8 @@ contracts/vault     ML-DSA-65 custom account (Rust, soroban-sdk 30)
 contracts/factory   vault deployer
 core/               keys, encryption, signing and wallet operations shared by scripts and the extension
 extension/          Chrome extension (Manifest V3, React, Tailwind)
-scripts/            deploy, end-to-end test, test-vector generator
+scripts/            deploy, end-to-end tests (protocol, dApp), mainnet smoke tests, test-vector generator
+site/               landing page and the /demo dApp (Next.js static export); site/lib/steq-module.ts is the Wallets Kit module
 wasm/               built contracts (reproducible, checked by CI)
 test-vectors/       ML-DSA-65 vectors from @noble/post-quantum
 deployments/        contract ids and transaction hashes per network
@@ -249,7 +314,10 @@ Honest list of what exists today and what does not:
 - [x] Vault and factory contracts, tested, deployed on testnet
 - [x] ML-DSA-65 authorization signing in JavaScript (`core/steq-core.mjs`), proven end to end on testnet
 - [x] Chrome extension: create or restore a wallet, lock and unlock, deploy the vault, receive, send, exchange deposits, courier rotation, seed reveal, side panel and full page. Driven end to end in Chrome against testnet.
-- [x] Swaps through Soroswap from the vault, with slippage control, price impact and quote expiry. Tested on testnet from the extension (including two-hop routes) and from `npm run e2e:testnet`, and on mainnet with `npm run smoke:mainnet` (XLM and USDC). The mainnet oracle reads and route quotes for EURC and AQUA were checked; a mainnet swap of those tokens has not been run yet.
+- [x] Swaps through Soroswap and Aquarius from the vault, with slippage control, price impact and quote expiry. Tested on testnet from the extension (including two-hop routes) and from `npm run e2e:testnet`, and on mainnet with `npm run smoke:mainnet` (XLM and USDC). The mainnet oracle reads and route quotes for EURC and AQUA were checked; a mainnet swap of those tokens has not been run yet. Aquarius quotes and `swap_chained` simulations (XLM to USDC, USDT0, AQUA, BTC and EURC) were checked on mainnet; ML-DSA-65 signed Aquarius swaps from a vault (XLM ↔ USDT0 through two hops, XLM ↔ AQUA) ran on mainnet with `npm run smoke:aquarius`.
+- [x] Phoenix as a third swap protocol: quotes for every pair, ML-DSA-65 signed Phoenix swaps from a vault on mainnet (`npm run smoke:phoenix`). Phoenix's pools cover XLM/USDC, XLM/EURC and USDx; it wins a quote only when its pool pays more.
+- [x] dApp connection (SEP-43 `window.steq`, Stellar Wallets Kit module, approval window, connected sites), tested on testnet from Node (`npm run e2e:dapp`) and in Chrome through the `/demo` page. Not yet tried against third-party dApps.
+- [x] Address book with lookalike protection.
 - [x] Mainnet deployment: factory live, vault deploy, ML-DSA-65 transfer, replay refusal and Soroswap swaps verified on mainnet with small amounts
 - [ ] Chrome Web Store listing
 - [x] Incoming transfers in the Activity tab, read from token transfer events (Protocol 23 makes classic payments emit them too, so exchange deposits to the courier appear). Public RPCs keep about 7 days of events and refuse large ranges, so the wallet scans in small chunks, starts about a day back on first use and caches what it found per vault.

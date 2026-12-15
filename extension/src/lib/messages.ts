@@ -12,6 +12,8 @@ export interface AssetBalance {
   amount: string; // decimal string
   usd: number | null;
   price: number | null;
+  /** token contract address */
+  sac?: string;
 }
 
 export interface HistoryItem {
@@ -74,6 +76,29 @@ export interface SendPreview {
   feeXlm: string;
   warnings: string[];
   firstTime: boolean;
+  /** name from the address book, if the recipient is saved there */
+  contactName?: string;
+}
+
+/** What the approval window shows for a website's request. */
+export interface DappApproval {
+  id: string;
+  origin: string;
+  method: 'connect' | 'signTransaction' | 'signAuthEntry' | 'signMessage';
+  network: NetworkName;
+  vault: string;
+  /** decoded calls the vault would authorize */
+  calls: string[];
+  feeXlm?: string;
+  message?: string;
+  validForMin?: number;
+  warnings: string[];
+}
+
+export interface Contact {
+  id: string;
+  name: string;
+  address: string;
 }
 
 export interface SwapPreview {
@@ -91,8 +116,10 @@ export interface SwapPreview {
     source: string;
     feeds?: { code: string; usd: number | null; sources: { name: string; usd: number; ageMin: number; used: boolean }[] }[];
   } | null;
-  /** token codes along the Soroswap route, e.g. ["XLM", "USDC", "EURC"] */
+  /** token codes along the route, e.g. ["XLM", "USDC", "EURC"] */
   route?: string[];
+  /** protocol that gave the best quote */
+  venue?: 'Soroswap' | 'Aquarius' | 'Phoenix';
   calls: string[];
   feeXlm: string;
   warnings: string[];
@@ -133,6 +160,14 @@ export type Request =
   | { type: 'confirmSwap'; id: string; acknowledged: boolean }
   | { type: 'getSlippage' }
   | { type: 'setSlippage'; bps: number }
+  | { type: 'dappGet'; id: string }
+  | { type: 'dappPrepare'; id: string }
+  | { type: 'dappDecide'; id: string; approve: boolean }
+  | { type: 'listSites' }
+  | { type: 'removeSite'; origin: string }
+  | { type: 'listContacts' }
+  | { type: 'saveContact'; id?: string; name: string; address: string }
+  | { type: 'removeContact'; id: string }
   | { type: 'resetWallet'; password: string };
 
 export type Reply<T = unknown> = { ok: true; data: T } | { ok: false; error: string };

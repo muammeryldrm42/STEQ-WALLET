@@ -133,3 +133,62 @@ export function describeInvocation(invocation, depth = 0) {
   for (const sub of invocation.subInvocations) lines.push(...describeInvocation(sub, depth + 1));
   return lines;
 }
+
+// ---------- dApp signing (SEP-43) ----------
+
+const SEP53_PREFIX = utf8ToBytes('Stellar Signed Message:\n');
+
+/**
+ * Signs a SEP-53 message with the vault's ML-DSA-65 key:
+ * signature over sha256("Stellar Signed Message:\n" || message), context "steq/v1".
+ * Anyone can check it against the key returned by the vault's public_key().
+ */
+export function signVaultMessage(message, secretKey) {
+  const bytes = typeof message === 'string' ? utf8ToBytes(message) : message;
+  const buf = new Uint8Array(SEP53_PREFIX.length + bytes.length);
+  buf.set(SEP53_PREFIX, 0);
+  buf.set(bytes, SEP53_PREFIX.length);
+  return ml_dsa65.sign(sha256(buf), secretKey, { context: SIGNING_CONTEXT });
+}
+
+/** Verifies a signature made by signVaultMessage. */
+export function verifyVaultMessage(message, signature, publicKey) {
+  const bytes = typeof message === 'string' ? utf8ToBytes(message) : message;
+  const buf = new Uint8Array(SEP53_PREFIX.length + bytes.length);
+  buf.set(SEP53_PREFIX, 0);
+  buf.set(bytes, SEP53_PREFIX.length);
+  return ml_dsa65.verify(signature, sha256(buf), publicKey, { context: SIGNING_CONTEXT });
+}
+
+/**
+ * Signs a Soroban authorization preimage (HashIdPreimage, envelope type
+ * SorobanAuthorization) for the vault: ML-DSA-65 over sha256(preimage XDR).
+ * Returns the raw 3309-byte signature; it goes into the entry's credentials
+ * as scvBytes, exactly like the wallet's own entries.
+ */
+export function signVaultPreimage(preimage, secretKey, networkPassphrase, vaultAddress) {
+  const body = preimageBody(preimage);
+  if (!body) throw new Error('not a Soroban authorization preimage');
+  const networkId = body.networkId instanceof Uint8Array ? body.networkId : body.networkId.toXdr();
+  if (Buffer.compare(Buffer.from(networkId), Buffer.from(sha256(utf8ToBytes(networkPassphrase)))) !== 0) {
+    throw new Error('this authorization is for another network');
+  }
+  if (body.address && Address.fromScAddress(body.address).toString() !== vaultAddress) {
+    throw new Error('this authorization is for another address');
+  }
+  const signature = ml_dsa65.sign(sha256(preimage.toXdr()), secretKey, { context: SIGNING_CONTEXT });
+  if (signature.length !== SIGNATURE_BYTES) throw new Error(`unexpected signature length ${signature.length}`);
+  return signature;
+}
+
+/** The authorization part of a HashIdPreimage (legacy or address-bound), or null. */
+export function preimageBody(preimage) {
+  switch (preimage.type) {
+    case 'envelopeTypeSorobanAuthorization':
+      return preimage.sorobanAuthorization;
+    case 'envelopeTypeSorobanAuthorizationWithAddress':
+      return preimage.sorobanAuthorizationWithAddress;
+    default:
+      return null;
+  }
+}

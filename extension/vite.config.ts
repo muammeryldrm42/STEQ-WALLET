@@ -20,6 +20,7 @@ export default defineConfig({
       input: {
         sidepanel: resolve(root, 'sidepanel.html'),
         desktop: resolve(root, 'desktop.html'),
+        approve: resolve(root, 'approve.html'),
       },
       output: {
         entryFileNames: 'assets/[name]-[hash].js',

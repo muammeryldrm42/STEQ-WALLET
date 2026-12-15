@@ -1,0 +1,58 @@
+{
+  "network": "mainnet",
+  "factory": "CAWBADD2BOGOIUPXXAF34ESOGBFEFRP6VP64JYUTH7DT4D3MCEHRLJC7",
+  "courier": "GDW5XLKAARS4DJA6ZT323ZFWCBOZJP7YF3T7IAOQQRWLJVVCZUPC6SUJ",
+  "at": "2026-12-15T16:05:01.327Z",
+  "tx": {
+    "deploy_vault": "c68bf2c003a768a3060c83edb348ca1e22fcf32ab951897c8389cf15403aea93",
+    "deposit": "72a645eb208966d38a8a8dacfd6adc0e80b1c2618048ef31c5016bd4df9ce7e3",
+    "phoenix_xlm_usdc": "42c592ba1de66320a0c21d4fb65d3a8c1c068530da08f0e9fa49fae4287d43cd",
+    "phoenix_usdc_xlm": "6687e1ebb5271336484b5e276842534eaa70efead60ba7134a55dd631ac116ad",
+    "phoenix_xlm_eurc": "6dc87a4362379e9cc5ca462da99552f41005303c9a0997efcd105aee0791d620",
+    "phoenix_eurc_xlm": "90db912479e26aa31cf8824a7d7764cc45ebc22fe497df21e9b36f67a6fab747",
+    "empty_vault": "6cf6f01da7d32814faabf42047abb03ce5901a9370fd2de46208d1ae08d938e3"
+  },
+  "swaps": {
+    "phoenix_xlm_usdc": {
+      "venue": "phoenix",
+      "route": [
+        "XLM",
+        "USDC"
+      ],
+      "in": "1",
+      "quoted": "0.1177026",
+      "received": "0.1177026"
+    },
+    "phoenix_usdc_xlm": {
+      "venue": "phoenix",
+      "route": [
+        "USDC",
+        "XLM"
+      ],
+      "in": "0.1177026",
+      "quoted": "0.9900261",
+      "received": "0.9900261"
+    },
+    "phoenix_xlm_eurc": {
+      "venue": "phoenix",
+      "route": [
+        "XLM",
+        "EURC"
+      ],
+      "in": "0.5",
+      "quoted": "0.0548867",
+      "received": "0.0548867"
+    },
+    "phoenix_eurc_xlm": {
+      "venue": "phoenix",
+      "route": [
+        "EURC",
+        "XLM"
+      ],
+      "in": "0.0548867",
+      "quoted": "0.4950129",
+      "received": "0.4950129"
+    }
+  },
+  "vault": "CD4N3WQ6EQHD7ATTSQW3EKJVNS5YGGXSGGBFMLQBA5WFPQFXXYYVKLIL"
+}

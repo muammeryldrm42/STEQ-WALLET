@@ -12,7 +12,7 @@ import {
   xdr,
 } from '@stellar/stellar-sdk';
 import { newTx, sendAndWait } from './network.mjs';
-import { signVaultEntries, decodeInvocation, SIGNATURE_TTL_LEDGERS } from './steq-core.mjs';
+import { signVaultEntries, decodeInvocation, entryAddress, SIGNATURE_TTL_LEDGERS } from './steq-core.mjs';
 
 /** XLM kept on the courier: base reserve, a trustline reserve, fees, and enough to fund a new courier on rotation. */
 export const COURIER_KEEP_XLM = 4;
@@ -37,15 +37,41 @@ export function knownAssets(cfg) {
 }
 
 /**
- * Extra swap tokens, each checked for a live Soroswap pool before it was added.
+ * Extra swap tokens, each checked for a live Soroswap or Aquarius pool before it was added.
  * Mainnet ones are classic assets (their contract is the Stellar Asset Contract).
  * Testnet ones are Soroswap's own test tokens (plain Soroban tokens, no issuer).
- * USDT0, PYUSD and USDe have no Soroswap pool yet, so they are not listed.
+ * A token is listed only if a 50 XLM round trip (XLM -> token -> XLM) through the
+ * better of Soroswap and Aquarius gave back at least 85%.
  */
 const EXTRA_TOKENS = {
   mainnet: [
     { code: 'EURC', name: 'Euro Coin', issuer: 'GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2' },
     { code: 'AQUA', name: 'Aquarius', issuer: 'GBNZILSTVQZ4R7IKQDGHYGY2QXL5QOFJYQMXPKWRRM5PAV7Y4M67AQUA' },
+    // From Soroswap's official token list (v1.6.3): the ones whose 50 XLM round trip
+    // through Soroswap gave back at least 85%, checked on mainnet on 2026-12-15.
+    { code: 'USTRY', name: 'Etherfuse USTRY', issuer: 'GCRYUGD5NVARGXT56XEZI5CIFCQETYHAPQQTHO2O3IQZTHDH4LATMYWC' },
+    { code: 'BLND', name: 'Blend', issuer: 'GDJEHTBE6ZHUXSWFI642DCGLUOECLHPF3KSXHPXTSTJ7E3JF6MQ5EZYY' },
+    { code: 'BLNT', name: 'BLNT Protocol', issuer: 'GAP2ACGH3O6TRFAERGM4USJ6XWU3U2BFIK224JPV6NI3CUNEEEGTBTFB' },
+    { code: 'DAWG', name: 'DAWG', issuer: 'GBVYKIM4QGW7NK3Q5S76GWMZMLAWYB6FB43JQ4J7ZOXHAA3LEZZGYHSD' },
+    { code: 'XTAR', name: 'Dogstar', issuer: 'GAORYJ3KBDGIM7FFSKVUJHJ5NEFWIRDIAGGBJBJS7TY6ECZS53257IG4' },
+    { code: 'CARBON', name: 'Stellarcarbon CARBON', issuer: 'GCBOATLWKXACOWKRRWORARDI2HFDSYPALMTS23YBZKHOB6XLW6CARBON' },
+    { code: 'LIBRE', name: 'LIBRE', issuer: 'GAYCCWKECNGDRHYU3UTREBD2XLC3CUQN6FV22TKM4WCQER3IWR7TF5CY' },
+    // Also from Soroswap's official token list, but with no usable Soroswap pool:
+    // these trade through Aquarius pools (round trips checked on mainnet on 2026-12-15).
+    { code: 'USDT0', name: 'USDT0', issuer: 'GATISXX6BZ6NC7IKQBY37CJD4SOZL3CYZJWXEDG6JVIY4WBS6KXJHN6Q' },
+    { code: 'PYUSD', name: 'PayPal USD', issuer: 'GDQE7IXJ4HUHV6RQHIUPRJSEZE4DRS5WY577O2FY6YQ5LVWZ7JZTU2V5' },
+    { code: 'USDY', name: 'Ondo U.S. Dollar Yield', issuer: 'GAJMPX5NBOG6TQFPQGRABJEEB2YE7RFRLUKJDZAZGAD5GFX4J7TADAZ6' },
+    { code: 'USDGLO', name: 'Glo Dollar', issuer: 'GBBS25EGYQPGEZCGCFBKG4OAGFXU6DSOQBGTHELLJT3HZXZJ34HWS6XV' },
+    { code: 'USDx', name: 'Decentralized USD Coin', issuer: 'GAVH5ZWACAY2PHPUG4FL3LHHJIYIHOFPSIUGM2KHK25CJWXHAV6QKDMN' },
+    { code: 'yUSDC', name: 'yUSDC', issuer: 'GDGTVWSM4MGS4T7Z6W4RPWOCHE2I6RDFCIFZGS3DOA63LWQTRNZNTTFF' },
+    { code: 'yXLM', name: 'yXLM by Ultra Capital', issuer: 'GARDNV3Q7YGT4AKSDF25LT32YSCCW4EV22Y2TV3I2PU2MMXJTEDL5T55' },
+    { code: 'CETES', name: 'Etherfuse CETES', issuer: 'GCRYUGD5NVARGXT56XEZI5CIFCQETYHAPQQTHO2O3IQZTHDH4LATMYWC' },
+    { code: 'BTC', name: 'BTC by Ultra Capital', issuer: 'GDPJALI4AZKUU2W426U5WKMAT6CN3AJRPIIRYR2YM54TL2GDWO5O2MZM' },
+    { code: 'ETH', name: 'ETH by Ultra Capital', issuer: 'GBFXOHVAS43OIWNIO7XLRJAHT3BICFEIKOJLZVXNT572MISM4CMGSOCC' },
+    { code: 'XRP', name: 'XRP by Muyu Network', issuer: 'GBXRPL45NPHCVMFFAYZVUVFFVKSIZ362ZXFP7I2ETNQ3QKZMFLPRDTD5' },
+    { code: 'VELO', name: 'VELO', issuer: 'GDM4RQUQQUVSKQA7S6EM7XBZP3FCGH4Q7CL6TABQ7B2BEJ5ERARM2M5M' },
+    { code: 'SHX', name: 'Stronghold SHx', issuer: 'GDSTRSHXHGJ7ZIVRBXEYE5Q74XUVCUSEKEBR7UCHEUUEK72N7I7KJ6JH' },
+    { code: 'XRF', name: 'Reflector xRF', issuer: 'GCHI6I3X62ND5XUMWINNNKXS2HPYZWKFQBZZYBSMHJ4MIP2XJXSZTXRF' },
   ],
   testnet: [
     { code: 'EURC', name: 'EURC (Soroswap test token)', sac: 'CBQDUWBOHS7P4TZIJ3KUPUZQOWMKJC6CQPPFEONSV3BH4X27YVEXWNOT' },
@@ -209,6 +235,59 @@ export async function sendPreparedVaultTx(server, cfg, { courier, vault, mlDsaSe
 }
 
 /**
+ * Prepares a contract call that a dApp asked the vault to sign (SEP-43
+ * signTransaction). Only the host function is taken from the dApp's
+ * transaction: it is simulated again with the courier as the source, so the
+ * dApp cannot pick the fee payer, the fee or the authorizations.
+ * Refuses anything the vault should never sign for a website:
+ *  - authorization from the courier (source-account credentials),
+ *  - calls that need other signers,
+ *  - any call into the vault contract itself (key rotation, upgrade).
+ */
+export async function prepareDappCall(server, cfg, { courierPub, vault, func }) {
+  const account = await server.getAccount(courierPub);
+  const draft = newTx(account, cfg).addOperation(Operation.invokeHostFunction({ func, auth: [] })).build();
+  const sim = await server.simulateTransaction(draft);
+  if (!sim.result) throw new Error(simulationError(sim));
+  const entries = sim.result.auth ?? [];
+  const calls = [];
+  for (const e of entries) {
+    if (e.credentials.type === 'sorobanCredentialsSourceAccount') {
+      throw new Error('this transaction asks the courier (your fee payer) to authorize something; STEQ only lets websites use the vault');
+    }
+    const addr = entryAddress(e);
+    if (addr !== vault) throw new Error(`this transaction also needs a signature from ${addr}, which STEQ cannot give`);
+    const decoded = decodeInvocation(e.rootInvocation);
+    if (touchesContract(decoded, vault)) throw new Error('websites cannot call your vault contract itself (key rotation or upgrade)');
+    calls.push(decoded);
+  }
+  return {
+    hostFnXdr: func.toXdr('base64'),
+    authXdr: entries.map((e) => e.toXdr('base64')),
+    calls,
+    feeStroops: BigInt(sim.minResourceFee ?? 0) + 100n,
+  };
+}
+
+/** True if the decoded invocation tree calls `contract` anywhere. */
+export function touchesContract(decoded, contract) {
+  return decoded.contract === contract || decoded.subs.some((s) => touchesContract(s, contract));
+}
+
+/** Signs the vault entries and returns the courier-signed transaction XDR without sending it. */
+export async function signVaultTxXdr(server, cfg, { courier, vault, mlDsaSecret, hostFnXdr, authXdr }) {
+  const entries = authXdr.map((b) => xdr.SorobanAuthorizationEntry.fromXdr(b, 'base64'));
+  const latest = await server.getLatestLedger();
+  const signed = await signVaultEntries(entries, vault, mlDsaSecret, latest.sequence + SIGNATURE_TTL_LEDGERS, cfg.passphrase);
+  const func = xdr.HostFunction.fromXdr(hostFnXdr, 'base64');
+  const account = await server.getAccount(courier.publicKey());
+  const tx = newTx(account, cfg).addOperation(Operation.invokeHostFunction({ func, auth: signed })).build();
+  const ready = await server.prepareTransaction(tx);
+  ready.sign(courier);
+  return ready.toXDR();
+}
+
+/**
  * Moves everything on the courier above its reserve into the vault (exchange
  * deposits). Each asset is a separate transaction signed by the courier.
  */
@@ -359,37 +438,191 @@ async function amountOut(server, cfg, path, units) {
   }
 }
 
+// Aquarius AMM router (mainnet). From github.com/soroswap/aggregator public/mainnet.json:
+// its Aquarius adapter's get_protocol_address points at this router.
+export const AQUARIUS_ROUTER = {
+  mainnet: 'CBQDHNBFBZYE4MKPWBSJOPIYLW4SFSXAXUTSXJN76GNKYVYPCKWC6QUK',
+};
+
+// Aquarius identifies a pair by its two tokens sorted by contract id bytes.
+const sortTokens = (a, b) => Buffer.compare(Buffer.from(StrKey.decodeContract(a)), Buffer.from(StrKey.decodeContract(b)));
+const addrVec = (ts) => xdr.ScVal.scvVec(ts.map((x) => Address.fromString(x).toScVal()));
+const poolKey = (k) => (Buffer.isBuffer(k) || k instanceof Uint8Array ? Buffer.from(k) : Buffer.from(String(k).split(',').map(Number)));
+
+/** Best Aquarius pool for one hop: { out, tokens, pool (32-byte Buffer) } or null. */
+async function aquaHop(server, cfg, tokenIn, tokenOut, units) {
+  const router = AQUARIUS_ROUTER[cfg.name];
+  if (!router || units <= 0n) return null;
+  const tokens = [tokenIn, tokenOut].sort(sortTokens);
+  let pools;
+  try {
+    pools = await readCall(server, cfg, router, 'get_pools', [addrVec(tokens)]);
+  } catch {
+    return null;
+  }
+  if (!pools) return null;
+  const keys = (pools instanceof Map ? [...pools.keys()] : Object.keys(pools)).map(poolKey).filter((k) => k.length === 32);
+  const outs = await Promise.all(
+    keys.map((pool) =>
+      readCall(server, cfg, router, 'estimate_swap', [
+        addrVec(tokens),
+        Address.fromString(tokenIn).toScVal(),
+        Address.fromString(tokenOut).toScVal(),
+        xdr.ScVal.scvBytes(pool),
+        nativeToScVal(units, { type: 'u128' }),
+      ]).catch(() => undefined),
+    ),
+  );
+  let best = null;
+  outs.forEach((o, i) => {
+    if (o === undefined || o === null) return;
+    const v = BigInt(o);
+    if (v > 0n && (!best || v > best.out)) best = { out: v, tokens, pool: keys[i] };
+  });
+  return best;
+}
+
+/** Output along an Aquarius path, with the pool picked for each hop, or null. */
+async function aquaPath(server, cfg, path, units) {
+  const chain = [];
+  let amount = units;
+  for (let i = 0; i < path.length - 1; i++) {
+    const hop = await aquaHop(server, cfg, path[i], path[i + 1], amount);
+    if (!hop) return null;
+    chain.push({ tokens: hop.tokens, pool: hop.pool.toString('hex'), tokenOut: path[i + 1] });
+    amount = hop.out;
+  }
+  return { out: amount, chain };
+}
+
+/** Output of a fixed Aquarius chain (same pools) for another amount; used for price impact. */
+async function aquaChainOut(server, cfg, tokenIn, chain, units) {
+  let amount = units;
+  let from = tokenIn;
+  for (const c of chain) {
+    const o = await readCall(server, cfg, AQUARIUS_ROUTER[cfg.name], 'estimate_swap', [
+      addrVec(c.tokens),
+      Address.fromString(from).toScVal(),
+      Address.fromString(c.tokenOut).toScVal(),
+      xdr.ScVal.scvBytes(Buffer.from(c.pool, 'hex')),
+      nativeToScVal(amount, { type: 'u128' }),
+    ]).catch(() => undefined);
+    if (o === undefined || o === null) return null;
+    amount = BigInt(o);
+    from = c.tokenOut;
+  }
+  return amount;
+}
+
+// Phoenix multihop router (mainnet). From github.com/soroswap/aggregator public/mainnet.json:
+// its Phoenix adapter's get_protocol_address points at this contract.
+export const PHOENIX_MULTIHOP = {
+  mainnet: 'CCLZRD4E72T7JCZCN3P7KNPYNXFYKQCL64ECLX7WP5GNVYPYJGU2IO2G',
+};
+
+const sym = (s) => xdr.ScVal.scvSymbol(s);
+const someOrVoid = (v, type) => (v === null || v === undefined ? xdr.ScVal.scvVoid() : nativeToScVal(v, { type }));
+/** Phoenix `Vec<Swap>` for a path; only the last hop carries the minimum output. */
+function phoenixOps(path, minOut = null) {
+  const ops = [];
+  for (let i = 0; i < path.length - 1; i++) {
+    const last = i === path.length - 2;
+    ops.push(
+      xdr.ScVal.scvMap([
+        new xdr.ScMapEntry({ key: sym('ask_asset'), val: Address.fromString(path[i + 1]).toScVal() }),
+        new xdr.ScMapEntry({ key: sym('ask_asset_min_amount'), val: someOrVoid(last ? minOut : null, 'i128') }),
+        new xdr.ScMapEntry({ key: sym('offer_asset'), val: Address.fromString(path[i]).toScVal() }),
+      ]),
+    );
+  }
+  return xdr.ScVal.scvVec(ops);
+}
+const PHOENIX_XYK = xdr.ScVal.scvU32(0);
+
+/** Output of a Phoenix path (constant-product pools), or null if a pool is missing. */
+async function phoenixOut(server, cfg, path, units) {
+  const router = PHOENIX_MULTIHOP[cfg.name];
+  if (!router || units <= 0n) return null;
+  try {
+    const r = await readCall(server, cfg, router, 'simulate_swap', [phoenixOps(path), nativeToScVal(units, { type: 'i128' }), PHOENIX_XYK]);
+    return r && r.ask_amount !== undefined ? BigInt(r.ask_amount) : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Quote for swapping `units` of one token into another.
- * Tries the direct pool and one hop through XLM or USDC, and keeps the route
- * that pays the most. Price impact compares the quote with a quote for 1/1000
- * of the amount on the same route (the pools' near-spot price).
+ * Asks Soroswap, Aquarius and Phoenix (the last two on mainnet) for the direct pair and for one hop
+ * through XLM or USDC, and keeps the route that pays the most. Each route stays
+ * on one protocol. Price impact compares the quote with a quote for 1/1000 of
+ * the amount on the same route (the pools' near-spot price).
+ * Returns { out, impactBps, path, venue: 'soroswap' | 'aquarius', chain? }.
  */
-export async function quoteSwap(server, cfg, { fromSac, toSac, units }) {
+export async function quoteSwap(server, cfg, { fromSac, toSac, units, venues = ['soroswap', 'aquarius', 'phoenix'] }) {
   const [xlm, usdc] = knownAssets(cfg);
   const routes = [[fromSac, toSac]];
   for (const mid of [xlm.sac, usdc.sac]) if (mid !== fromSac && mid !== toSac) routes.push([fromSac, mid, toSac]);
-  const outs = await Promise.all(routes.map((r) => amountOut(server, cfg, r, units)));
-  let best = -1;
-  outs.forEach((o, i) => {
-    if (o !== null && o > 0n && (best < 0 || o > outs[best])) best = i;
+  const none = Promise.resolve(routes.map(() => null));
+  const [soro, aqua, phx] = await Promise.all([
+    venues.includes('soroswap') ? Promise.all(routes.map((r) => amountOut(server, cfg, r, units))) : none,
+    AQUARIUS_ROUTER[cfg.name] && venues.includes('aquarius') ? Promise.all(routes.map((r) => aquaPath(server, cfg, r, units).catch(() => null))) : none,
+    PHOENIX_MULTIHOP[cfg.name] && venues.includes('phoenix') ? Promise.all(routes.map((r) => phoenixOut(server, cfg, r, units))) : none,
+  ]);
+  let best = null;
+  routes.forEach((path, i) => {
+    const s = soro[i];
+    if (s !== null && s > 0n && (!best || s > best.out)) best = { out: s, path, venue: 'soroswap' };
+    const a = aqua[i];
+    if (a && a.out > 0n && (!best || a.out > best.out)) best = { out: a.out, path, venue: 'aquarius', chain: a.chain };
+    const p = phx[i];
+    if (p !== null && p > 0n && (!best || p > best.out)) best = { out: p, path, venue: 'phoenix' };
   });
-  if (best < 0) throw new Error('no liquidity for this pair on Soroswap');
-  const path = routes[best];
-  const out = outs[best];
+  if (!best) throw new Error(AQUARIUS_ROUTER[cfg.name] ? 'no liquidity for this pair on Soroswap, Aquarius or Phoenix' : 'no liquidity for this pair on Soroswap');
   const small = units / 1000n > 0n ? units / 1000n : 1n;
-  const smallOut = await amountOut(server, cfg, path, small);
+  const smallOut =
+    best.venue === 'aquarius'
+      ? await aquaChainOut(server, cfg, fromSac, best.chain, small)
+      : best.venue === 'phoenix'
+        ? await phoenixOut(server, cfg, best.path, small)
+        : await amountOut(server, cfg, best.path, small);
   let impactBps = 0;
   if (smallOut && smallOut > 0n) {
     const spotOut = (smallOut * units) / small;
-    impactBps = spotOut > out ? Number(((spotOut - out) * 10000n) / spotOut) : 0;
+    impactBps = spotOut > best.out ? Number(((spotOut - best.out) * 10000n) / spotOut) : 0;
   }
-  return { out, impactBps, path };
+  return { ...best, impactBps };
 }
 
-/** Prepares a swap from the vault (Soroswap swap_exact_tokens_for_tokens) and simulates it. */
-export async function prepareVaultSwap(server, cfg, { courierPub, vault, fromSac, toSac, units, minOut, deadlineSec, path }) {
-  const op = Operation.invokeContractFunction({
+/** The router call for a quoted swap (Soroswap swap_exact_tokens_for_tokens, Aquarius swap_chained or Phoenix swap). */
+function swapOperation(cfg, { vault, fromSac, toSac, units, minOut, deadlineSec, path, venue, chain }) {
+  if (venue === 'phoenix') {
+    return Operation.invokeContractFunction({
+      contract: PHOENIX_MULTIHOP[cfg.name],
+      function: 'swap',
+      args: [
+        Address.fromString(vault).toScVal(),
+        phoenixOps(path ?? [fromSac, toSac], minOut),
+        xdr.ScVal.scvVoid(), // max_spread_bps: the pool default; the minimum output is the real guard
+        nativeToScVal(units, { type: 'i128' }),
+        PHOENIX_XYK,
+        nativeToScVal(BigInt(deadlineSec), { type: 'u64' }),
+        xdr.ScVal.scvVoid(), // max_allowed_fee_bps
+      ],
+    });
+  }
+  if (venue === 'aquarius') {
+    if (!chain?.length) throw new Error('missing Aquarius route');
+    const hops = xdr.ScVal.scvVec(
+      chain.map((c) => xdr.ScVal.scvVec([addrVec(c.tokens), xdr.ScVal.scvBytes(Buffer.from(c.pool, 'hex')), Address.fromString(c.tokenOut).toScVal()])),
+    );
+    return Operation.invokeContractFunction({
+      contract: AQUARIUS_ROUTER[cfg.name],
+      function: 'swap_chained',
+      args: [Address.fromString(vault).toScVal(), hops, Address.fromString(fromSac).toScVal(), nativeToScVal(units, { type: 'u128' }), nativeToScVal(minOut, { type: 'u128' })],
+    });
+  }
+  return Operation.invokeContractFunction({
     contract: SOROSWAP_ROUTER[cfg.name],
     function: 'swap_exact_tokens_for_tokens',
     args: [
@@ -400,6 +633,11 @@ export async function prepareVaultSwap(server, cfg, { courierPub, vault, fromSac
       nativeToScVal(BigInt(deadlineSec), { type: 'u64' }),
     ],
   });
+}
+
+/** Prepares a swap from the vault through the quoted router and simulates it. */
+export async function prepareVaultSwap(server, cfg, { courierPub, vault, fromSac, toSac, units, minOut, deadlineSec, path, venue = 'soroswap', chain }) {
+  const op = swapOperation(cfg, { vault, fromSac, toSac, units, minOut, deadlineSec, path, venue, chain });
   const account = await server.getAccount(courierPub);
   const draft = newTx(account, cfg).addOperation(op).build();
   const sim = await server.simulateTransaction(draft);
@@ -496,7 +734,13 @@ const CHAINLINK_FEED = {
   XLM: '017be2f55a000332',
   USDC: '01a80ff216000332',
   EURC: '01962615c3000332',
+  USDT0: '016d06ebb6000332', // USDT feed
+  BTC: '01a0b4d920000332',
+  ETH: '01d585327c000332',
 };
+// Reflector symbol per token. Wrapped BTC/ETH/XRP and USDT0 are priced as the
+// underlying asset, so a depeg shows up as a deviation warning.
+const REFLECTOR_SYMBOL = { XLM: 'XLM', USDC: 'USDC', EURC: 'EURC', USDT0: 'USDT', BTC: 'BTC', ETH: 'ETH', XRP: 'XRP' };
 // A feed older than this is ignored. Push feeds for stablecoins only update on
 // a 0.5% move or once a day, so the limits follow each provider's heartbeat.
 const MAX_AGE_SEC = { Reflector: 30 * 60, RedStone: 26 * 3600, Chainlink: 26 * 3600 };
@@ -510,16 +754,17 @@ const median = (xs) => {
 };
 
 async function reflectorPrice(server, cfg, code) {
-  if (!['XLM', 'USDC', 'EURC'].includes(code)) return null;
+  const symbol = REFLECTOR_SYMBOL[code];
+  if (!symbol) return null;
   const dec = await readCall(server, cfg, REFLECTOR_MAINNET, 'decimals');
-  const asset = xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('Other'), xdr.ScVal.scvSymbol(code)]);
+  const asset = xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('Other'), xdr.ScVal.scvSymbol(symbol)]);
   const d = await readCall(server, cfg, REFLECTOR_MAINNET, 'lastprice', [asset]);
   return d?.price !== undefined ? { usd: Number(d.price) / 10 ** Number(dec), at: Number(d.timestamp) } : null;
 }
 
 async function redstonePrice(server, cfg, code) {
   const a = knownAssets(cfg).find((x) => x.code === code);
-  if (!a || !['XLM', 'USDC', 'EURC'].includes(code)) return null;
+  if (!a) return null; // RedStone answers null for tokens it has no feed for
   const dec = await readCall(server, cfg, REDSTONE_SEP40, 'decimals');
   const asset = xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('Stellar'), Address.fromString(a.sac).toScVal()]);
   const d = await readCall(server, cfg, REDSTONE_SEP40, 'lastprice', [asset]);

@@ -87,14 +87,14 @@ async function main() {
 
   console.log('Swapping 0.5 XLM to USDC on Soroswap (0.5% slippage)...');
   const deadline = () => Math.floor(Date.now() / 1000) + 300;
-  const q = await quoteSwap(server, cfg, { fromSac: XLM.sac, toSac: USDC.sac, units: parseUnits('0.5') });
+  const q = await quoteSwap(server, cfg, { fromSac: XLM.sac, toSac: USDC.sac, units: parseUnits('0.5'), venues: ['soroswap'] });
   const s1 = await prepareVaultSwap(server, cfg, { courierPub: courier.publicKey(), vault: d.vault, fromSac: XLM.sac, toSac: USDC.sac, units: parseUnits('0.5'), minOut: (q.out * 9950n) / 10000n, deadlineSec: deadline() });
   log('swap_xlm_usdc', (await sendPreparedVaultTx(server, cfg, { courier, vault: d.vault, mlDsaSecret: owner.secretKey, ...s1 })).hash);
   const usdc = await tokenBalance(server, cfg, USDC.sac, d.vault);
   console.log(`  vault got ${formatUnits(usdc, 7)} USDC (quote ${formatUnits(q.out, 7)})`);
 
   console.log('Swapping the USDC back to XLM...');
-  const q2 = await quoteSwap(server, cfg, { fromSac: USDC.sac, toSac: XLM.sac, units: usdc });
+  const q2 = await quoteSwap(server, cfg, { fromSac: USDC.sac, toSac: XLM.sac, units: usdc, venues: ['soroswap'] });
   const s2 = await prepareVaultSwap(server, cfg, { courierPub: courier.publicKey(), vault: d.vault, fromSac: USDC.sac, toSac: XLM.sac, units: usdc, minOut: (q2.out * 9950n) / 10000n, deadlineSec: deadline() });
   log('swap_usdc_xlm', (await sendPreparedVaultTx(server, cfg, { courier, vault: d.vault, mlDsaSecret: owner.secretKey, ...s2 })).hash);
 

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { call, type AssetBalance, type SendPreview } from '../../lib/messages';
-import { AddressText, Button, ErrorNote, Field, inputClass, Modal, ShieldBadge, TxLink, WarnNote } from '../components';
+import { AddressText, Button, ErrorNote, Field, inputClass, Modal, short, ShieldBadge, TxLink, WarnNote } from '../components';
+import { SaveContactForm, useContacts } from './AddressBook';
 
 export function Send({
   assets,
@@ -21,6 +22,10 @@ export function Send({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const asset = assets.find((a) => a.code === code);
+  const { contacts, reload: reloadContacts } = useContacts();
+  const [showBook, setShowBook] = useState(false);
+  const [savedAs, setSavedAs] = useState<string | null>(null);
+  const contact = contacts.find((c) => c.address === to);
 
   async function review() {
     setBusy(true);
@@ -62,6 +67,13 @@ export function Send({
           </p>
           <p className="text-[13px] text-soft">signed with ML-DSA-65 and confirmed on chain</p>
           <TxLink explorer={explorer} hash={hash} />
+          {!preview.contactName && !savedAs && (
+            <div className="mt-2 flex w-full flex-col gap-2 rounded-xl border border-line p-3 text-left">
+              <span className="text-xs text-mute">Save {short(preview.to)} to your address book?</span>
+              <SaveContactForm address={preview.to} compact onSaved={(c) => setSavedAs(c.name)} />
+            </div>
+          )}
+          {savedAs && <p className="text-[13px] text-good">Saved as "{savedAs}".</p>}
           <Button className="mt-2 w-full" onClick={onClose}>
             Done
           </Button>
@@ -80,6 +92,7 @@ export function Send({
               {preview.amount} {preview.code}
             </span>
             <span className="mt-2 text-xs text-mute">To</span>
+            {preview.contactName && <span className="text-[13px] font-medium text-good">{preview.contactName} (saved contact)</span>}
             <AddressText value={preview.to} />
             <span className="mt-2 text-xs text-mute">Network fee (paid by courier)</span>
             <span className="text-[13px]">{preview.feeXlm} XLM</span>
@@ -130,9 +143,39 @@ export function Send({
             ))}
           </select>
         </Field>
-        <Field label="Recipient (G... or C... address)">
+        <Field
+          label="Recipient (G... or C... address)"
+          hint={
+            contact ? (
+              <span className="text-good">Saved contact: {contact.name}</span>
+            ) : contacts.length > 0 ? (
+              <button type="button" className="text-accent" onClick={() => (setShowBook((v) => !v), void reloadContacts())}>
+                {showBook ? 'Hide address book' : `Address book (${contacts.length})`}
+              </button>
+            ) : undefined
+          }
+        >
           <input className={`${inputClass} font-mono text-[12.5px]`} spellCheck={false} autoComplete="off" value={to} onChange={(e) => setTo(e.target.value.trim())} />
         </Field>
+        {showBook && !contact && (
+          <ul className="-mt-2 flex max-h-44 flex-col divide-y divide-line overflow-y-auto rounded-xl border border-line" aria-label="Address book">
+            {contacts.map((c) => (
+              <li key={c.id}>
+                <button
+                  type="button"
+                  className="flex w-full items-center justify-between gap-2 px-3 py-2 text-left hover:bg-card2"
+                  onClick={() => {
+                    setTo(c.address);
+                    setShowBook(false);
+                  }}
+                >
+                  <span className="truncate text-[13px] font-medium">{c.name}</span>
+                  <span className="shrink-0 font-mono text-[11.5px] text-mute">{short(c.address, 5, 5)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
         <Field
           label="Amount"
           hint={

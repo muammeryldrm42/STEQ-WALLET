@@ -2,6 +2,8 @@ import { useState, type ReactNode } from 'react';
 import { call, type NetworkName, type Overview, type WalletState } from '../../lib/messages';
 import { FACTORY } from '../../lib/config';
 import { AddressText, Button, CopyButton, ErrorNote, Field, inputClass, Modal, short, WarnNote } from '../components';
+import { AddressBook } from './AddressBook';
+import { ConnectedSites } from './ConnectedSites';
 
 const REPO_URL = 'https://github.com/muammeryldrm42/STEQ-WALLET';
 
@@ -116,6 +118,14 @@ export function Settings({
               ))}
             </select>
           </Field>
+        </Section>
+
+        <Section title="Address book">
+          <AddressBook />
+        </Section>
+
+        <Section title="Connected sites">
+          <ConnectedSites />
         </Section>
 
         <Section title="Network">

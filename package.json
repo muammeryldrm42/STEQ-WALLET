@@ -12,9 +12,12 @@
     "deploy:testnet": "node scripts/deploy.mjs testnet",
     "deploy:mainnet": "node scripts/deploy.mjs mainnet",
     "smoke:mainnet": "node scripts/smoke.mjs mainnet",
+    "smoke:aquarius": "node scripts/smoke-dex.mjs aquarius",
+    "smoke:phoenix": "node scripts/smoke-dex.mjs phoenix",
     "e2e:testnet": "node scripts/e2e.mjs testnet",
+    "e2e:dapp": "node scripts/e2e-dapp.mjs",
     "ext:dev": "vite build --config extension/vite.bg.config.ts && vite build --config extension/vite.config.ts --watch",
-    "ext:build": "vite build --config extension/vite.config.ts && vite build --config extension/vite.bg.config.ts",
+    "ext:build": "vite build --config extension/vite.config.ts && vite build --config extension/vite.bg.config.ts && vite build --config extension/vite.dapp.config.ts --mode content && vite build --config extension/vite.dapp.config.ts --mode inpage",
     "test": "vitest run"
   },
   "dependencies": {

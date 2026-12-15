@@ -1,0 +1,89 @@
+# AGENTS.md
+
+Guide for coding agents and reviewers who want to build, run and verify STEQ without reading the whole README first.
+
+## What this is
+
+STEQ is a post-quantum Stellar wallet (Chrome extension). Funds live in a **vault**: a Soroban custom account (`contracts/vault`) whose `__check_auth` accepts only ML-DSA-65 signatures (Protocol 30 host function `ml_dsa_65_verify`, signing context `steq/v1`). A normal Ed25519 account, the **courier**, only pays network fees. The extension sends, swaps (Soroswap, Aquarius, Phoenix), receives, and lets websites request signatures through SEP-43 (`window.steq`).
+
+## Requirements
+
+- Node.js 22.12 or newer, npm
+- Chrome 116 or newer (for the extension)
+- Optional: Rust 1.97 and Stellar CLI 30.0.1, only to rebuild the contracts
+
+No API keys, secrets or environment variables are needed for anything below except the mainnet smoke tests.
+
+## Verify in five commands
+
+```bash
+npm ci
+npm test               # 10 JS tests: keys, SEP-0005 vectors, ML-DSA-65 derivation, encrypted key store
+npm run e2e:testnet    # live testnet: deploy a vault, ML-DSA-65 transfer, replay and forged-key refusals, Soroswap swap
+npm run e2e:dapp       # live testnet: SEP-43 signTransaction, signAuthEntry, signMessage and the refusals
+npm run ext:build      # builds the extension into extension/dist
+```
+
+The two `e2e` scripts create fresh keys, fund them with friendbot and print explorer links for every transaction. Results are written to `deployments/testnet-e2e.json` and `deployments/testnet-dapp.json`.
+
+Contracts (optional):
+
+```bash
+stellar contract build
+cargo test             # 25 tests (vault 20, factory 5)
+```
+
+The committed `wasm/` files are byte-identical to a fresh build; CI checks the hashes.
+
+## Run the extension
+
+1. `npm ci && npm run ext:build`
+2. `chrome://extensions` → Developer mode → **Load unpacked** → `extension/dist`
+3. Open STEQ from the toolbar. It starts on testnet: create a wallet, **Fund with friendbot**, **Create vault**, then Send, Swap or Receive.
+
+## Run the dApp demo
+
+```bash
+cd site && npm ci && npm run build && npx serve out   # or: npm run dev
+```
+
+Open `/demo` (on `http://localhost` the extension injects `window.steq` too). Connect through Stellar Wallets Kit, sign a message (verified in the page against the vault's on-chain `public_key()`), and send XLM from the vault. Each request opens STEQ's approval window.
+
+## Where things are
+
+| Path | What |
+| --- | --- |
+| `contracts/vault/src/lib.rs` | ML-DSA-65 custom account: `__check_auth`, `public_key`, `rotate_key`, `upgrade` |
+| `contracts/factory/src/lib.rs` | deterministic vault deployer (one vault per public key) |
+| `core/steq-core.mjs` | key derivation, auth-entry signing, SEP-53 messages, preimage signing |
+| `core/wallet.mjs` | balances, transfers, swaps (Soroswap, Aquarius, Phoenix), oracles, dApp call preparation |
+| `extension/src/background/index.ts` | service worker: the only place that holds keys; all request handlers |
+| `extension/src/dapp/` | `content.ts` (bridge) and `inpage.ts` (`window.steq`) |
+| `extension/src/ui/` | React UI (side panel, full page, `approve.tsx` for dApp approvals) |
+| `site/lib/steq-module.ts` | Stellar Wallets Kit module for STEQ |
+| `deployments/*.json` | contract ids and every transaction hash quoted in the README |
+
+## Live contracts
+
+| Network | Factory |
+| --- | --- |
+| Testnet | `CB4EIOBXB2XUJ67QLRA2XDRHK36CNIAYTDWRDEXRPITGPNNDP6FZYHJR` |
+| Mainnet | `CAWBADD2BOGOIUPXXAF34ESOGBFEFRP6VP64JYUTH7DT4D3MCEHRLJC7` |
+
+Mainnet evidence (vault deploys, ML-DSA-65 transfers, swaps on all three protocols) is in `deployments/mainnet-*.json` and the README tables.
+
+## Mainnet smoke tests (optional, costs a few cents)
+
+```bash
+cp .env.example .env    # put a funded mainnet secret in SMOKE_COURIER_SECRET_MAINNET (about 10 XLM)
+npm run smoke:aquarius
+npm run smoke:phoenix
+```
+
+## Rules for changes
+
+- Keys and signing stay in the background service worker. UI pages and web pages only send requests.
+- Never sign anything for a website without the approval window, never let a website obtain the courier's authorization, and never let it call the vault contract itself.
+- The review screen must be generated from the simulated authorization tree, not from form input.
+- No secrets in the repository: `.env` is git-ignored.
+- After changing `core/` or `extension/`, run `npm test` and `npm run ext:build`; after changing contracts, `cargo test`.

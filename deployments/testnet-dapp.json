@@ -1,0 +1,20 @@
+{
+  "network": "testnet",
+  "factory": "CB4EIOBXB2XUJ67QLRA2XDRHK36CNIAYTDWRDEXRPITGPNNDP6FZYHJR",
+  "courier": "GAI24HC7I4ZLK6P5L7ZADB63VKSUBWDA5I65ODIWE7GRDOUH6GXDZSX6",
+  "at": "2026-12-15T16:12:09.450Z",
+  "tx": {
+    "deploy_vault": "335fcf452f6bbc452867be460cdeaf3f2c88d413685b890f4affd134d10dc443",
+    "deposit": "c67505df7896cf06c4965946a1584326f7c7b653c42b15b645bc7bdbd3e0ee36",
+    "sign_transaction_transfer": "2e70e95d9e52c3540430ddc560e1d30c886657dc44871ea7a1faaeccdabfd151",
+    "sign_auth_entry_transfer": "e328f365cf3e26a8921c33130b95d94049636dcc676e1a5e79fb6388bcbc9ace"
+  },
+  "checks": {
+    "sign_transaction": "recipient received exactly 2 XLM",
+    "sign_auth_entry": "transfer authorized by a detached ML-DSA-65 signature, fee paid by the dApp",
+    "sign_message": "valid for the signed text, invalid for a changed text",
+    "refused_rotate_key": "websites cannot call your vault contract itself (key rotation or upgrade)",
+    "refused_courier_auth": "this transaction asks the courier (your fee payer) to authorize something; STEQ only lets websites use the vault"
+  },
+  "vault": "CDHWNXT6GOUNER6A5KYZV3A3BBIG2YXP3T2MQREVIYMLRTWE52UDPUHU"
+}

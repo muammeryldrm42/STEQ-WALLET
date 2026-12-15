@@ -43,6 +43,7 @@ function Nav() {
     ['Security', '#security'],
     ['Mainnet', '#mainnet'],
     ['FAQ', '#faq'],
+    ['dApp demo', '/demo'],
   ];
   return (
     <header className="sticky top-0 z-30 border-b border-black/[0.07] bg-bg/85 backdrop-blur">
@@ -208,10 +209,10 @@ function How() {
 
 function Swaps() {
   const points = [
-    ['One signature covers it all', 'The vault signs the Soroswap router call and the token transfer into the pool, with the exact amount, route, minimum output and deadline.'],
+    ['One signature covers it all', 'The vault signs the router call and the token transfer into the pool, with the exact amount, route, minimum output and deadline.'],
     ['Output goes straight to the vault', 'Swapped tokens land in the vault. They never pass through the Ed25519 courier.'],
     ['Slippage enforced on chain', '0.5% by default, up to 5%. If the price moves further, the swap fails instead of filling badly.'],
-    ['Checked against an oracle', 'On mainnet the pool price is compared with the Reflector oracle before you sign.'],
+    ['Checked against an oracle', 'On mainnet the pool price is compared with the median of Reflector, RedStone and Chainlink before you sign.'],
   ];
   return (
     <section id="swaps" className="mx-auto grid max-w-7xl items-center gap-16 px-6 py-28 sm:px-8 lg:grid-cols-[1fr_1.05fr]">
@@ -220,7 +221,7 @@ function Swaps() {
       </div>
       <div className="order-1 flex flex-col gap-10 lg:order-2">
         <SectionHead eyebrow="Swaps" title="Quantum-resistant swaps">
-          Trade on Soroswap straight from your vault. Every swap is authorized by the same post-quantum signature as a transfer.
+          Trade on Soroswap and Aquarius straight from your vault, at whichever pays more. Every swap is authorized by the same post-quantum signature as a transfer.
         </SectionHead>
         <div className="grid gap-6 sm:grid-cols-2">
           {points.map(([t, d]) => (

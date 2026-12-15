@@ -15,8 +15,11 @@ import { seal, open, MIN_PASSWORD_LENGTH } from '../../../core/crypto-box.mjs';
 import { connect, friendbot, networkConfig } from '../../../core/network.mjs';
 // @ts-expect-error JS module without types
 import * as w from '../../../core/wallet.mjs';
-import type { HistoryItem, NetworkName, Overview, Reply, Request, SendPreview, SwapPreview, WalletState } from '../lib/messages';
+import type { DappApproval, HistoryItem, NetworkName, Overview, Reply, Request, SendPreview, SwapPreview, WalletState } from '../lib/messages';
 import { COURIER_MIN_XLM, FACTORY } from '../lib/config';
+import { StrKey, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
+// @ts-expect-error JS module without types
+import { decodeInvocation, preimageBody, signVaultMessage, signVaultPreimage } from '../../../core/steq-core.mjs';
 
 interface Meta {
   network: NetworkName;
@@ -31,6 +34,14 @@ interface Meta {
   // ACTIVE account's values; the other accounts keep theirs in this list.
   accounts: Account[];
   activeAccount: string;
+  /** Address book. Addresses are the same on every network, so the list is shared. */
+  contacts: Contact[];
+}
+
+interface Contact {
+  id: string;
+  name: string;
+  address: string;
 }
 
 interface Account {
@@ -57,6 +68,7 @@ const DEFAULT_META: Meta = {
   slippageBps: 50,
   accounts: [],
   activeAccount: 'a0',
+  contacts: [],
 };
 
 // ---------- storage ----------
@@ -234,7 +246,7 @@ function lookalike(a: string, b: string) {
 
 /** Addresses this wallet has really dealt with on a network. */
 function knownAddresses(meta: Meta, network: NetworkName, cache: IncomingCache | null, own: string[]) {
-  const set = new Set<string>([...own, ...meta.sentTo[network]]);
+  const set = new Set<string>([...own, ...meta.sentTo[network], ...meta.contacts.map((c) => c.address)]);
   for (const it of cache?.items ?? []) if (Number(it.amount) >= 0.01) set.add(it.from);
   return [...set];
 }
@@ -280,7 +292,7 @@ const SWAP_TTL_MS = 30_000;
 const MAX_SLIPPAGE_BPS = 500;
 
 /** Human-readable lines for what the vault signs, decoded from the simulated invocation tree. */
-function prettyCalls(decoded: Decoded[], assets: { code: string; sac: string; decimals: number }[], vault: string, router: string | null, courier?: string): string[] {
+function prettyCalls(decoded: Decoded[], assets: { code: string; sac: string; decimals: number }[], vault: string, router: string | null, courier?: string, aquaRouter?: string, phoenixRouter?: string): string[] {
   let poolLabel: string | null = null;
   const name = (addr: string) => (addr === vault ? 'your vault' : addr === courier ? `your courier ${addr}` : poolLabel ? `${poolLabel} ${addr}` : addr);
   const tok = (sac: string) => assets.find((a) => a.sac === sac);
@@ -297,12 +309,279 @@ function prettyCalls(decoded: Decoded[], assets: { code: string; sac: string; de
       const hop = tok(path[1]);
       poolLabel = `the Soroswap ${a?.code ?? '?'}/${hop?.code ?? '?'} pool`;
       line = `${pad}Soroswap router: swap ${a ? fmt(BigInt(c.args[0] as bigint), a.decimals) : String(c.args[0])} ${a?.code ?? path[0]} for at least ${b ? fmt(BigInt(c.args[1] as bigint), b.decimals) : String(c.args[1])} ${b?.code ?? path[path.length - 1]}, paid to ${name(String(c.args[3]))}`;
+    } else if (aquaRouter && c.contract === aquaRouter && c.fn === 'swap_chained' && c.args.length === 5) {
+      // swap_chained(user, [(pair tokens, pool id, token out)...], token in, amount in, min out)
+      const hops = c.args[1] as unknown[][];
+      const a = tok(String(c.args[2]));
+      const lastOut = hops.length ? String(hops[hops.length - 1][2]) : '';
+      const b = tok(lastOut);
+      const firstPair = hops.length ? (hops[0][0] as string[]).map((s) => tok(String(s))?.code ?? short(String(s))) : [];
+      poolLabel = `the Aquarius ${firstPair.join('/')} pool`;
+      const via = hops.slice(0, -1).map((h) => tok(String(h[2]))?.code ?? short(String(h[2])));
+      line = `${pad}Aquarius router: swap ${a ? fmt(BigInt(c.args[3] as bigint), a.decimals) : String(c.args[3])} ${a?.code ?? String(c.args[2])}${via.length ? ` via ${via.join(', ')}` : ''} for at least ${b ? fmt(BigInt(c.args[4] as bigint), b.decimals) : String(c.args[4])} ${b?.code ?? lastOut}, for ${name(String(c.args[0]))}`;
+    } else if (phoenixRouter && c.contract === phoenixRouter && c.fn === 'swap' && c.args.length === 7) {
+      // swap(recipient, [{offer_asset, ask_asset, ask_asset_min_amount}...], max_spread_bps, amount, pool_type, deadline, max_fee_bps)
+      const ops = c.args[1] as { offer_asset: string; ask_asset: string; ask_asset_min_amount: bigint | null }[];
+      const a = tok(String(ops[0]?.offer_asset));
+      const lastOp = ops[ops.length - 1];
+      const b = tok(String(lastOp?.ask_asset));
+      const via = ops.slice(0, -1).map((o) => tok(String(o.ask_asset))?.code ?? short(String(o.ask_asset)));
+      const min = lastOp?.ask_asset_min_amount;
+      poolLabel = `the Phoenix ${a?.code ?? '?'}/${tok(String(ops[0]?.ask_asset))?.code ?? '?'} pool`;
+      line = `${pad}Phoenix router: swap ${a ? fmt(BigInt(c.args[3] as bigint), a.decimals) : String(c.args[3])} ${a?.code ?? '?'}${via.length ? ` via ${via.join(', ')}` : ''} for at least ${min !== null && min !== undefined && b ? fmt(BigInt(min), b.decimals) : '?'} ${b?.code ?? '?'}, for ${name(String(c.args[0]))}`;
+    } else if (phoenixRouter && c.fn === 'swap' && c.args.length === 7 && String(c.args[0]) === vault) {
+      // a Phoenix pool's own swap(sender, offer_asset, offer_amount, ...), called by the router
+      const a = tok(String(c.args[1]));
+      line = `${pad}Phoenix pool ${c.contract}: take ${a ? fmt(BigInt(c.args[2] as bigint), a.decimals) : String(c.args[2])} ${a?.code ?? '?'} from your vault`;
     } else {
       line = `${pad}${c.contract ?? ''} ${c.fn}(${c.args.map((x) => (typeof x === 'object' ? JSON.stringify(x, (_, v) => (typeof v === 'bigint' ? v.toString() : v)) : String(x))).join(', ')})`;
     }
     return [line, ...c.subs.flatMap((s) => walk(s, depth + 1))];
   };
   return decoded.flatMap((c) => walk(c, 0));
+}
+
+
+// ---------- dApps (SEP-43, window.steq) ----------
+//
+// Websites reach the wallet only through the content script. Each signing
+// request opens an approval window that shows the decoded call; nothing is
+// signed until the user approves there. Websites can never get the courier's
+// authorization, never call the vault contract itself, and never pick the fee.
+
+class DappError extends Error {
+  constructor(
+    public code: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+const USER_REJECTED = -4;
+const INVALID = -3;
+
+type DappMethod = 'connect' | 'signTransaction' | 'signAuthEntry' | 'signMessage';
+
+interface DappRequest {
+  id: string;
+  origin: string;
+  method: DappMethod;
+  params: Record<string, unknown>;
+  network: NetworkName;
+  createdAt: number;
+  windowId?: number;
+  resolve: (v: unknown) => void;
+  reject: (e: DappError) => void;
+  /** set by dappPrepare, used by dappDecide */
+  prepared?: { hostFnXdr?: string; authXdr?: string[]; preimageXdr?: string; message?: string };
+}
+const dappRequests = new Map<string, DappRequest>();
+const DAPP_TTL_MS = 5 * 60_000;
+const MAX_PENDING_PER_SITE = 3;
+
+const NETWORK_NAME: Record<NetworkName, string> = { mainnet: 'PUBLIC', testnet: 'TESTNET' };
+
+async function getSites(): Promise<Record<string, { connectedAt: number }>> {
+  const { dappSites } = await chrome.storage.local.get('dappSites');
+  return (dappSites as Record<string, { connectedAt: number }>) ?? {};
+}
+
+async function setSites(sites: Record<string, { connectedAt: number }>) {
+  await chrome.storage.local.set({ dappSites: sites });
+}
+
+function finishDapp(id: string) {
+  const r = dappRequests.get(id);
+  dappRequests.delete(id);
+  if (r?.windowId !== undefined) chrome.windows.remove(r.windowId).catch(() => undefined);
+  return r;
+}
+
+chrome.windows.onRemoved.addListener((windowId) => {
+  for (const r of dappRequests.values()) {
+    if (r.windowId === windowId) {
+      dappRequests.delete(r.id);
+      r.reject(new DappError(USER_REJECTED, 'the user closed the STEQ window'));
+    }
+  }
+});
+
+/** Opens the approval window and waits for the user's answer. */
+async function askUser(origin: string, method: DappMethod, params: Record<string, unknown>): Promise<unknown> {
+  const meta = await getMeta();
+  const open = [...dappRequests.values()].filter((r) => r.origin === origin).length;
+  if (open >= MAX_PENDING_PER_SITE) throw new DappError(INVALID, 'too many open requests from this site');
+  const id = crypto.randomUUID();
+  return new Promise((resolve, reject) => {
+    const req: DappRequest = { id, origin, method, params, network: meta.network, createdAt: Date.now(), resolve, reject };
+    dappRequests.set(id, req);
+    setTimeout(() => {
+      if (dappRequests.has(id)) {
+        finishDapp(id);
+        reject(new DappError(USER_REJECTED, 'the request timed out'));
+      }
+    }, DAPP_TTL_MS);
+    chrome.windows
+      .create({ url: chrome.runtime.getURL(`approve.html?id=${id}`), type: 'popup', width: 420, height: 700, focused: true })
+      .then((win) => {
+        req.windowId = win?.id;
+      })
+      .catch(() => {
+        dappRequests.delete(id);
+        reject(new DappError(-1, 'could not open the STEQ window'));
+      });
+  });
+}
+
+function checkOpts(opts: unknown, network: NetworkName, vault: string | null) {
+  const o = (opts ?? {}) as { networkPassphrase?: string; address?: string };
+  const passphrase = (networkConfig(network) as { passphrase: string }).passphrase;
+  if (o.networkPassphrase && o.networkPassphrase !== passphrase) {
+    throw new DappError(INVALID, `STEQ is on ${network}; switch the network in STEQ or in the site`);
+  }
+  if (o.address && vault && o.address !== vault) throw new DappError(INVALID, 'STEQ can only sign for its active vault');
+}
+
+/** A request from a web page (through the content script). `origin` comes from Chrome, not from the page. */
+async function handleDapp(origin: string, method: string, params: Record<string, unknown>): Promise<unknown> {
+  const meta = await getMeta();
+  const network = meta.network;
+  const vault = meta.vault[network];
+  const sites = await getSites();
+  const connected = Boolean(sites[origin]);
+  switch (method) {
+    case 'getAddress': {
+      if (connected && vault) return { address: vault };
+      if (params.skipRequestAccess) throw new DappError(USER_REJECTED, 'this site is not connected to STEQ');
+      return askUser(origin, 'connect', {});
+    }
+    case 'disconnect': {
+      delete sites[origin];
+      await setSites(sites);
+      return null;
+    }
+  }
+  if (!connected) throw new DappError(USER_REJECTED, 'connect this site to STEQ first (getAddress)');
+  switch (method) {
+    case 'getNetwork':
+      return { network: NETWORK_NAME[network], networkPassphrase: (networkConfig(network) as { passphrase: string }).passphrase };
+    case 'getPublicKey': {
+      if (!vault) throw new DappError(INVALID, 'no vault yet');
+      const { server, cfg } = await net(network);
+      const pk = (await w.readCall(server, cfg, vault, 'public_key')) as Uint8Array | undefined;
+      if (!pk) throw new DappError(-2, 'could not read the vault public key');
+      return { publicKey: btoa(String.fromCharCode(...new Uint8Array(pk))), algorithm: 'ML-DSA-65' };
+    }
+    case 'signTransaction':
+    case 'signAuthEntry':
+    case 'signMessage': {
+      checkOpts(params.opts, network, vault);
+      const field = method === 'signTransaction' ? 'xdr' : method === 'signAuthEntry' ? 'authEntry' : 'message';
+      const v = params[field];
+      if (typeof v !== 'string' || !v || v.length > 200_000) throw new DappError(INVALID, `missing or invalid ${field}`);
+      return askUser(origin, method, { [field]: v });
+    }
+  }
+  throw new DappError(INVALID, `unknown method ${method}`);
+}
+
+/** Builds what the approval window shows. Needs the wallet unlocked. */
+async function prepareDapp(r: DappRequest): Promise<DappApproval> {
+  const meta = await getMeta();
+  if (meta.network !== r.network) throw new Error('the network changed since the site asked; ask again from the site');
+  const network = r.network;
+  const { courier } = await keysFor(network);
+  const vault = await vaultAddress(network);
+  const { server, cfg } = await net(network);
+  const assets = w.knownAssets(cfg) as { code: string; sac: string; decimals: number }[];
+  const base = { id: r.id, origin: r.origin, method: r.method, network, vault, calls: [] as string[], warnings: [] as string[] };
+  const decorate = (calls: Decoded[]) =>
+    prettyCalls(
+      calls,
+      assets,
+      vault,
+      w.SOROSWAP_ROUTER[network],
+      courier.publicKey(),
+      (w.AQUARIUS_ROUTER as Record<string, string>)[network],
+      (w.PHOENIX_MULTIHOP as Record<string, string>)[network],
+    );
+  if (r.method === 'connect') {
+    const exists = await w.vaultExists(server, cfg, vault);
+    if (!exists) base.warnings.push('Your vault is not deployed on this network yet. Create it in STEQ first, or the site will not be able to use it.');
+    return base;
+  }
+  if (r.method === 'signMessage') {
+    const message = String(r.params.message);
+    r.prepared = { message };
+    return { ...base, message };
+  }
+  if (r.method === 'signTransaction') {
+    let tx;
+    try {
+      tx = TransactionBuilder.fromXDR(String(r.params.xdr), cfg.passphrase);
+    } catch {
+      throw new Error('the site sent a transaction STEQ cannot read');
+    }
+    const ops = 'operations' in tx ? tx.operations : [];
+    if (ops.length !== 1 || ops[0].type !== 'invokeHostFunction') throw new Error('STEQ signs one Soroban contract call per transaction');
+    const prep = await w.prepareDappCall(server, cfg, { courierPub: courier.publicKey(), vault, func: (ops[0] as { func: unknown }).func });
+    r.prepared = { hostFnXdr: prep.hostFnXdr, authXdr: prep.authXdr };
+    const warnings: string[] = [];
+    if (!prep.calls.length) warnings.push('This call needs no authorization from your vault. Only the courier pays the network fee.');
+    warnings.push('STEQ replaces the transaction source with your courier, which pays the fee. The site gets back a transaction ready to submit.');
+    return { ...base, calls: decorate(prep.calls as Decoded[]), feeXlm: fmt(prep.feeStroops as bigint), warnings };
+  }
+  // signAuthEntry
+  let preimage;
+  try {
+    preimage = xdr.HashIdPreimage.fromXdr(String(r.params.authEntry), 'base64');
+  } catch {
+    throw new Error('the site sent an authorization STEQ cannot read');
+  }
+  const body = preimageBody(preimage);
+  if (!body) throw new Error('this is not a Soroban authorization');
+  const decoded = decodeInvocation(body.invocation) as Decoded;
+  if (w.touchesContract(decoded, vault)) throw new Error('websites cannot call your vault contract itself (key rotation or upgrade)');
+  const latest = (await (server as { getLatestLedger: () => Promise<{ sequence: number }> }).getLatestLedger()).sequence;
+  const until = Number(body.signatureExpirationLedger);
+  const warnings = ['The site will submit this authorization in its own transaction and pay the fee.'];
+  if (until - latest > 17_280) warnings.unshift(`This authorization stays valid for about ${Math.round(((until - latest) * 5) / 3600)} hours, longer than a day. Only approve if you expect that.`);
+  if (until <= latest) throw new Error('this authorization has already expired');
+  r.prepared = { preimageXdr: String(r.params.authEntry) };
+  return { ...base, calls: decorate([decoded]), validForMin: Math.round(((until - latest) * 5) / 60), warnings };
+}
+
+/** Runs the approved request and returns what the site receives. */
+async function executeDapp(r: DappRequest): Promise<unknown> {
+  const meta = await getMeta();
+  if (meta.network !== r.network) throw new Error('the network changed, ask again from the site');
+  const { courier, vk } = await keysFor(r.network);
+  const vault = await vaultAddress(r.network);
+  const { server, cfg } = await net(r.network);
+  const b64 = (u: Uint8Array) => {
+    let s = '';
+    for (let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000));
+    return btoa(s);
+  };
+  switch (r.method) {
+    case 'connect': {
+      const sites = await getSites();
+      sites[r.origin] = { connectedAt: Date.now() };
+      await setSites(sites);
+      return { address: vault };
+    }
+    case 'signMessage':
+      return { signedMessage: b64(signVaultMessage(r.prepared!.message!, vk.secretKey) as Uint8Array), signerAddress: vault };
+    case 'signTransaction': {
+      const signedTxXdr = (await w.signVaultTxXdr(server, cfg, { courier, vault, mlDsaSecret: vk.secretKey, hostFnXdr: r.prepared!.hostFnXdr, authXdr: r.prepared!.authXdr })) as string;
+      return { signedTxXdr, signerAddress: vault };
+    }
+    case 'signAuthEntry': {
+      const preimage = xdr.HashIdPreimage.fromXdr(r.prepared!.preimageXdr!, 'base64');
+      const sig = signVaultPreimage(preimage, vk.secretKey, cfg.passphrase, vault) as Uint8Array;
+      return { signedAuthEntry: b64(sig), signerAddress: vault };
+    }
+  }
 }
 
 // ---------- handlers ----------
@@ -401,10 +680,10 @@ async function handle(req: Request): Promise<unknown> {
         w.balances(server, cfg, courier.publicKey()),
         w.usdPrices(server, cfg, (w.knownAssets(cfg) as { code: string }[]).map((a) => a.code)).catch(() => ({})),
       ]);
-      const assets = (vaultBalances as { code: string; name: string; decimals: number; units: bigint }[]).map((b) => {
+      const assets = (vaultBalances as { code: string; name: string; decimals: number; units: bigint; sac: string }[]).map((b) => {
         const price = (prices as Record<string, { usd: number }>)[b.code]?.usd ?? null;
         const amount = fmt(b.units, b.decimals);
-        return { code: b.code, name: b.name, decimals: b.decimals, amount, price, usd: price === null ? null : Number(amount) * price };
+        return { code: b.code, name: b.name, decimals: b.decimals, amount, price, usd: price === null ? null : Number(amount) * price, sac: b.sac };
       });
       const priced = assets.filter((a) => a.usd !== null);
       const cb = courierBalances as { code: string; units: bigint; decimals: number }[];
@@ -489,15 +768,19 @@ async function handle(req: Request): Promise<unknown> {
       const calls = prettyCalls(prep.calls as Decoded[], assets, vault, null, courier.publicKey());
       const toCourier = to === courier.publicKey();
       if (toCourier) pending.get(id)!.summary = `Moved ${fmt(units, asset.decimals)} ${req.code} from vault to courier`;
-      const firstTime = !toCourier && !meta.sentTo[network].includes(to);
+      const contact = meta.contacts.find((c) => c.address === to);
+      const firstTime = !toCourier && !contact && !meta.sentTo[network].includes(to);
       if (firstTime) warnings.unshift('You have never sent to this address. Check the first and last characters.');
       {
         const cache = await readIncoming(network, vault);
         const twin = knownAddresses(meta, network, cache, [vault, courier.publicKey()]).find((k) => lookalike(k, to));
-        if (twin)
+        if (twin) {
+          const twinContact = meta.contacts.find((c) => c.address === twin);
+          const what = twinContact ? `your contact "${twinContact.name}" (${short(twin)})` : `${short(twin)}, an address you used before,`;
           warnings.unshift(
-            `Danger: this address starts and ends like ${short(twin)}, an address you used before, but it is a different address. This is how address-poisoning scams work. Copy the address from its real source, not from your history.`,
+            `Danger: this address starts and ends like ${what} but it is a different address. This is how address-poisoning scams work. Copy the address from its real source, not from your history.`,
           );
+        }
       }
       const preview: SendPreview = {
         id,
@@ -508,6 +791,7 @@ async function handle(req: Request): Promise<unknown> {
         feeXlm: fmt(prep.feeStroops as bigint),
         warnings,
         firstTime,
+        contactName: contact?.name,
       };
       return preview;
     }
@@ -639,11 +923,19 @@ async function handle(req: Request): Promise<unknown> {
       const to = assets.find((a) => a.code === req.to);
       if (!from || !to) throw new Error('unknown token');
       const units = w.parseUnits(req.amount, from.decimals) as bigint;
-      const { out, impactBps, path } = (await w.quoteSwap(server, cfg, { fromSac: from.sac, toSac: to.sac, units })) as {
+      const { out, impactBps, path, venue, chain } = (await w.quoteSwap(server, cfg, { fromSac: from.sac, toSac: to.sac, units })) as {
         out: bigint;
         impactBps: number;
         path: string[];
+        venue: 'soroswap' | 'aquarius' | 'phoenix';
+        chain?: unknown[];
       };
+      const routerAddr =
+        venue === 'aquarius'
+          ? (w.AQUARIUS_ROUTER as Record<string, string>)[network]
+          : venue === 'phoenix'
+            ? (w.PHOENIX_MULTIHOP as Record<string, string>)[network]
+            : w.SOROSWAP_ROUTER[network];
       const route = path.map((s) => assets.find((a) => a.sac === s)?.code ?? short(s));
       const minOut = (out * BigInt(10_000 - bps)) / 10_000n;
       const warnings: string[] = [];
@@ -699,6 +991,8 @@ async function handle(req: Request): Promise<unknown> {
         minOut,
         deadlineSec: Math.floor(Date.now() / 1000) + 300,
         path,
+        venue,
+        chain,
       });
       const id = crypto.randomUUID();
       const createdAt = Date.now();
@@ -709,7 +1003,7 @@ async function handle(req: Request): Promise<unknown> {
         ttlMs: SWAP_TTL_MS,
         network,
         vault,
-        to: w.SOROSWAP_ROUTER[network],
+        to: routerAddr,
         code: from.code,
         amount: fmt(units, from.decimals),
         hostFnXdr: prep.hostFnXdr,
@@ -730,7 +1024,16 @@ async function handle(req: Request): Promise<unknown> {
         impactPct,
         oracle,
         route,
-        calls: prettyCalls(prep.calls as Decoded[], assets, vault, w.SOROSWAP_ROUTER[network]),
+        venue: venue === 'aquarius' ? 'Aquarius' : venue === 'phoenix' ? 'Phoenix' : 'Soroswap',
+        calls: prettyCalls(
+          prep.calls as Decoded[],
+          assets,
+          vault,
+          w.SOROSWAP_ROUTER[network],
+          undefined,
+          (w.AQUARIUS_ROUTER as Record<string, string>)[network],
+          (w.PHOENIX_MULTIHOP as Record<string, string>)[network],
+        ),
         feeXlm: fmt(prep.feeStroops as bigint),
         warnings,
         needsAck,
@@ -959,6 +1262,82 @@ async function handle(req: Request): Promise<unknown> {
       return items.length;
     }
 
+    case 'dappGet': {
+      const r = dappRequests.get(req.id);
+      if (!r) throw new Error('this request is no longer open');
+      return { id: r.id, origin: r.origin, method: r.method, network: r.network };
+    }
+
+    case 'dappPrepare': {
+      const r = dappRequests.get(req.id);
+      if (!r) throw new Error('this request is no longer open');
+      return prepareDapp(r);
+    }
+
+    case 'dappDecide': {
+      const r = dappRequests.get(req.id);
+      if (!r) throw new Error('this request is no longer open');
+      if (!req.approve) {
+        finishDapp(req.id);
+        r.reject(new DappError(USER_REJECTED, 'the user rejected the request'));
+        return true;
+      }
+      if (r.method !== 'connect' && !r.prepared) throw new Error('review the request first');
+      try {
+        const result = await executeDapp(r);
+        finishDapp(req.id);
+        r.resolve(result);
+      } catch (e) {
+        finishDapp(req.id);
+        r.reject(new DappError(-1, e instanceof Error ? e.message : String(e)));
+        throw e;
+      }
+      return true;
+    }
+
+    case 'listSites': {
+      const sites = await getSites();
+      return Object.entries(sites).map(([origin, s]) => ({ origin, connectedAt: s.connectedAt }));
+    }
+
+    case 'removeSite': {
+      const sites = await getSites();
+      delete sites[req.origin];
+      await setSites(sites);
+      return true;
+    }
+
+    case 'listContacts': {
+      return (await getMeta()).contacts;
+    }
+
+    case 'saveContact': {
+      const meta = await getMeta();
+      const name = req.name.trim().replace(/\s+/g, ' ');
+      const address = req.address.trim();
+      if (!name || name.length > 32) throw new Error('give the contact a name of up to 32 characters');
+      if (!StrKey.isValidEd25519PublicKey(address) && !StrKey.isValidContract(address)) throw new Error('not a valid Stellar address (G... or C...)');
+      const others = meta.contacts.filter((c) => c.id !== req.id);
+      const same = others.find((c) => c.address === address);
+      if (same) throw new Error(`this address is already saved as "${same.name}"`);
+      const twin = others.find((c) => lookalike(c.address, address));
+      if (twin)
+        throw new Error(
+          `this address starts and ends like your contact "${twin.name}" but is a different address. That is how address-poisoning scams work, so it was not saved.`,
+        );
+      const contact: Contact = { id: req.id ?? crypto.randomUUID(), name, address };
+      const contacts = req.id ? meta.contacts.map((c) => (c.id === req.id ? contact : c)) : [...meta.contacts, contact];
+      if (req.id && !meta.contacts.some((c) => c.id === req.id)) throw new Error('unknown contact');
+      await setMeta({ contacts });
+      return contact;
+    }
+
+    case 'removeContact': {
+      const meta = await getMeta();
+      await setMeta({ contacts: meta.contacts.filter((c) => c.id !== req.id) });
+      return true;
+    }
+
     case 'resetWallet': {
       const { keystore } = await chrome.storage.local.get('keystore');
       await open(keystore, req.password);
@@ -992,9 +1371,27 @@ const NEEDS_UNLOCK = new Set<Request['type']>([
   'removeAccount',
   'fundFromAccount',
   'revealSeed',
+  'listContacts',
+  'saveContact',
+  'removeContact',
+  'dappPrepare',
+  'dappDecide',
 ]);
 
-chrome.runtime.onMessage.addListener((req: Request, sender, sendResponse: (r: Reply) => void) => {
+chrome.runtime.onMessage.addListener((req: Request | { type: 'dapp'; method: string; params: Record<string, unknown> }, sender, sendResponse: (r: Reply & { code?: number }) => void) => {
+  // Web pages, through our content script: only the dApp methods, with the
+  // origin Chrome reports for the tab (never one the page claims).
+  if (req.type === 'dapp') {
+    const origin = sender.origin;
+    if (sender.id !== chrome.runtime.id || !sender.tab || !origin || !/^(https:\/\/|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$)/.test(origin)) {
+      sendResponse({ ok: false, error: 'forbidden', code: -3 });
+      return false;
+    }
+    handleDapp(origin, String(req.method), (req.params ?? {}) as Record<string, unknown>)
+      .then((data) => sendResponse({ ok: true, data }))
+      .catch((e: unknown) => sendResponse({ ok: false, error: e instanceof Error ? e.message : String(e), code: e instanceof DappError ? e.code : -1 }));
+    return true;
+  }
   // Only this extension's own pages may talk to the wallet.
   if (sender.id !== chrome.runtime.id || !sender.url?.startsWith(chrome.runtime.getURL(''))) {
     sendResponse({ ok: false, error: 'forbidden' });

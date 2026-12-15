@@ -10,7 +10,31 @@ const TOKEN_COLOR: Record<string, string> = {
   AQUA: 'bg-[#3918ac] text-white',
   XTAR: 'bg-[#b45309] text-white',
   XRP: 'bg-[#23292f] text-white',
+  USTRY: 'bg-[#0f5132] text-white',
+  BLND: 'bg-[#1f2937] text-[#facc15]',
+  BLNT: 'bg-[#334155] text-white',
+  DAWG: 'bg-[#7c2d12] text-white',
+  CARBON: 'bg-[#166534] text-white',
+  LIBRE: 'bg-[#6d28d9] text-white',
+  USDT0: 'bg-[#26a17b] text-white',
+  PYUSD: 'bg-[#0a3d8f] text-white',
+  BTC: 'bg-[#f7931a] text-white',
+  ETH: 'bg-[#627eea] text-white',
+  VELO: 'bg-[#111827] text-[#38bdf8]',
+  yXLM: 'bg-[#3f3f46] text-white',
+  yUSDC: 'bg-[#1e40af] text-white',
 };
+
+export function TokenBadge({ code, size = 36 }: { code: string; size?: number }) {
+  return (
+    <span
+      style={{ width: size, height: size }}
+      className={`flex shrink-0 items-center justify-center rounded-full font-bold ${code.length > 4 ? 'text-[8.5px]' : 'text-[10.5px]'} ${TOKEN_COLOR[code] ?? 'bg-card2 text-soft'}`}
+    >
+      {code}
+    </span>
+  );
+}
 
 export function Assets({ overview, network, vaultOnly = true }: { overview: Overview; network: string; vaultOnly?: boolean }) {
   // Total view: vault + courier per asset; vault view: vault only.
@@ -20,12 +44,17 @@ export function Assets({ overview, network, vaultOnly = true }: { overview: Over
         const t = overview.totals?.find((x) => x.code === a.code);
         return t ? { ...a, amount: t.amount, usd: t.usd } : a;
       });
+  // XLM and USDC always show; other tokens only when held, unless the user opens the full list.
+  const [showAll, setShowAll] = useState(false);
+  const held = (a: { code: string; amount: string }) => a.code === 'XLM' || a.code === 'USDC' || Number(a.amount) > 0;
+  const visible = showAll ? rows : rows.filter(held);
+  const hidden = rows.length - rows.filter(held).length;
   return (
     <div className="flex flex-col">
-      {rows.map((a) => (
+      {visible.map((a) => (
         <div key={a.code} className="flex items-center justify-between border-b border-line py-3 last:border-0">
           <div className="flex items-center gap-3">
-            <span className={`flex h-9 w-9 items-center justify-center rounded-full text-[10.5px] font-bold ${TOKEN_COLOR[a.code] ?? 'bg-card2'}`}>{a.code}</span>
+            <TokenBadge code={a.code} />
             <div className="flex flex-col">
               <span className="font-semibold">{a.name}</span>
               <span className="text-xs text-mute">
@@ -39,6 +68,11 @@ export function Assets({ overview, network, vaultOnly = true }: { overview: Over
           </div>
         </div>
       ))}
+      {hidden > 0 && (
+        <button type="button" onClick={() => setShowAll(!showAll)} className="py-3 text-left text-[13px] font-medium text-accent">
+          {showAll ? 'Hide tokens with no balance' : `Show all ${rows.length} tokens (${hidden} with no balance)`}
+        </button>
+      )}
       {overview.pricesFrom && <p className="pt-3 text-[11.5px] text-mute">Prices from the {overview.pricesFrom} on Stellar mainnet.</p>}
     </div>
   );

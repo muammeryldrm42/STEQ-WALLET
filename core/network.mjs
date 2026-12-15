@@ -12,7 +12,15 @@ export const NETWORKS = {
   mainnet: {
     name: 'mainnet',
     passphrase: Networks.PUBLIC,
-    rpc: ['https://mainnet.sorobanrpc.com', 'https://soroban-rpc.mainnet.stellar.gateway.fm'],
+    // Public mainnet RPCs (no key). The first healthy one is primary, the rest are fallbacks.
+    rpc: [
+      'https://mainnet.sorobanrpc.com',
+      'https://rpc.lightsail.network',
+      'https://stellar.api.onfinality.io/public',
+      'https://soroban-rpc.mainnet.stellar.gateway.fm',
+      'https://soroban-rpc.creit.tech',
+      'https://rpc.ankr.com/stellar_soroban',
+    ],
     friendbot: null,
     explorer: 'https://stellar.expert/explorer/public',
   },
@@ -24,18 +32,90 @@ export function networkConfig(name) {
   return cfg;
 }
 
-/** Returns an rpc.Server for the first endpoint that answers, honouring STELLAR_RPC_URL. */
+const RETRY_STATUS = new Set([429, 502, 503, 504]);
+const MAX_PARALLEL = 4;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function statusOf(e) {
+  return e?.response?.status ?? e?.status ?? (/status code (\d{3})/.exec(String(e?.message))?.[1] | 0);
+}
+
+/**
+ * Wraps rpc.Server so a busy public endpoint does not break the wallet:
+ * at most MAX_PARALLEL requests run at once, and a 429 or 5xx answer (or a
+ * dropped connection) is retried with backoff, moving to the next endpoint.
+ * Contract errors and other 4xx answers are passed through untouched.
+ */
+function resilient(servers) {
+  let active = 0;
+  const queue = [];
+  const acquire = () => (active < MAX_PARALLEL ? (active++, Promise.resolve()) : new Promise((r) => queue.push(r)));
+  const release = () => {
+    const next = queue.shift();
+    if (next) next();
+    else active--;
+  };
+  let current = 0;
+  return new Proxy(servers[0], {
+    get(target, prop) {
+      const value = target[prop];
+      if (typeof value !== 'function' || prop === 'constructor') return value;
+      return async (...args) => {
+        await acquire();
+        try {
+          for (let attempt = 0; ; attempt++) {
+            const idx = current;
+            const server = servers[idx];
+            try {
+              return await server[prop](...args);
+            } catch (e) {
+              const status = statusOf(e);
+              const network = !status && /network|timeout|ECONN|fetch failed|socket/i.test(String(e?.message ?? e));
+              if (!(RETRY_STATUS.has(status) || network) || attempt >= 4) throw e;
+              if (servers.length > 1 && current === idx) current = (idx + 1) % servers.length;
+              await sleep(400 * 2 ** attempt + Math.random() * 200);
+            }
+          }
+        } finally {
+          release();
+        }
+      };
+    },
+  });
+}
+
+const cache = new Map();
+const CACHE_MS = 10 * 60_000;
+
+/**
+ * Returns an rpc.Server for the network, honouring STELLAR_RPC_URL. The first
+ * healthy endpoint becomes primary and the others are fallbacks. The result is
+ * cached for 10 minutes, so handlers do not pay a health check each time.
+ */
 export async function connect(name, override) {
   const cfg = networkConfig(name);
   const urls = override ? [override, ...cfg.rpc] : cfg.rpc;
-  for (const url of urls) {
-    try {
+  const key = urls.join(' ');
+  const hit = cache.get(key);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.value;
+  // Health-check all endpoints at once. A busy endpoint (429) still counts as
+  // reachable: it goes to the back of the list instead of failing the wallet.
+  const checks = await Promise.all(
+    urls.map(async (url) => {
       const server = new rpc.Server(url);
-      const health = await server.getHealth();
-      if (health.status === 'healthy') return { server, url, cfg };
-    } catch {
-      // try the next endpoint
-    }
+      try {
+        const health = await server.getHealth();
+        return { url, server, rank: health.status === 'healthy' ? 0 : 2 };
+      } catch (e) {
+        return { url, server, rank: RETRY_STATUS.has(statusOf(e)) ? 1 : 3 };
+      }
+    }),
+  );
+  const usable = checks.filter((c) => c.rank < 3).sort((a, b) => a.rank - b.rank);
+  if (usable.length) {
+    const value = { server: resilient(usable.map((c) => c.server)), url: usable[0].url, cfg };
+    cache.set(key, { at: Date.now(), value });
+    return value;
   }
   throw new Error(`no ${name} RPC endpoint answered (${urls.join(', ')})`);
 }

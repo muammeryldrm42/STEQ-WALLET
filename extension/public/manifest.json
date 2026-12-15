@@ -35,10 +35,14 @@
     "https://soroban-rpc.testnet.stellar.gateway.fm/*",
     "https://mainnet.sorobanrpc.com/*",
     "https://soroban-rpc.mainnet.stellar.gateway.fm/*",
-    "https://friendbot.stellar.org/*"
+    "https://friendbot.stellar.org/*",
+    "https://rpc.lightsail.network/*",
+    "https://stellar.api.onfinality.io/*",
+    "https://soroban-rpc.creit.tech/*",
+    "https://rpc.ankr.com/*"
   ],
   "content_security_policy": {
-    "extension_pages": "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; img-src 'self' data:; style-src 'self'; font-src 'self'; connect-src https://soroban-testnet.stellar.org https://soroban-rpc.testnet.stellar.gateway.fm https://mainnet.sorobanrpc.com https://soroban-rpc.mainnet.stellar.gateway.fm https://friendbot.stellar.org"
+    "extension_pages": "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; img-src 'self' data:; style-src 'self'; font-src 'self'; connect-src https://soroban-testnet.stellar.org https://soroban-rpc.testnet.stellar.gateway.fm https://mainnet.sorobanrpc.com https://soroban-rpc.mainnet.stellar.gateway.fm https://rpc.lightsail.network https://stellar.api.onfinality.io https://soroban-rpc.creit.tech https://rpc.ankr.com https://friendbot.stellar.org"
   },
   "content_scripts": [
     {

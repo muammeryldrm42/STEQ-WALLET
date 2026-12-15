@@ -125,10 +125,63 @@ export async function tokenBalance(server, cfg, sac, holder) {
   return v === undefined ? 0n : BigInt(v);
 }
 
-/** Balances of all known assets for `holder`. */
+/**
+ * Balances of all known assets for `holder`, read straight from the ledger in
+ * one getLedgerEntries request instead of one simulation per token (public RPCs
+ * rate-limit bursts of simulations). Where the balance lives:
+ *  - a contract (the vault) holding any token: the token contract's Balance(holder) entry
+ *  - an account holding XLM: its account entry; a classic asset: its trustline
+ *  - an account holding a contract-only token: the token's Balance(holder) entry
+ * Tokens with no classic asset (testnet test tokens) fall back to simulating balance().
+ */
 export async function balances(server, cfg, holder) {
   const assets = knownAssets(cfg);
-  const amounts = await Promise.all(assets.map((a) => tokenBalance(server, cfg, a.sac, holder)));
+  const isAccount = StrKey.isValidEd25519PublicKey(holder);
+  const keyFor = (a) => {
+    if (isAccount && a.code === 'XLM') {
+      return xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId: Keypair.fromPublicKey(holder).xdrAccountId() }));
+    }
+    if (isAccount && a.asset) {
+      return xdr.LedgerKey.trustline(
+        new xdr.LedgerKeyTrustLine({ accountId: Keypair.fromPublicKey(holder).xdrAccountId(), asset: a.asset.toTrustLineXDRObject() }),
+      );
+    }
+    if (!a.asset && a.code !== 'XLM') return null; // contract-only token: simulate below
+    return xdr.LedgerKey.contractData(
+      new xdr.LedgerKeyContractData({
+        contract: Address.fromString(a.sac).toScAddress(),
+        key: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('Balance'), Address.fromString(holder).toScVal()]),
+        durability: xdr.ContractDataDurability.persistent,
+      }),
+    );
+  };
+  const keys = assets.map(keyFor);
+  const wanted = keys.filter(Boolean);
+  const found = new Map();
+  for (let i = 0; i < wanted.length; i += 100) {
+    const res = await server.getLedgerEntries(...wanted.slice(i, i + 100));
+    for (const e of res.entries ?? []) found.set(e.key.toXdr('base64'), e.val);
+  }
+  const amounts = await Promise.all(
+    assets.map(async (a, i) => {
+      const key = keys[i];
+      if (!key) return tokenBalance(server, cfg, a.sac, holder);
+      const val = found.get(key.toXdr('base64'));
+      if (!val) return 0n;
+      switch (val.type) {
+        case 'account':
+          return BigInt(String(val.account.balance));
+        case 'trustline':
+          return BigInt(String(val.trustLine.balance));
+        case 'contractData': {
+          const v = scValToNative(val.contractData.val);
+          return BigInt(typeof v === 'object' && v !== null && 'amount' in v ? v.amount : v);
+        }
+        default:
+          return 0n;
+      }
+    }),
+  );
   return assets.map((a, i) => ({ code: a.code, name: a.name, decimals: a.decimals, sac: a.sac, units: amounts[i] }));
 }
 
@@ -664,7 +717,10 @@ export async function usdPrices(server, cfg, codes = ['XLM', 'USDC']) {
   if (decimals === undefined) return {};
   const out = {};
   for (const code of codes) {
-    const asset = xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('Other'), xdr.ScVal.scvSymbol(code)]);
+    // only ask for symbols Reflector carries; unknown ones just cost a failed simulation
+    const symbol = REFLECTOR_SYMBOL[code];
+    if (!symbol) continue;
+    const asset = xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('Other'), xdr.ScVal.scvSymbol(symbol)]);
     const data = await readCall(server, cfg, REFLECTOR_MAINNET, 'lastprice', [asset]);
     if (data && data.price !== undefined) {
       out[code] = { usd: Number(data.price) / 10 ** Number(decimals), at: Number(data.timestamp) };

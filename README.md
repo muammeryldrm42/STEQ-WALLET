@@ -79,7 +79,7 @@ Swaps go through the [Soroswap](https://soroswap.finance) router directly from t
 - The signature covers the router call **and** the token transfer into the pool, with the exact amount, path, minimum output, recipient and deadline. The courier cannot redirect the output, swap a different amount or loosen the slippage.
 - The output is paid to the vault itself. It never passes through the Ed25519 courier.
 - The minimum output (your slippage, 0.5% by default, at most 5%) is enforced on chain by the router: if the price moves too far, the swap fails instead of filling at a bad price.
-- On mainnet the pool price is also compared with the Reflector oracle before you sign.
+- On mainnet the pool price is also compared with the median of three oracles (Reflector, RedStone and Chainlink) before you sign.
 - ML-DSA-65 verification costs about 2.57 million CPU instructions per signature, which fits comfortably inside a swap transaction. On mainnet the fee for the ML-DSA-65 signed swap was 0.040 XLM, paid by the courier.
 
 Proven on mainnet (see the smoke test table below): 0.5 XLM swapped to USDC and back from a vault, each step signed with ML-DSA-65.
@@ -213,7 +213,8 @@ On Vercel: import the repository, set **Root Directory** to `site`, keep the Nex
   - Max slippage: 0.1%, 0.5% (default) or 1%, or a custom value up to 5%. Above 1% the wallet warns. The last choice is remembered. The minimum output is enforced on chain by the router, so a worse price fails instead of filling.
   - A quote is valid for 30 seconds, then the button turns into **Refresh quote**. The signed authorization itself expires after about 5 minutes (60 ledgers) and the router call carries a 5 minute deadline.
   - Price impact is measured against a quote for 1/1000 of the amount. Above 1% it is flagged; above 5% you must tick a confirmation box.
-  - On mainnet the pool price is also checked against the Reflector oracle; more than 2% below the oracle needs the same confirmation. Testnet has no oracle, and the review says so.
+  - **Price guard (mainnet):** the pool price is checked against the median of Reflector, RedStone and Chainlink. Each feed has a freshness limit (Reflector 30 minutes; RedStone and Chainlink 26 hours, because their stablecoin feeds only update on a 0.5% move or once a day); stale feeds are dropped and shown crossed out. More than 2% below the median, or oracles disagreeing with each other by more than 2%, needs a confirmation tick. Fewer than two fresh feeds for a token is called out. A token without any oracle feed (AQUA) is swapped without the check, and the review says so. Testnet has no oracles.
+  - **Tokens and routes:** mainnet XLM, USDC, EURC and AQUA; testnet XLM, USDC and Soroswap's test tokens EURC, XTAR and XRP. Each was checked for a live Soroswap pool before it was added. USDT0, PYUSD and USDe have no Soroswap pool yet, so they are not offered. The quote tries the direct pool and one hop through XLM or USDC and takes the route that pays most; the review shows the route (for example `EURC → XLM → XTAR`).
 - **Strict CSP:** no remote code, fonts bundled locally, network access limited to the Stellar RPC and friendbot hosts.
 - **Prices:** USD values come from the Reflector oracle on mainnet. Testnet tokens are labelled "test asset" instead of showing a made-up price.
 
@@ -248,10 +249,11 @@ Honest list of what exists today and what does not:
 - [x] Vault and factory contracts, tested, deployed on testnet
 - [x] ML-DSA-65 authorization signing in JavaScript (`core/steq-core.mjs`), proven end to end on testnet
 - [x] Chrome extension: create or restore a wallet, lock and unlock, deploy the vault, receive, send, exchange deposits, courier rotation, seed reveal, side panel and full page. Driven end to end in Chrome against testnet.
-- [x] Swaps through Soroswap from the vault, with slippage control, price impact and quote expiry. Tested on testnet from the extension and from `npm run e2e:testnet`, and on mainnet with `npm run smoke:mainnet`. Token list today: XLM and USDC.
+- [x] Swaps through Soroswap from the vault, with slippage control, price impact and quote expiry. Tested on testnet from the extension (including two-hop routes) and from `npm run e2e:testnet`, and on mainnet with `npm run smoke:mainnet` (XLM and USDC). The mainnet oracle reads and route quotes for EURC and AQUA were checked; a mainnet swap of those tokens has not been run yet.
 - [x] Mainnet deployment: factory live, vault deploy, ML-DSA-65 transfer, replay refusal and Soroswap swaps verified on mainnet with small amounts
 - [ ] Chrome Web Store listing
-- [ ] Incoming transfers in the Activity tab (today it lists what this wallet sent; incoming funds show in the balance)
+- [x] Incoming transfers in the Activity tab, read from token transfer events (Protocol 23 makes classic payments emit them too, so exchange deposits to the courier appear). Public RPCs keep about 7 days of events and refuse large ranges, so the wallet scans in small chunks, starts about a day back on first use and caches what it found per vault.
+- [x] Address-poisoning warnings: an incoming transfer from an address that starts and ends like one you have used (same first and last 4 characters) is flagged, and so is dust from unknown senders. Sending to such a lookalike shows a red warning on the review screen. This was found on our own mainnet courier: seconds after the deployer funded it, a 0.0001 XLM transfer arrived from `GDEQMF2Q…F6Y4`, imitating the deployer `GDEQDBAW…F6Y4` ([tx](https://stellar.expert/explorer/public/tx/e6b8661247c2413f7761c64732e01724c6e5eae50840b47e87a593ee13d1980a)).
 
 ## Security notes
 

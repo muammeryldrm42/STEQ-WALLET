@@ -16,10 +16,14 @@ export interface AssetBalance {
 
 export interface HistoryItem {
   at: number;
-  kind: 'send' | 'swap' | 'deploy' | 'sweep' | 'trustline' | 'courier';
+  kind: 'send' | 'swap' | 'deploy' | 'sweep' | 'trustline' | 'courier' | 'receive';
   hash: string;
   summary: string;
   ok: boolean;
+  /** incoming transfers: which of our addresses received it */
+  to?: 'vault' | 'courier';
+  /** incoming transfers that look like spam or address poisoning */
+  warning?: string;
 }
 
 export interface WalletState {
@@ -82,7 +86,13 @@ export interface SwapPreview {
   rate: string; // 1 fromCode = rate toCode
   slippagePct: number;
   impactPct: number;
-  oracle: { deviationPct: number; source: string } | null;
+  oracle: {
+    deviationPct: number;
+    source: string;
+    feeds?: { code: string; usd: number | null; sources: { name: string; usd: number; ageMin: number; used: boolean }[] }[];
+  } | null;
+  /** token codes along the Soroswap route, e.g. ["XLM", "USDC", "EURC"] */
+  route?: string[];
   calls: string[];
   feeXlm: string;
   warnings: string[];
@@ -108,6 +118,7 @@ export type Request =
   | { type: 'findCourier' }
   | { type: 'depositLimits' }
   | { type: 'listAccounts' }
+  | { type: 'scanIncoming' }
   | { type: 'selectAccount'; id: string }
   | { type: 'addAccount'; name?: string }
   | { type: 'importAccount'; mnemonic: string; password: string; name?: string }

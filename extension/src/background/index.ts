@@ -202,6 +202,61 @@ async function pushHistory(network: NetworkName, item: HistoryItem) {
   await setMeta({ history: { ...meta.history, [network]: list } });
 }
 
+// ---------- incoming transfers ----------
+
+interface Incoming {
+  hash: string;
+  at: number;
+  from: string;
+  to: string;
+  code: string;
+  amount: string;
+}
+interface IncomingCache {
+  lastLedger: number;
+  items: Incoming[];
+}
+const FIRST_SCAN_LEDGERS = 17_280; // about one day
+const MAX_SCAN_LEDGERS = 34_560; // about two days per refresh, to keep public RPCs happy
+
+const incomingKey = (network: NetworkName, vault: string) => `incoming:${network}:${vault}`;
+
+async function readIncoming(network: NetworkName, vault: string): Promise<IncomingCache | null> {
+  const key = incomingKey(network, vault);
+  const got = await chrome.storage.local.get(key);
+  return (got[key] as IncomingCache | undefined) ?? null;
+}
+
+/** Same first 4 and last 4 characters, different address: the address-poisoning trick. */
+function lookalike(a: string, b: string) {
+  return a !== b && a.slice(0, 4) === b.slice(0, 4) && a.slice(-4) === b.slice(-4);
+}
+
+/** Addresses this wallet has really dealt with on a network. */
+function knownAddresses(meta: Meta, network: NetworkName, cache: IncomingCache | null, own: string[]) {
+  const set = new Set<string>([...own, ...meta.sentTo[network]]);
+  for (const it of cache?.items ?? []) if (Number(it.amount) >= 0.01) set.add(it.from);
+  return [...set];
+}
+
+function incomingToHistory(items: Incoming[], vault: string, known: string[]): HistoryItem[] {
+  return items.map((it) => {
+    const twin = known.find((k) => lookalike(k, it.from));
+    let warning: string | undefined;
+    if (twin) warning = `This sender imitates ${short(twin)} but is a different address. Possible address poisoning: never copy addresses from your history.`;
+    else if (Number(it.amount) < 0.01 && !known.includes(it.from)) warning = 'Tiny transfer from an unknown address, often spam or address poisoning.';
+    return {
+      at: it.at,
+      kind: 'receive',
+      hash: it.hash,
+      summary: `Received ${it.amount} ${it.code} from ${it.from}`,
+      ok: true,
+      to: it.to === vault ? 'vault' : 'courier',
+      warning,
+    };
+  });
+}
+
 // ---------- pending sends ----------
 
 interface Pending {
@@ -219,6 +274,7 @@ interface Pending {
   createdAt: number;
 }
 const pending = new Map<string, Pending>();
+const short = (s: string) => `${s.slice(0, 4)}…${s.slice(-4)}`;
 const SEND_TTL_MS = 120_000;
 const SWAP_TTL_MS = 30_000;
 const MAX_SLIPPAGE_BPS = 500;
@@ -238,7 +294,8 @@ function prettyCalls(decoded: Decoded[], assets: { code: string; sac: string; de
       const path = c.args[2] as string[];
       const a = tok(path[0]);
       const b = tok(path[path.length - 1]);
-      poolLabel = `the Soroswap ${a?.code ?? '?'}/${b?.code ?? '?'} pool`;
+      const hop = tok(path[1]);
+      poolLabel = `the Soroswap ${a?.code ?? '?'}/${hop?.code ?? '?'} pool`;
       line = `${pad}Soroswap router: swap ${a ? fmt(BigInt(c.args[0] as bigint), a.decimals) : String(c.args[0])} ${a?.code ?? path[0]} for at least ${b ? fmt(BigInt(c.args[1] as bigint), b.decimals) : String(c.args[1])} ${b?.code ?? path[path.length - 1]}, paid to ${name(String(c.args[3]))}`;
     } else {
       line = `${pad}${c.contract ?? ''} ${c.fn}(${c.args.map((x) => (typeof x === 'object' ? JSON.stringify(x, (_, v) => (typeof v === 'bigint' ? v.toString() : v)) : String(x))).join(', ')})`;
@@ -342,7 +399,7 @@ async function handle(req: Request): Promise<unknown> {
         w.accountXlm(server, cfg, courier.publicKey()),
         w.balances(server, cfg, vault),
         w.balances(server, cfg, courier.publicKey()),
-        w.usdPrices(server, cfg).catch(() => ({})),
+        w.usdPrices(server, cfg, (w.knownAssets(cfg) as { code: string }[]).map((a) => a.code)).catch(() => ({})),
       ]);
       const assets = (vaultBalances as { code: string; name: string; decimals: number; units: bigint }[]).map((b) => {
         const price = (prices as Record<string, { usd: number }>)[b.code]?.usd ?? null;
@@ -434,6 +491,14 @@ async function handle(req: Request): Promise<unknown> {
       if (toCourier) pending.get(id)!.summary = `Moved ${fmt(units, asset.decimals)} ${req.code} from vault to courier`;
       const firstTime = !toCourier && !meta.sentTo[network].includes(to);
       if (firstTime) warnings.unshift('You have never sent to this address. Check the first and last characters.');
+      {
+        const cache = await readIncoming(network, vault);
+        const twin = knownAddresses(meta, network, cache, [vault, courier.publicKey()]).find((k) => lookalike(k, to));
+        if (twin)
+          warnings.unshift(
+            `Danger: this address starts and ends like ${short(twin)}, an address you used before, but it is a different address. This is how address-poisoning scams work. Copy the address from its real source, not from your history.`,
+          );
+      }
       const preview: SendPreview = {
         id,
         code: req.code,
@@ -574,24 +639,57 @@ async function handle(req: Request): Promise<unknown> {
       const to = assets.find((a) => a.code === req.to);
       if (!from || !to) throw new Error('unknown token');
       const units = w.parseUnits(req.amount, from.decimals) as bigint;
-      const { out, impactBps } = (await w.quoteSwap(server, cfg, { fromSac: from.sac, toSac: to.sac, units })) as { out: bigint; impactBps: number };
+      const { out, impactBps, path } = (await w.quoteSwap(server, cfg, { fromSac: from.sac, toSac: to.sac, units })) as {
+        out: bigint;
+        impactBps: number;
+        path: string[];
+      };
+      const route = path.map((s) => assets.find((a) => a.sac === s)?.code ?? short(s));
       const minOut = (out * BigInt(10_000 - bps)) / 10_000n;
       const warnings: string[] = [];
-      // Oracle check: compare the pool's price with Reflector (mainnet only).
+      // Oracle check (mainnet): compare the pool's price with the median of
+      // Reflector, RedStone and Chainlink. Stale feeds are dropped, and feeds
+      // that disagree with each other are called out.
       let oracle: SwapPreview['oracle'] = null;
-      const prices = (await w.usdPrices(server, cfg, [from.code, to.code]).catch(() => ({}))) as Record<string, { usd: number }>;
-      if (prices[from.code] && prices[to.code]) {
-        const expected = (Number(units) * prices[from.code].usd) / prices[to.code].usd;
+      const prices = (await w.oraclePrices(server, cfg, [from.code, to.code]).catch(() => ({}))) as Record<
+        string,
+        { usd: number | null; sources: { name: string; usd: number; ageSec: number; used: boolean }[]; spread: number }
+      >;
+      const pf = prices[from.code];
+      const pt = prices[to.code];
+      let oracleDisagree = false;
+      if (pf?.usd && pt?.usd) {
+        const expected = (Number(units) / 10 ** from.decimals) * (pf.usd / pt.usd) * 10 ** to.decimals;
         const deviationPct = ((expected - Number(out)) / expected) * 100;
-        oracle = { deviationPct, source: 'Reflector oracle' };
-        if (deviationPct > 2) warnings.push(`The pool pays ${deviationPct.toFixed(2)}% less than the Reflector oracle price. The pool may be thin or manipulated.`);
+        const usedNames = [...new Set([...pf.sources, ...pt.sources].filter((s) => s.used).map((s) => s.name))];
+        oracle = {
+          deviationPct,
+          source: `median of ${usedNames.join(', ')}`,
+          feeds: [from.code, to.code].map((code) => ({
+            code,
+            usd: prices[code].usd,
+            sources: prices[code].sources.map((s) => ({ name: s.name, usd: s.usd, ageMin: Math.round(s.ageSec / 60), used: s.used })),
+          })),
+        };
+        if (deviationPct > 2) warnings.push(`The pool pays ${deviationPct.toFixed(2)}% less than the oracle median. The pool may be thin or manipulated.`);
+        for (const [code, p] of [[from.code, pf], [to.code, pt]] as const) {
+          const fresh = p.sources.filter((s) => s.used).length;
+          if (fresh < 2) warnings.push(`Only ${fresh} fresh oracle feed for ${code}, so its price is less certain.`);
+          if (p.spread > w.ORACLE_SPREAD_LIMIT) {
+            oracleDisagree = true;
+            warnings.push(`The oracles disagree on ${code} by ${(p.spread * 100).toFixed(1)}%. Check the price elsewhere before swapping.`);
+          }
+        }
       } else if (network === 'testnet') {
         warnings.push('Testnet has no oracle prices, so the pool price is not cross-checked.');
+      } else {
+        const missing = [from.code, to.code].filter((c) => !prices[c]?.usd);
+        warnings.push(`No oracle price for ${missing.join(' and ')}, so the pool price is not cross-checked.`);
       }
       const impactPct = impactBps / 100;
       if (impactPct > 1) warnings.push(`This trade moves the pool price by ${impactPct.toFixed(2)}%.`);
       if (bps > 100) warnings.push(`High slippage (${bps / 100}%): you may receive up to ${bps / 100}% less than quoted.`);
-      const needsAck = impactPct > 5 || (oracle !== null && oracle.deviationPct > 2);
+      const needsAck = impactPct > 5 || (oracle !== null && oracle.deviationPct > 2) || oracleDisagree;
       const prep = await w.prepareVaultSwap(server, cfg, {
         courierPub: courier.publicKey(),
         vault,
@@ -600,6 +698,7 @@ async function handle(req: Request): Promise<unknown> {
         units,
         minOut,
         deadlineSec: Math.floor(Date.now() / 1000) + 300,
+        path,
       });
       const id = crypto.randomUUID();
       const createdAt = Date.now();
@@ -630,6 +729,7 @@ async function handle(req: Request): Promise<unknown> {
         slippagePct: bps / 100,
         impactPct,
         oracle,
+        route,
         calls: prettyCalls(prep.calls as Decoded[], assets, vault, w.SOROSWAP_ROUTER[network]),
         feeXlm: fmt(prep.feeStroops as bigint),
         warnings,
@@ -817,7 +917,46 @@ async function handle(req: Request): Promise<unknown> {
 
     case 'history': {
       const meta = await getMeta();
-      return meta.history[meta.network];
+      const network = meta.network;
+      const local = meta.history[network];
+      const vault = meta.vault[network];
+      if (!vault) return local;
+      const cache = await readIncoming(network, vault);
+      const { courier } = await keysFor(network).catch(() => ({ courier: null }));
+      const own = [vault, ...(courier ? [courier.publicKey()] : [])];
+      // A swap's output also arrives as a transfer; the swap entry already covers it.
+      const ownTx = new Set(local.map((h) => h.hash));
+      const incoming = incomingToHistory((cache?.items ?? []).filter((i) => !ownTx.has(i.hash)), vault, knownAddresses(meta, network, cache, own));
+      return [...local, ...incoming].sort((a, b) => b.at - a.at);
+    }
+
+    case 'scanIncoming': {
+      // Reads new transfer events since the last scan and caches them per vault.
+      const meta = await getMeta();
+      const network = meta.network;
+      const vault = await vaultAddress(network);
+      const { courier } = await keysFor(network);
+      const { server, cfg } = await net(network);
+      const cache = await readIncoming(network, vault);
+      const latest = (await server.getLatestLedger()).sequence;
+      let oldest = 0;
+      try {
+        oldest = ((await server.getHealth()) as { oldestLedger?: number }).oldestLedger ?? 0;
+      } catch {
+        oldest = 0;
+      }
+      let start = cache ? cache.lastLedger + 1 : latest - FIRST_SCAN_LEDGERS;
+      start = Math.max(start, latest - MAX_SCAN_LEDGERS, oldest + 1);
+      let items = cache?.items ?? [];
+      if (start <= latest) {
+        const found = (await w.incomingTransfers(server, cfg, [vault, courier.publicKey()], { startLedger: start, endLedger: latest })) as {
+          items: Incoming[];
+        };
+        const seen = new Set(items.map((i) => `${i.hash}:${i.code}:${i.amount}:${i.to}`));
+        items = [...found.items.filter((i) => !seen.has(`${i.hash}:${i.code}:${i.amount}:${i.to}`)), ...items].sort((a, b) => b.at - a.at).slice(0, 200);
+        await chrome.storage.local.set({ [incomingKey(network, vault)]: { lastLedger: latest, items } satisfies IncomingCache });
+      }
+      return items.length;
     }
 
     case 'resetWallet': {
@@ -845,6 +984,7 @@ const NEEDS_UNLOCK = new Set<Request['type']>([
   'depositLimits',
   'deposit',
   'listAccounts',
+  'scanIncoming',
   'selectAccount',
   'addAccount',
   'importAccount',

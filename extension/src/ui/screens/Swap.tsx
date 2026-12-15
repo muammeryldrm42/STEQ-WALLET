@@ -196,11 +196,35 @@ export function Swap({
               <span className={impactClass}>{preview.impactPct < 0.01 ? '< 0.01' : preview.impactPct.toFixed(2)}%</span>
             </Row>
             <Row label="Oracle check">
-              {preview.oracle ? `${preview.oracle.deviationPct > 0 ? '-' : '+'}${Math.abs(preview.oracle.deviationPct).toFixed(2)}% vs ${preview.oracle.source}` : 'not available on this network'}
+              {preview.oracle ? `${preview.oracle.deviationPct > 0 ? '-' : '+'}${Math.abs(preview.oracle.deviationPct).toFixed(2)}% vs ${preview.oracle.source}` : 'not available'}
             </Row>
-            <Row label="Route">Soroswap ({network})</Row>
+            <Row label="Route">
+              Soroswap{preview.route && preview.route.length ? `: ${preview.route.join(' → ')}` : ''} ({network})
+            </Row>
             <Row label="Network fee (courier)">{preview.feeXlm} XLM</Row>
           </div>
+          {preview.oracle?.feeds && (
+            <details className="rounded-xl border border-line p-3 text-[13px]">
+              <summary className="cursor-pointer text-xs text-mute">Oracle feeds used for the price check</summary>
+              <div className="mt-2 flex flex-col gap-2">
+                {preview.oracle.feeds.map((f) => (
+                  <div key={f.code} className="flex flex-col gap-1">
+                    <span className="font-medium">
+                      {f.code} ≈ ${f.usd !== null ? f.usd.toPrecision(5) : '?'} <span className="text-mute">(median)</span>
+                    </span>
+                    {f.sources.map((s) => (
+                      <span key={s.name} className={`flex justify-between gap-3 text-xs ${s.used ? 'text-soft' : 'text-mute line-through'}`}>
+                        <span>{s.name}</span>
+                        <span>
+                          ${s.usd.toPrecision(5)} · {s.ageMin < 120 ? `${s.ageMin} min` : `${Math.round(s.ageMin / 60)} h`} old{s.used ? '' : ' (stale, ignored)'}
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            </details>
+          )}
           <div className="flex flex-col gap-2 rounded-xl border border-line p-3">
             <div className="flex items-center justify-between">
               <span className="text-xs text-mute">Your vault authorizes exactly</span>

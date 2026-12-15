@@ -3,7 +3,14 @@ import { call, type HistoryItem, type Overview, type WalletState } from '../../l
 import { MoveFunds, type Direction } from './MoveFunds';
 import { AddressText, amountText, Button, Card, short, TxLink, usd, WarnNote } from '../components';
 
-const TOKEN_COLOR: Record<string, string> = { XLM: 'bg-ink text-bg', USDC: 'bg-[#2775CA] text-white' };
+const TOKEN_COLOR: Record<string, string> = {
+  XLM: 'bg-ink text-bg',
+  USDC: 'bg-[#2775CA] text-white',
+  EURC: 'bg-[#1a4dab] text-white',
+  AQUA: 'bg-[#3918ac] text-white',
+  XTAR: 'bg-[#b45309] text-white',
+  XRP: 'bg-[#23292f] text-white',
+};
 
 export function Assets({ overview, network, vaultOnly = true }: { overview: Overview; network: string; vaultOnly?: boolean }) {
   // Total view: vault + courier per asset; vault view: vault only.
@@ -39,23 +46,52 @@ export function Assets({ overview, network, vaultOnly = true }: { overview: Over
 
 export function Activity({ explorer, refreshKey }: { explorer: string; refreshKey: number }) {
   const [items, setItems] = useState<HistoryItem[] | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const [scanError, setScanError] = useState(false);
   useEffect(() => {
-    call<HistoryItem[]>({ type: 'history' }).then(setItems, () => setItems([]));
+    let live = true;
+    call<HistoryItem[]>({ type: 'history' }).then(
+      (h) => live && setItems(h),
+      () => live && setItems([]),
+    );
+    // Then look on chain for new incoming transfers and refresh the list.
+    setScanning(true);
+    setScanError(false);
+    call<number>({ type: 'scanIncoming' })
+      .then(() => call<HistoryItem[]>({ type: 'history' }))
+      .then((h) => live && setItems(h))
+      .catch(() => live && setScanError(true))
+      .finally(() => live && setScanning(false));
+    return () => {
+      live = false;
+    };
   }, [refreshKey]);
   if (!items) return <p className="py-6 text-center text-mute">Loading…</p>;
-  if (!items.length) return <p className="py-6 text-center text-[13px] text-mute">No activity from this wallet yet. Incoming transfers show up in your balance.</p>;
   return (
-    <ul className="flex flex-col">
-      {items.map((it) => (
-        <li key={it.hash} className="flex items-start justify-between gap-3 border-b border-line py-3 last:border-0">
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <span className="truncate text-[13.5px]">{it.summary.replace(/(G|C)[A-Z2-7]{55}/g, (m) => short(m))}</span>
-            <span className="text-xs text-mute">{new Date(it.at).toLocaleString()}</span>
-          </div>
-          <TxLink explorer={explorer} hash={it.hash} label="View" />
-        </li>
-      ))}
-    </ul>
+    <div className="flex flex-col">
+      {scanning && <p className="py-2 text-center text-xs text-mute">Checking the network for incoming transfers…</p>}
+      {scanError && <p className="py-2 text-center text-xs text-mute">Could not check incoming transfers right now. Your balance is still up to date.</p>}
+      {!items.length && !scanning && <p className="py-6 text-center text-[13px] text-mute">No activity yet.</p>}
+      <ul className="flex flex-col">
+        {items.map((it) => (
+          <li key={`${it.hash}-${it.kind}-${it.summary}`} className="flex items-start justify-between gap-3 border-b border-line py-3 last:border-0">
+            <div className="flex min-w-0 flex-col gap-0.5">
+              <span className={`truncate text-[13.5px] ${it.kind === 'receive' && !it.warning ? 'text-good' : ''}`}>
+                {it.kind === 'receive' ? '+ ' : ''}
+                {it.summary.replace(/(G|C)[A-Z2-7]{55}/g, (m) => short(m))}
+              </span>
+              <span className="text-xs text-mute">
+                {new Date(it.at).toLocaleString()}
+                {it.to ? ` · to your ${it.to}` : ''}
+              </span>
+              {it.warning && <span className="mt-1 rounded-lg bg-bad/10 px-2 py-1 text-xs leading-snug text-bad">{it.warning}</span>}
+            </div>
+            <TxLink explorer={explorer} hash={it.hash} label="View" />
+          </li>
+        ))}
+      </ul>
+      <p className="pt-3 text-center text-[11.5px] text-mute">Incoming transfers are read from the network, starting about a day before you first opened this tab.</p>
+    </div>
   );
 }
 

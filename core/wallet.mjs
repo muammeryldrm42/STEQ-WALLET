@@ -29,8 +29,30 @@ export function knownAssets(cfg) {
   return [
     { code: 'XLM', name: 'Stellar Lumens', decimals: 7, asset: xlm, sac: xlm.contractId(cfg.passphrase) },
     { code: 'USDC', name: 'USD Coin', decimals: 7, asset: usdc, sac: usdc.contractId(cfg.passphrase) },
+    ...EXTRA_TOKENS[cfg.name].map((x) => {
+      const asset = x.issuer ? new Asset(x.code, x.issuer) : undefined;
+      return { code: x.code, name: x.name, decimals: 7, asset, sac: asset ? asset.contractId(cfg.passphrase) : x.sac };
+    }),
   ];
 }
+
+/**
+ * Extra swap tokens, each checked for a live Soroswap pool before it was added.
+ * Mainnet ones are classic assets (their contract is the Stellar Asset Contract).
+ * Testnet ones are Soroswap's own test tokens (plain Soroban tokens, no issuer).
+ * USDT0, PYUSD and USDe have no Soroswap pool yet, so they are not listed.
+ */
+const EXTRA_TOKENS = {
+  mainnet: [
+    { code: 'EURC', name: 'Euro Coin', issuer: 'GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2' },
+    { code: 'AQUA', name: 'Aquarius', issuer: 'GBNZILSTVQZ4R7IKQDGHYGY2QXL5QOFJYQMXPKWRRM5PAV7Y4M67AQUA' },
+  ],
+  testnet: [
+    { code: 'EURC', name: 'EURC (Soroswap test token)', sac: 'CBQDUWBOHS7P4TZIJ3KUPUZQOWMKJC6CQPPFEONSV3BH4X27YVEXWNOT' },
+    { code: 'XTAR', name: 'Dogstar (Soroswap test token)', sac: 'CCZGLAUBDKJSQK72QOZHVU7CUWKW45OZWYWCLL27AEK74U2OIBK6LXF2' },
+    { code: 'XRP', name: 'XRP (Soroswap test token)', sac: 'CDDIA6HYANLPMDKBVQRIIXY3NA6S3TMHZFJUNPMBEJGZ5JSHN3E2TAUI' },
+  ],
+};
 
 /** Integer token units -> decimal string. */
 export function formatUnits(units, decimals = 7) {
@@ -65,7 +87,7 @@ async function simulateCall(server, cfg, contract, fn, args, source = SIM_SOURCE
 }
 
 /** Reads a contract value without a transaction. Returns undefined on error. */
-async function readCall(server, cfg, contract, fn, args = []) {
+export async function readCall(server, cfg, contract, fn, args = []) {
   const sim = await simulateCall(server, cfg, contract, fn, args);
   if (!sim.result) return undefined;
   return scValToNative(sim.result.retval);
@@ -142,8 +164,9 @@ export async function checkRecipient(server, cfg, assetCode, to) {
     throw new Error('this account does not exist yet, so it cannot hold this token');
   }
   void account;
-  if (assetCode !== 'XLM') {
-    const asset = knownAssets(cfg).find((a) => a.code === assetCode).asset;
+  const known = knownAssets(cfg).find((a) => a.code === assetCode);
+  if (assetCode !== 'XLM' && known?.asset) {
+    const asset = known.asset;
     try {
       await server.getTrustline(to, asset);
     } catch {
@@ -325,43 +348,54 @@ export const SOROSWAP_ROUTER = {
 
 const pathScVal = (path) => xdr.ScVal.scvVec(path.map((a) => Address.fromString(a).toScVal()));
 
-/** Output amount for `units` of `fromSac` through the Soroswap pair, or null if there is no pool. */
-async function amountOut(server, cfg, fromSac, toSac, units) {
-  const out = await readCall(server, cfg, SOROSWAP_ROUTER[cfg.name], 'router_get_amounts_out', [
-    nativeToScVal(units, { type: 'i128' }),
-    pathScVal([fromSac, toSac]),
-  ]);
-  if (!out) return null;
-  return BigInt(out[out.length - 1]);
+/** Output amount for `units` along a Soroswap path, or null if a pool on the path is missing. */
+async function amountOut(server, cfg, path, units) {
+  try {
+    const out = await readCall(server, cfg, SOROSWAP_ROUTER[cfg.name], 'router_get_amounts_out', [nativeToScVal(units, { type: 'i128' }), pathScVal(path)]);
+    if (!out) return null;
+    return BigInt(out[out.length - 1]);
+  } catch {
+    return null;
+  }
 }
 
 /**
  * Quote for swapping `units` of one token into another.
- * Price impact compares the quote with a quote for 1/1000 of the amount (the
- * pool's near-spot price), so it shows how much this trade moves the pool.
+ * Tries the direct pool and one hop through XLM or USDC, and keeps the route
+ * that pays the most. Price impact compares the quote with a quote for 1/1000
+ * of the amount on the same route (the pools' near-spot price).
  */
 export async function quoteSwap(server, cfg, { fromSac, toSac, units }) {
-  const out = await amountOut(server, cfg, fromSac, toSac, units);
-  if (out === null || out <= 0n) throw new Error('no liquidity for this pair on Soroswap');
+  const [xlm, usdc] = knownAssets(cfg);
+  const routes = [[fromSac, toSac]];
+  for (const mid of [xlm.sac, usdc.sac]) if (mid !== fromSac && mid !== toSac) routes.push([fromSac, mid, toSac]);
+  const outs = await Promise.all(routes.map((r) => amountOut(server, cfg, r, units)));
+  let best = -1;
+  outs.forEach((o, i) => {
+    if (o !== null && o > 0n && (best < 0 || o > outs[best])) best = i;
+  });
+  if (best < 0) throw new Error('no liquidity for this pair on Soroswap');
+  const path = routes[best];
+  const out = outs[best];
   const small = units / 1000n > 0n ? units / 1000n : 1n;
-  const smallOut = await amountOut(server, cfg, fromSac, toSac, small);
+  const smallOut = await amountOut(server, cfg, path, small);
   let impactBps = 0;
   if (smallOut && smallOut > 0n) {
     const spotOut = (smallOut * units) / small;
     impactBps = spotOut > out ? Number(((spotOut - out) * 10000n) / spotOut) : 0;
   }
-  return { out, impactBps };
+  return { out, impactBps, path };
 }
 
 /** Prepares a swap from the vault (Soroswap swap_exact_tokens_for_tokens) and simulates it. */
-export async function prepareVaultSwap(server, cfg, { courierPub, vault, fromSac, toSac, units, minOut, deadlineSec }) {
+export async function prepareVaultSwap(server, cfg, { courierPub, vault, fromSac, toSac, units, minOut, deadlineSec, path }) {
   const op = Operation.invokeContractFunction({
     contract: SOROSWAP_ROUTER[cfg.name],
     function: 'swap_exact_tokens_for_tokens',
     args: [
       nativeToScVal(units, { type: 'i128' }),
       nativeToScVal(minOut, { type: 'i128' }),
-      pathScVal([fromSac, toSac]),
+      pathScVal(path ?? [fromSac, toSac]),
       Address.fromString(vault).toScVal(),
       nativeToScVal(BigInt(deadlineSec), { type: 'u64' }),
     ],
@@ -397,6 +431,143 @@ export async function usdPrices(server, cfg, codes = ['XLM', 'USDC']) {
     if (data && data.price !== undefined) {
       out[code] = { usd: Number(data.price) / 10 ** Number(decimals), at: Number(data.timestamp) };
     }
+  }
+  return out;
+}
+
+/** Ledgers per events query; public mainnet RPCs refuse much larger ranges. */
+const EVENTS_CHUNK = 4000;
+
+/**
+ * Transfers received by any of `addresses` between two ledgers, from token
+ * transfer events. Since Protocol 23 classic payments emit the same events, so
+ * exchange deposits to the courier show up too. Only the wallet's own tokens
+ * are scanned (a filter over every contract is too heavy for public RPCs).
+ * Transfers between our own addresses are left out (the wallet logs those).
+ * Returns { items: [{ hash, at, from, to, code, amount }], lastLedger }.
+ */
+export async function incomingTransfers(server, cfg, addresses, { startLedger, endLedger }) {
+  const own = new Set(addresses);
+  const assets = knownAssets(cfg);
+  const contractIds = assets.map((a) => a.sac).slice(0, 5);
+  const transfer = xdr.ScVal.scvSymbol('transfer').toXDR('base64');
+  const filters = addresses.slice(0, 2).flatMap((addr) => {
+    const to = Address.fromString(addr).toScVal().toXDR('base64');
+    // Stellar Asset Contract events have 4 topics (with the asset name), plain tokens 3.
+    return [
+      { type: 'contract', contractIds, topics: [[transfer, '*', to, '*']] },
+      { type: 'contract', contractIds, topics: [[transfer, '*', to]] },
+    ];
+  });
+  const items = [];
+  for (let from = startLedger; from <= endLedger; from += EVENTS_CHUNK) {
+    const to = Math.min(from + EVENTS_CHUNK - 1, endLedger);
+    let cursor;
+    for (let page = 0; page < 10; page++) {
+      const res = cursor ? await server.getEvents({ filters, cursor, limit: 100 }) : await server.getEvents({ startLedger: from, endLedger: to + 1, filters, limit: 100 });
+      for (const ev of res.events ?? []) {
+        if (ev.ledger > to) continue;
+        try {
+          const sender = scValToNative(ev.topic[1]);
+          const receiver = scValToNative(ev.topic[2]);
+          if (!own.has(receiver) || own.has(sender)) continue;
+          const raw = scValToNative(ev.value);
+          const units = typeof raw === 'object' && raw !== null && 'amount' in raw ? BigInt(raw.amount) : BigInt(raw);
+          const contract = String(ev.contractId);
+          const asset = assets.find((a) => a.sac === contract);
+          if (!asset) continue;
+          items.push({ hash: ev.txHash, at: Date.parse(ev.ledgerClosedAt), from: sender, to: receiver, code: asset.code, amount: formatUnits(units, asset.decimals) });
+        } catch {
+          // an event we cannot decode is skipped, never guessed
+        }
+      }
+      if (!res.events || res.events.length < 100) break;
+      cursor = res.cursor;
+    }
+  }
+  return { items: items.sort((a, b) => b.at - a.at), lastLedger: endLedger };
+}
+
+// Price oracles on mainnet. Contract addresses and feed ids from
+// developers.stellar.org/docs/data/oracles/oracle-providers and docs.chain.link (network: Stellar).
+const REDSTONE_SEP40 = 'CBMGLKUQZVSAIL5CPDDAWSUY7MAKXISHMOZEVLMBUWBMFGHRJSR4WYRF';
+const CHAINLINK_PROXY = 'CDQBHEUGLDHMSUHG4IH33RJBUTMNCZOT4JIAQR4WZFRDZW6DR6S32ZLZ';
+const CHAINLINK_FEED = {
+  XLM: '017be2f55a000332',
+  USDC: '01a80ff216000332',
+  EURC: '01962615c3000332',
+};
+// A feed older than this is ignored. Push feeds for stablecoins only update on
+// a 0.5% move or once a day, so the limits follow each provider's heartbeat.
+const MAX_AGE_SEC = { Reflector: 30 * 60, RedStone: 26 * 3600, Chainlink: 26 * 3600 };
+/** Feeds that differ from the median by more than this are called out. */
+export const ORACLE_SPREAD_LIMIT = 0.02;
+
+const median = (xs) => {
+  const s = [...xs].sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+};
+
+async function reflectorPrice(server, cfg, code) {
+  if (!['XLM', 'USDC', 'EURC'].includes(code)) return null;
+  const dec = await readCall(server, cfg, REFLECTOR_MAINNET, 'decimals');
+  const asset = xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('Other'), xdr.ScVal.scvSymbol(code)]);
+  const d = await readCall(server, cfg, REFLECTOR_MAINNET, 'lastprice', [asset]);
+  return d?.price !== undefined ? { usd: Number(d.price) / 10 ** Number(dec), at: Number(d.timestamp) } : null;
+}
+
+async function redstonePrice(server, cfg, code) {
+  const a = knownAssets(cfg).find((x) => x.code === code);
+  if (!a || !['XLM', 'USDC', 'EURC'].includes(code)) return null;
+  const dec = await readCall(server, cfg, REDSTONE_SEP40, 'decimals');
+  const asset = xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('Stellar'), Address.fromString(a.sac).toScVal()]);
+  const d = await readCall(server, cfg, REDSTONE_SEP40, 'lastprice', [asset]);
+  return d?.price !== undefined ? { usd: Number(d.price) / 10 ** Number(dec), at: Number(d.timestamp) } : null;
+}
+
+async function chainlinkPrice(server, cfg, code) {
+  const id = CHAINLINK_FEED[code];
+  if (!id) return null;
+  const r = await readCall(server, cfg, CHAINLINK_PROXY, 'latest_round', [
+    xdr.ScVal.scvBytes(Buffer.from(id.padEnd(64, '0'), 'hex')),
+    nativeToScVal(18, { type: 'u32' }),
+  ]);
+  return r?.answer !== undefined ? { usd: Number(BigInt(r.answer)) / 1e18, at: Number(r.timestamp) } : null;
+}
+
+/**
+ * USD price of each code from Reflector, RedStone and Chainlink (mainnet only).
+ * Stale or missing feeds are dropped; the price is the median of the rest.
+ * Returns { CODE: { usd, sources: [{ name, usd, ageSec, used }], spread } }.
+ */
+export async function oraclePrices(server, cfg, codes) {
+  if (cfg.name !== 'mainnet') return {};
+  const now = Math.floor(Date.now() / 1000);
+  const readers = [
+    ['Reflector', reflectorPrice],
+    ['RedStone', redstonePrice],
+    ['Chainlink', chainlinkPrice],
+  ];
+  const out = {};
+  for (const code of codes) {
+    const sources = await Promise.all(
+      readers.map(async ([name, read]) => {
+        const p = await read(server, cfg, code).catch(() => null);
+        if (!p || !(p.usd > 0)) return null;
+        const ageSec = Math.max(0, now - p.at);
+        return { name, usd: p.usd, ageSec, used: ageSec <= MAX_AGE_SEC[name] };
+      }),
+    );
+    const found = sources.filter(Boolean);
+    const fresh = found.filter((s) => s.used);
+    if (!fresh.length) {
+      out[code] = { usd: null, sources: found, spread: 0 };
+      continue;
+    }
+    const mid = median(fresh.map((s) => s.usd));
+    const spread = Math.max(...fresh.map((s) => Math.abs(s.usd - mid) / mid));
+    out[code] = { usd: mid, sources: found, spread };
   }
   return out;
 }

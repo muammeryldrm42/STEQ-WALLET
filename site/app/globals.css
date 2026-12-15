@@ -1,0 +1,51 @@
+@import 'tailwindcss';
+
+@theme {
+  --color-bg: #f3f6f7;
+  --color-ink: #0b1015;
+  --color-soft: #3b4652;
+  --color-mute: #6b7784;
+  --color-night: #07090c;
+  --color-card: #12151a;
+  --color-line: #e1e7ea;
+  --color-accent: #5eead4;
+  --color-accent-deep: #0f766e;
+  --font-sans: 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Space Grotesk', 'Inter', ui-sans-serif, sans-serif;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+body {
+  background: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+:focus-visible {
+  outline: 2px solid var(--color-accent-deep);
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+@keyframes sigscroll {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-50%);
+  }
+}
+
+/* Hero background: faint graph paper */
+.bg-graph {
+  background-image:
+    linear-gradient(to right, rgba(11, 16, 21, 0.055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(11, 16, 21, 0.055) 1px, transparent 1px);
+  background-size: 32px 32px;
+}

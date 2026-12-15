@@ -182,6 +182,19 @@ npm run smoke:mainnet     # small-amount check with the deployer as courier: vau
 
 The deployer secret is written to `.env`, which is git-ignored. See `.env.example`.
 
+## Website
+
+`site/` is the project's landing page (Next.js, static export). It has nothing to do with the wallet's keys: it only describes STEQ and links to the code and the mainnet contracts.
+
+```bash
+cd site
+npm ci
+npm run dev      # http://localhost:3000
+npm run build    # static files in site/out
+```
+
+On Vercel: import the repository, set **Root Directory** to `site`, keep the Next.js defaults.
+
 ## The extension
 
 - **Side panel and full page.** Manifest V3; one React app with a narrow and a wide layout.

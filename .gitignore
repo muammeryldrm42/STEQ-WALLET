@@ -4,3 +4,5 @@ node_modules/
 test_snapshots/
 *.log
 extension/dist/
+.next/
+site/out/

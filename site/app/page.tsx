@@ -420,6 +420,9 @@ function Footer() {
         <a href={`${EXPERT}/contract/${FACTORY}`} target="_blank" rel="noreferrer" className="hover:text-ink">
           Mainnet contract
         </a>
+        <a href="/privacy" className="hover:text-ink">
+          Privacy
+        </a>
         <span>MIT license</span>
       </span>
     </footer>

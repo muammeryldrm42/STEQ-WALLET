@@ -4,6 +4,8 @@
 
 Built for Stellar Hacks: Full Orbit.
 
+**Website:** [steqwallet.vercel.app](https://steqwallet.vercel.app) · **dApp demo:** [steqwallet.vercel.app/demo](https://steqwallet.vercel.app/demo)
+
 ## Why
 
 Every classic Stellar account is controlled by an Ed25519 key. A large enough quantum computer breaks Ed25519, and every account that has ever signed a transaction has its public key on chain already. STEQ moves the money behind a lattice-based signature instead, today, with no protocol change.
@@ -116,7 +118,7 @@ What a site gets, and what it cannot get:
 - **`signMessage` (SEP-53):** ML-DSA-65 over `sha256("Stellar Signed Message:\n" + message)` with the `steq/v1` context. Anyone can check it against the key the vault contract returns from `public_key()`.
 - **Refused before anything is signed:** any call into the vault contract itself (`rotate_key`, `upgrade`), any call that needs the courier's own authorization, and any call that needs another account's signature. A page cannot reach any other wallet function: the content script forwards only the dApp methods.
 
-Try it: the website has a small dApp at **`/demo`** that connects through Stellar Wallets Kit, signs a message and verifies it in the browser against the vault's on-chain key, and sends XLM from the vault with `signTransaction`. From the command line, `npm run e2e:dapp` runs the same flows on testnet with fresh keys:
+Try it: the website has a small dApp at **[`/demo`](https://steqwallet.vercel.app/demo)** that connects through Stellar Wallets Kit, signs a message and verifies it in the browser against the vault's on-chain key, and sends XLM from the vault with `signTransaction`. From the command line, `npm run e2e:dapp` runs the same flows on testnet with fresh keys:
 
 | Step (testnet) | Transaction |
 | --- | --- |
@@ -246,7 +248,7 @@ The deployer secret is written to `.env`, which is git-ignored. See `.env.exampl
 
 ## Website
 
-`site/` is the project's landing page (Next.js, static export). It has nothing to do with the wallet's keys: it only describes STEQ and links to the code and the mainnet contracts.
+`site/` is the project's landing page (Next.js, static export), live at [steqwallet.vercel.app](https://steqwallet.vercel.app). It also holds the [`/demo`](https://steqwallet.vercel.app/demo) dApp and the [privacy policy](https://steqwallet.vercel.app/privacy). It has nothing to do with the wallet's keys: it only describes STEQ and links to the code and the mainnet contracts.
 
 ```bash
 cd site
@@ -302,6 +304,7 @@ contracts/factory   vault deployer
 core/               keys, encryption, signing and wallet operations shared by scripts and the extension
 extension/          Chrome extension (Manifest V3, React, Tailwind)
 scripts/            deploy, end-to-end tests (protocol, dApp), mainnet smoke tests, test-vector generator
+store/              Chrome Web Store listing text, permission justifications and images
 site/               landing page and the /demo dApp (Next.js static export); site/lib/steq-module.ts is the Wallets Kit module
 wasm/               built contracts (reproducible, checked by CI)
 test-vectors/       ML-DSA-65 vectors from @noble/post-quantum
@@ -320,7 +323,7 @@ Honest list of what exists today and what does not:
 - [x] dApp connection (SEP-43 `window.steq`, Stellar Wallets Kit module, approval window, connected sites), tested on testnet from Node (`npm run e2e:dapp`) and in Chrome through the `/demo` page. Not yet tried against third-party dApps.
 - [x] Address book with lookalike protection.
 - [x] Mainnet deployment: factory live, vault deploy, ML-DSA-65 transfer, replay refusal and Soroswap swaps verified on mainnet with small amounts
-- [ ] Chrome Web Store listing
+- [ ] Chrome Web Store listing: package, listing text, permission justifications, screenshots and a privacy policy (`site/app/privacy`) are ready in `store/`; not published yet
 - [x] Incoming transfers in the Activity tab, read from token transfer events (Protocol 23 makes classic payments emit them too, so exchange deposits to the courier appear). Public RPCs keep about 7 days of events and refuse large ranges, so the wallet scans in small chunks, starts about a day back on first use and caches what it found per vault.
 - [x] Address-poisoning warnings: an incoming transfer from an address that starts and ends like one you have used (same first and last 4 characters) is flagged, and so is dust from unknown senders. Sending to such a lookalike shows a red warning on the review screen. This was found on our own mainnet courier: seconds after the deployer funded it, a 0.0001 XLM transfer arrived from `GDEQMF2Q…F6Y4`, imitating the deployer `GDEQDBAW…F6Y4` ([tx](https://stellar.expert/explorer/public/tx/e6b8661247c2413f7761c64732e01724c6e5eae50840b47e87a593ee13d1980a)).
 

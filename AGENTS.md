@@ -43,6 +43,8 @@ The committed `wasm/` files are byte-identical to a fresh build; CI checks the h
 
 ## Run the dApp demo
 
+Live: https://steqwallet.vercel.app/demo (needs the extension installed). To run it locally:
+
 ```bash
 cd site && npm ci && npm run build && npx serve out   # or: npm run dev
 ```

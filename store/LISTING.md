@@ -1,0 +1,102 @@
+# Chrome Web Store listing
+
+Everything the Chrome Web Store developer dashboard asks for, ready to paste. Images are in `store/images/`.
+
+## Store listing tab
+
+**Name** (from the manifest): STEQ Wallet
+
+**Summary** (from the manifest, max 132 characters):
+Post-quantum Stellar wallet. Funds sit in a Soroban smart account that only obeys ML-DSA-65 signatures.
+
+**Category:** Tools (or Productivity)
+
+**Language:** English
+
+**Description:**
+
+```
+STEQ is a self-custodial Stellar wallet built for the post-quantum era.
+
+Your funds live in a vault: a Soroban smart account that only accepts ML-DSA-65 signatures (NIST FIPS 204), verified on chain by Stellar Protocol 30. A separate Ed25519 "courier" account only pays network fees, so a quantum attack on classic Stellar keys cannot move what is in your vault.
+
+WHAT YOU CAN DO
+• Create or restore a wallet from 24 words; several accounts per wallet
+• Send XLM, USDC and 20+ Stellar tokens straight from the vault
+• Swap from the vault on Soroswap, Aquarius and Phoenix: the best quote across three AMMs, signed with ML-DSA-65
+• Price guard on mainnet: the pool price is checked against the median of Reflector, RedStone and Chainlink
+• Receive from exchanges through the courier address, then move funds into the vault
+• See incoming transfers, with warnings for address-poisoning lookalikes and dust
+• Address book that refuses lookalike addresses
+• Connect to Stellar dApps (SEP-43, Stellar Wallets Kit); every request opens an approval window
+• Mainnet and testnet, side panel and full-page view
+
+WHAT YOU SIGN IS WHAT YOU SEE
+Every review screen is decoded from the simulated authorization tree, not from the form you filled in: you see exactly which contract calls your vault authorizes.
+
+SECURITY
+• Your 24 words are encrypted on your device with Argon2id and AES-256-GCM; keys never leave the extension's background worker
+• Auto-lock, growing delays after wrong passwords
+• Websites can never obtain the fee payer's authorization or call the vault contract itself
+• No accounts, no servers, no analytics, no remote code
+• Open source (MIT): https://github.com/muammeryldrm42/STEQ-WALLET
+
+The vault and factory contracts are open source and live on Stellar mainnet; they have not been audited. Start with small amounts.
+```
+
+**Screenshots** (1280×800): `01-vault.png`, `02-swap.png`, `03-send.png`, `04-dapps.png`, `05-settings.png`
+
+**Small promo tile** (440×280): `promo-small-440x280.png`
+
+**Marquee promo tile** (1400×560, optional): `promo-marquee-1400x560.png`
+
+**Store icon** (128×128): `icon-128.png`
+
+**Official URL / Homepage:** https://steqwallet.vercel.app
+
+**Support URL:** https://github.com/muammeryldrm42/STEQ-WALLET/issues
+
+## Privacy tab
+
+**Single purpose:**
+
+```
+STEQ Wallet is a self-custodial wallet for the Stellar network: it holds the user's keys locally and lets the user view balances, send, receive and swap Stellar assets from a post-quantum (ML-DSA-65) smart-account vault, and approve signature requests from Stellar websites.
+```
+
+**Permission justifications:**
+
+| Permission | Justification |
+| --- | --- |
+| `storage` | Stores the encrypted recovery phrase, settings, address book, connected sites and transaction history locally on the device. `chrome.storage.session` keeps the unlocked phrase in memory only. |
+| `sidePanel` | The wallet's main interface opens in Chrome's side panel. |
+| `alarms` | Locks the wallet automatically after the inactivity period the user chose. |
+| Host permissions (Stellar RPC servers and friendbot) | The wallet reads balances and contract state and submits transactions through public Stellar RPC servers (mainnet.sorobanrpc.com, rpc.lightsail.network, stellar.api.onfinality.io, soroban-rpc.mainnet.stellar.gateway.fm, soroban-rpc.creit.tech, rpc.ankr.com, soroban-testnet.stellar.org, soroban-rpc.testnet.stellar.gateway.fm). friendbot.stellar.org funds testnet accounts on request. No other hosts are contacted. |
+| Content script on https pages (and localhost) | Adds `window.steq`, the standard Stellar wallet interface (SEP-43), so websites can ask the user to connect and to sign. The script does not read or change page content; it only forwards a site's request to the wallet, which shows an approval window. Without it, Stellar dApps could not reach the wallet. |
+| Remote code | No. All code is in the package; the content security policy forbids remote scripts. |
+
+**Data usage** (check these boxes):
+
+- Personally identifiable information: **No**
+- Health information: **No**
+- Financial and payment information: **Yes** (wallet balances and transactions are shown to the user; they are public blockchain data and stay on the device, apart from the RPC requests needed to read and submit them)
+- Authentication information: **Yes** (the encrypted recovery phrase and password-derived key, stored only on the device)
+- Personal communications, location, web history, user activity, website content: **No**
+
+Certify:
+- I do not sell or transfer user data to third parties, outside of the approved use cases ✔
+- I do not use or transfer user data for purposes that are unrelated to my item's single purpose ✔
+- I do not use or transfer user data to determine creditworthiness or for lending purposes ✔
+
+**Privacy policy URL:** https://steqwallet.vercel.app/privacy (the page is in `site/app/privacy/page.tsx`)
+
+## Distribution tab
+
+- Visibility: Public (or Unlisted while testing)
+- Regions: all
+
+## Notes for review (optional "Additional information" field)
+
+```
+STEQ is a non-custodial crypto wallet for the Stellar network. To try it without funds: open the side panel, create a wallet, keep the default Testnet network, press "Fund with friendbot", then "Create vault". Send and Swap work on testnet. Source code: https://github.com/muammeryldrm42/STEQ-WALLET
+```

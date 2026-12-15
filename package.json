@@ -1,6 +1,6 @@
 {
   "name": "steq-wallet",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "description": "STEQ: a post-quantum Stellar wallet. Funds live in a Soroban smart account that only accepts ML-DSA-65 signatures.",

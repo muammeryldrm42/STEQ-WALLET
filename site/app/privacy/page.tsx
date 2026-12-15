@@ -1,0 +1,83 @@
+import type { Metadata } from 'next';
+
+export const metadata: Metadata = {
+  title: 'Privacy policy · STEQ Wallet',
+  description: 'What the STEQ Wallet browser extension stores, what it sends and to whom.',
+};
+
+const RPCS = [
+  'mainnet.sorobanrpc.com',
+  'rpc.lightsail.network',
+  'stellar.api.onfinality.io',
+  'soroban-rpc.mainnet.stellar.gateway.fm',
+  'soroban-rpc.creit.tech',
+  'rpc.ankr.com',
+  'soroban-testnet.stellar.org',
+  'soroban-rpc.testnet.stellar.gateway.fm',
+];
+
+export default function Privacy() {
+  const h2 = 'mt-10 font-display text-xl font-semibold';
+  const p = 'mt-3 text-[15.5px] leading-relaxed text-soft';
+  return (
+    <main className="mx-auto max-w-2xl px-6 py-14">
+      <a href="/" className="text-[14px] text-soft hover:text-ink">
+        ← STEQ
+      </a>
+      <h1 className="mt-4 font-display text-4xl font-bold tracking-tight">Privacy policy</h1>
+      <p className="mt-2 text-[14px] text-mute">STEQ Wallet browser extension · last updated December 15, 2026</p>
+
+      <p className={p}>
+        STEQ Wallet is a self-custodial Stellar wallet. There is no STEQ account, no STEQ server and no analytics. The developer never receives your keys, your
+        balances or anything you do in the wallet.
+      </p>
+
+      <h2 className={h2}>What stays on your computer</h2>
+      <p className={p}>
+        Everything the wallet keeps is stored by Chrome on your own device (<code>chrome.storage</code>): your 24-word recovery phrase, encrypted with AES-256-GCM
+        under a key derived from your password with Argon2id; while the wallet is unlocked, the decrypted phrase in memory only (<code>chrome.storage.session</code>
+        ); your settings, account names, address book, the list of websites you connected, and a local history of your transactions. Removing the extension or
+        using &quot;Reset wallet&quot; deletes all of it. Nothing is synced to any cloud by STEQ.
+      </p>
+
+      <h2 className={h2}>What leaves your computer</h2>
+      <p className={p}>
+        To show balances, prices and history and to submit transactions, the extension talks to public Stellar RPC servers run by third parties. Those requests
+        contain your public addresses (vault and courier) and signed transactions, which are public on the Stellar network anyway, and the servers see your IP
+        address. They never receive your recovery phrase, password or private keys. The servers used are:
+      </p>
+      <ul className="mt-3 list-disc pl-6 text-[15px] text-soft">
+        {RPCS.map((r) => (
+          <li key={r}>
+            <code>{r}</code>
+          </li>
+        ))}
+        <li>
+          <code>friendbot.stellar.org</code>, only on testnet when you press &quot;Fund with friendbot&quot;
+        </li>
+      </ul>
+      <p className={p}>Each of these operators has its own privacy policy.</p>
+
+      <h2 className={h2}>Websites</h2>
+      <p className={p}>
+        The extension adds <code>window.steq</code> to web pages so sites can ask to connect. A site learns your vault address only after you approve the
+        connection in a STEQ window, and every signature request needs your approval again. You can disconnect sites in Settings. The script STEQ adds to pages
+        does not read page content; it only passes the site&apos;s requests to the wallet.
+      </p>
+
+      <h2 className={h2}>What we do not do</h2>
+      <p className={p}>
+        No tracking, no advertising, no selling or sharing of data, no remote code. The extension&apos;s source code is public under the MIT license.
+      </p>
+
+      <h2 className={h2}>Contact</h2>
+      <p className={p}>
+        Questions or problems:{' '}
+        <a className="underline" href="https://github.com/muammeryldrm42/STEQ-WALLET/issues" target="_blank" rel="noreferrer">
+          github.com/muammeryldrm42/STEQ-WALLET/issues
+        </a>
+        .
+      </p>
+    </main>
+  );
+}

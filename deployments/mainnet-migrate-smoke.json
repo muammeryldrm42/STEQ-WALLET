@@ -1,0 +1,36 @@
+{
+  "network": "mainnet",
+  "factory": "CAWBADD2BOGOIUPXXAF34ESOGBFEFRP6VP64JYUTH7DT4D3MCEHRLJC7",
+  "oldWallet": "GDW5XLKAARS4DJA6ZT323ZFWCBOZJP7YF3T7IAOQQRWLJVVCZUPC6SUJ",
+  "at": "2026-12-16T12:38:42.830Z",
+  "tx": {
+    "old_trustline": "3b1a27d4926ea7a49d6fcf3645a2295c5ee7e464ef8a3484625472749090af63",
+    "old_buy_usdc": "423ac16fb6e5ba5f2d68ed80c61fce86f751e61a4b0fb3f967a3b094a8c46a6d",
+    "deploy_vault": "b78519aedf8a2449023bac66e0bf3c3450f6b6d694ff34ab3b654c647b894a49",
+    "sweep_usdc": "19f115267a90203c543acfe35c64aff417997c98e688f8a354e596ee4a411500",
+    "sweep_xlm": "a1ab26acd6c0776e1172b1e4dd32a46aedbbd9642e4a9baf833054866d234dff",
+    "back_usdc": "0c78630f6b171d5e02e83f16cfbfa26d65d7b4227a5274ea5d0dae627a36ca56",
+    "back_xlm": "0d86575570e6a55ae54f2a62a03044d74970adc32245082d0b26e9b9302220ff",
+    "old_sell_usdc": "9bb0642113ace414c2c9f0c6edda4f8a9702358aae8046d39ee02e8fe01fde08",
+    "old_close_trustline": "be0bfc5dde3a0047c2d4b64b53ba1222691c8b30a178a4c54b67c0b3a9510540"
+  },
+  "before": {
+    "XLM": "6.6985706",
+    "USDC": "0.1147216"
+  },
+  "moved": {
+    "USDC": "0.1147216",
+    "XLM": "2.3475564"
+  },
+  "vaultAfter": {
+    "XLM": "2.3475564",
+    "USDC": "0.1147216"
+  },
+  "vault": "CBQMF3PDRWQDIPRRWYV6H7QOUMXZER3RSQV5KL6GDRW2C45VLJ6ZE24C",
+  "oldAfter": {
+    "XLM": "3.9237011"
+  },
+  "end": {
+    "XLM": "7.2660189"
+  }
+}

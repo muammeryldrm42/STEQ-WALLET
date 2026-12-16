@@ -635,7 +635,7 @@ async function handle(req: Request): Promise<unknown> {
     case 'importWallet': {
       if (await hasWallet()) throw new Error('a wallet already exists in this browser');
       const phrase = normalizeMnemonic(req.mnemonic);
-      if (!isValidMnemonic(phrase)) throw new Error('this is not a valid 24-word seed phrase');
+      if (!isValidMnemonic(phrase)) throw new Error('this is not a valid 12- or 24-word seed phrase');
       if (req.password.length < MIN_PASSWORD_LENGTH) throw new Error(`use at least ${MIN_PASSWORD_LENGTH} characters`);
       const keystore = await seal(phrase, req.password);
       await chrome.storage.local.set({ keystore });
@@ -836,11 +836,11 @@ async function handle(req: Request): Promise<unknown> {
       const { server, cfg } = await net(meta.network);
       const vault = await vaultAddress(meta.network);
       if (!(await w.vaultExists(server, cfg, vault))) throw new Error('create your vault first');
-      const moved = (await w.sweepCourier(server, cfg, courier, vault)) as { code: string; units: bigint; hash: string }[];
+      const moved = (await w.sweepCourier(server, cfg, courier, vault)) as { code: string; units: bigint; decimals: number; hash: string }[];
       for (const m of moved) {
-        await pushHistory(meta.network, { at: Date.now(), kind: 'sweep', hash: m.hash, summary: `Moved ${fmt(m.units)} ${m.code} from courier to vault`, ok: true });
+        await pushHistory(meta.network, { at: Date.now(), kind: 'sweep', hash: m.hash, summary: `Moved ${fmt(m.units, m.decimals)} ${m.code} from courier to vault`, ok: true });
       }
-      return moved.map((m) => ({ code: m.code, amount: fmt(m.units), hash: m.hash }));
+      return moved.map((m) => ({ code: m.code, amount: fmt(m.units, m.decimals), hash: m.hash }));
     }
 
     case 'depositLimits': {
@@ -1146,7 +1146,7 @@ async function handle(req: Request): Promise<unknown> {
 
     case 'importAccount': {
       const phrase = normalizeMnemonic(req.mnemonic);
-      if (!isValidMnemonic(phrase)) throw new Error('this is not a valid 24-word seed phrase');
+      if (!isValidMnemonic(phrase)) throw new Error('this is not a valid 12- or 24-word seed phrase');
       const { keystore, extraKeystores } = await chrome.storage.local.get(['keystore', 'extraKeystores']);
       await open(keystore, req.password); // same password as the wallet
       const extras = (extraKeystores ?? {}) as Record<string, unknown>;

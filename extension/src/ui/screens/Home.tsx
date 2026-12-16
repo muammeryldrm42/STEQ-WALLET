@@ -5,7 +5,7 @@ import { Setup } from './Setup';
 import { Send } from './Send';
 import { Receive } from './Receive';
 import { Swap } from './Swap';
-import { MoveFunds } from './MoveFunds';
+import { MoveFunds, SweepAll } from './MoveFunds';
 import { AccountButton, Accounts } from './Accounts';
 import { Settings } from './Settings';
 import { Activity, Assets, Security } from './Tabs';
@@ -163,7 +163,7 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
   const [overview, setOverview] = useState<Overview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('assets');
-  const [modal, setModal] = useState<'send' | 'receive' | 'swap' | 'move' | null>(null);
+  const [modal, setModal] = useState<'send' | 'receive' | 'swap' | 'move' | 'sweep' | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
   const [preset, setPreset] = useState<string | undefined>(undefined);
   const [refreshKey, setRefreshKey] = useState(0);
@@ -281,8 +281,8 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
   }
 
   const courierXlm = Number(overview.courierXlm ?? 0);
-  // Small XLM amounts are fee money (maybe a deliberate top-up); only flag real deposits.
-  const deposits = overview.courierAssets.filter((a) => a.code !== 'XLM' || Number(a.amount) > 25);
+  // The courier keeps about 4 XLM for fees; only flag XLM well above that (a deposit or an imported wallet).
+  const deposits = overview.courierAssets.filter((a) => a.code !== 'XLM' || Number(a.amount) > 6);
 
   const vaultXlm = overview.assets.find((a) => a.code === 'XLM')?.amount ?? '0';
   const totalXlm = overview.totals?.find((a) => a.code === 'XLM')?.amount ?? vaultXlm;
@@ -396,9 +396,14 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
           <span className="text-[13px]">
             {deposits.map((d) => `${amountText(d.amount)} ${d.code}`).join(', ')} waiting on the courier
           </span>
-          <Button className="min-h-9 px-3 text-xs" onClick={() => setModal('move')}>
-            Move to vault
-          </Button>
+          <div className="flex shrink-0 gap-1.5">
+            <Button variant="secondary" className="min-h-9 px-3 text-xs" onClick={() => setModal('move')}>
+              Choose
+            </Button>
+            <Button className="min-h-9 px-3 text-xs" onClick={() => setModal('sweep')}>
+              Move everything
+            </Button>
+          </div>
         </Card>
       )}
     </>
@@ -469,6 +474,7 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
         })()}
       {modal === 'send' && <Send assets={overview.assets} explorer={state.explorer} initialCode={preset} onClose={() => (setModal(null), setPreset(undefined))} onSent={refresh} />}
       {modal === 'move' && <MoveFunds initial="toVault" vaultAssets={overview.assets} courier={overview.courier} explorer={state.explorer} onClose={() => setModal(null)} onDone={refresh} />}
+      {modal === 'sweep' && <SweepAll waiting={deposits} explorer={state.explorer} onClose={() => setModal(null)} onDone={refresh} />}
       {modal === 'swap' && <Swap assets={overview.assets} explorer={state.explorer} network={state.network} initialFrom={preset} onClose={() => (setModal(null), setPreset(undefined))} onSwapped={refresh} />}
       {modal === 'receive' && <Receive vault={overview.vault} courier={overview.courier} onClose={() => setModal(null)} />}
     </>

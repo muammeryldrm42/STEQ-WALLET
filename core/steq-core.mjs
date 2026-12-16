@@ -170,7 +170,8 @@ export function signVaultPreimage(preimage, secretKey, networkPassphrase, vaultA
   const body = preimageBody(preimage);
   if (!body) throw new Error('not a Soroban authorization preimage');
   const networkId = body.networkId instanceof Uint8Array ? body.networkId : body.networkId.toXdr();
-  if (Buffer.compare(Buffer.from(networkId), Buffer.from(sha256(utf8ToBytes(networkPassphrase)))) !== 0) {
+  const expectedId = sha256(utf8ToBytes(networkPassphrase));
+  if (networkId.length !== expectedId.length || networkId.some((b, i) => b !== expectedId[i])) {
     throw new Error('this authorization is for another network');
   }
   if (body.address && Address.fromScAddress(body.address).toString() !== vaultAddress) {

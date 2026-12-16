@@ -93,7 +93,7 @@ export function Accounts({ onClose, onChanged }: { onClose: () => void; onChange
           <button type="button" onClick={() => go('import')} className="flex items-center justify-between rounded-xl border border-line p-4 text-left hover:border-line2">
             <span className="flex flex-col gap-1">
               <span className="font-semibold">Import a seed phrase</span>
-              <span className="text-xs text-mute">Add another 24-word STEQ wallet.</span>
+              <span className="text-xs text-mute">Add another STEQ wallet, or bring in a Freighter (12 or 24 words) wallet.</span>
             </span>
             <span aria-hidden="true" className="text-mute">
               ›
@@ -118,7 +118,7 @@ export function Accounts({ onClose, onChanged }: { onClose: () => void; onChange
             void run('import', () => call({ type: 'importAccount', mnemonic, password, name }));
           }}
         >
-          <Field label="24-word seed phrase">
+          <Field label="Seed phrase (12 or 24 words, STEQ or another Stellar wallet)">
             <textarea
               className={`${inputClass} h-28 resize-none py-2 leading-relaxed`}
               spellCheck={false}

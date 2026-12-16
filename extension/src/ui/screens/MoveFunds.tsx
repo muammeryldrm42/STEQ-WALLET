@@ -208,3 +208,91 @@ export function MoveFunds({
     </Modal>
   );
 }
+
+/**
+ * One tap: everything on the courier (exchange deposits, or an older Stellar wallet
+ * whose seed phrase was imported) goes into the vault. The courier keeps a little
+ * XLM for fees. Each asset is one transaction (Soroban allows one call per transaction).
+ */
+export function SweepAll({
+  waiting,
+  explorer,
+  onClose,
+  onDone,
+}: {
+  waiting: { code: string; amount: string }[];
+  explorer: string;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [moved, setMoved] = useState<{ code: string; amount: string; hash: string }[] | null>(null);
+
+  async function run() {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await call<{ code: string; amount: string; hash: string }[]>({ type: 'sweep' });
+      setMoved(r);
+      onDone();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (moved) {
+    return (
+      <Modal title="Moved to your vault" onClose={onClose}>
+        <div className="flex flex-col gap-3">
+          {moved.length === 0 ? (
+            <p className="text-[13px] text-soft">Nothing to move: the courier only holds what it keeps for fees.</p>
+          ) : (
+            moved.map((m) => (
+              <div key={m.hash} className="flex items-center justify-between gap-2 rounded-xl bg-bg px-3 py-2">
+                <span className="text-[13px]">
+                  {amountText(m.amount)} {m.code}
+                </span>
+                <TxLink explorer={explorer} hash={m.hash} />
+              </div>
+            ))
+          )}
+          <p className="text-xs leading-relaxed text-mute">These funds now need your ML-DSA-65 signature to move.</p>
+          <Button className="w-full" onClick={onClose}>
+            Close
+          </Button>
+        </div>
+      </Modal>
+    );
+  }
+
+  return (
+    <Modal title="Move everything to your vault" onClose={onClose}>
+      <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-1.5 rounded-xl bg-bg p-4">
+          <span className="text-xs text-mute">On the courier now</span>
+          {waiting.map((w) => (
+            <span key={w.code} className="text-[14px]">
+              {amountText(w.amount)} {w.code}
+            </span>
+          ))}
+        </div>
+        <p className="text-xs leading-relaxed text-mute">
+          Every token on the courier moves into the quantum-safe vault. The courier keeps up to 4 XLM so it can pay network fees. Each asset is its own transaction, signed by the
+          courier.
+        </p>
+        <ErrorNote error={error} />
+        <div className="flex gap-2">
+          <Button variant="secondary" className="flex-1" onClick={onClose} disabled={busy}>
+            Cancel
+          </Button>
+          <Button className="flex-1" onClick={run} busy={busy}>
+            Move everything
+          </Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}

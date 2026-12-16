@@ -238,6 +238,7 @@ function Swaps() {
 
 function Features() {
   const items = [
+    ['Bring your Freighter wallet', 'Enter its 12 or 24 words: your old G address becomes the courier, and one tap moves everything into a quantum-safe vault.'],
     ['What you see is what you sign', 'The review screen is decoded from the transaction itself, not from the form you filled in.'],
     ['Multiple accounts', 'Create accounts from one seed or import another, each with its own vault and courier.'],
     ['Move funds', 'Choose exactly how much goes from the courier to the vault, or back to top up fees.'],

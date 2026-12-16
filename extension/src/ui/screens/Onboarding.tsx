@@ -224,7 +224,11 @@ function Restore({ onDone, onBack }: { onDone: () => void; onBack: () => void })
       <StepHeader title="Restore from seed phrase" onBack={onBack}>
         Your vault address is derived from the phrase, so your funds appear as soon as you restore.
       </StepHeader>
-      <Field label={`Seed phrase (${count}/24 words)`}>
+      <p className="text-xs leading-relaxed text-mute">
+        Coming from Freighter or another Stellar wallet? Enter its 12 or 24 words. Your old G address becomes the courier, and one tap moves everything on it into your new
+        quantum-safe vault.
+      </p>
+      <Field label={`Seed phrase (${count} ${count === 1 ? 'word' : 'words'}, 12 or 24)`}>
         <textarea
           className={`${inputClass} h-28 resize-none py-2`}
           spellCheck={false}

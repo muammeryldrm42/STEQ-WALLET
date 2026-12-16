@@ -74,3 +74,15 @@ describe('encrypted key store', () => {
     await expect(open({ ...box, ct: flipped + box.ct.slice(1) }, 'correct horse battery')).rejects.toThrow('wrong password');
   });
 });
+
+describe('importing another Stellar wallet', () => {
+  it('accepts a 12-word SEP-0005 phrase and lands on the same G address', () => {
+    // Freighter and other SEP-0005 wallets derive account 0 at m/44'/148'/0'; the courier uses the same path.
+    expect(isValidMnemonic(SEP5_PHRASE)).toBe(true);
+    expect(SEP5_PHRASE.split(' ')).toHaveLength(12);
+    const seed = seedFromMnemonic(SEP5_PHRASE);
+    expect(courierKeypair(seed, 0).publicKey()).toBe('GDRXE2BQUC3AZNPVFSCEZ76NJ3WWL25FYFK6RGZGIEKWE4SOOHSUJUJ6');
+    // the same phrase also gives a full ML-DSA-65 vault key
+    expect(vaultKeys(seed, 0).publicKey).toHaveLength(1952);
+  });
+});

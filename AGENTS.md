@@ -83,11 +83,14 @@ cp .env.example .env    # put a funded mainnet secret in SMOKE_COURIER_SECRET_MA
 npm run smoke:aquarius
 npm run smoke:sushi
 npm run smoke:curve
+npm run smoke:crypto
 npm run smoke:nft
+npm run smoke:migrate
 ```
 
 ## Rules for changes
 
+- Code under `core/` also runs in the extension's service worker, which has no Node `Buffer`. Use `Uint8Array` and `@noble/hashes/utils` (`bytesToHex`, `hexToBytes`) instead.
 - Keys and signing stay in the background service worker. UI pages and web pages only send requests.
 - Never sign anything for a website without the approval window, never let a website obtain the courier's authorization, and never let it call the vault contract itself.
 - The review screen must be generated from the simulated authorization tree, not from form input.

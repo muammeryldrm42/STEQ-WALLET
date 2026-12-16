@@ -3,6 +3,7 @@
 //   npm run smoke:aquarius    (node scripts/smoke-dex.mjs aquarius)
 //   npm run smoke:sushi       (node scripts/smoke-dex.mjs sushi)
 //   npm run smoke:curve       (node scripts/smoke-dex.mjs curve)
+//   npm run smoke:crypto      (node scripts/smoke-dex.mjs crypto)
 //
 // Needs a funded mainnet courier in .env as SMOKE_COURIER_SECRET_MAINNET (about 10 XLM).
 //   1. derive an ML-DSA-65 key from a fresh random seed and deploy its vault
@@ -10,6 +11,7 @@
 //   3. aquarius: 1 XLM to USDT0 (XLM -> USDC -> USDT0, swap_chained) and back,
 //      then 0.5 XLM to AQUA (direct pool) and back
 //      sushi: 1 XLM to USDC and back, then 0.5 XLM to BLNT and back (swap_exact_input)
+//      crypto: 0.6 XLM to ETH and back, 0.6 XLM to BTC and back, on whichever venue pays most
 //      curve: 2.5 XLM to USDC on the best venue, then USDC to USDT0 and back on a Curve pool
 //      (exchange), then the USDC back to XLM
 //   4. empty the vault back to the courier
@@ -39,9 +41,11 @@ const PLAN = {
   aquarius: [['XLM', 'USDT0', '1'], ['XLM', 'AQUA', '0.5']],
   sushi: [['XLM', 'USDC', '1'], ['XLM', 'BLNT', '0.5']],
   curve: [['USDC', 'USDT0', null]],
+  // best venue across all four, like the extension: tokens whose only pools are on Aquarius
+  crypto: [['XLM', 'ETH', '0.6'], ['XLM', 'BTC', '0.6']],
 };
 if (!PLAN[venue]) {
-  console.error('usage: node scripts/smoke-dex.mjs aquarius|sushi|curve');
+  console.error('usage: node scripts/smoke-dex.mjs aquarius|sushi|curve|crypto');
   process.exit(1);
 }
 const secret = process.env.SMOKE_COURIER_SECRET_MAINNET;
@@ -73,7 +77,7 @@ async function main() {
   console.log('Courier deposits 4 XLM into the vault...');
   log('deposit', (await depositToVault(server, cfg, courier, d.vault, 'XLM', parseUnits('4'))).hash);
 
-  async function venueSwap(label, from, to, units, venues = [venue]) {
+  async function venueSwap(label, from, to, units, venues = venue === 'crypto' ? ['soroswap', 'aquarius', 'sushi', 'curve'] : [venue]) {
     const q = await quoteSwap(server, cfg, { fromSac: from.sac, toSac: to.sac, units, venues });
     const before = await tokenBalance(server, cfg, to.sac, d.vault);
     const p = await prepareVaultSwap(server, cfg, {
@@ -97,7 +101,7 @@ async function main() {
     return got;
   }
 
-  const name = { aquarius: 'Aquarius', sushi: 'SushiSwap v3', curve: 'Curve' }[venue];
+  const name = { aquarius: 'Aquarius', sushi: 'SushiSwap v3', curve: 'Curve', crypto: 'the best venue' }[venue];
   // Curve pools hold stablecoins only: buy USDC first on whichever venue pays most, and sell it back at the end.
   let stable = null;
   if (venue === 'curve') {

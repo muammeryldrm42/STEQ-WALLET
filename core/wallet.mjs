@@ -11,6 +11,7 @@ import {
   scValToNative,
   xdr,
 } from '@stellar/stellar-sdk';
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { newTx, sendAndWait } from './network.mjs';
 import { signVaultEntries, decodeInvocation, entryAddress, SIGNATURE_TTL_LEDGERS } from './steq-core.mjs';
 
@@ -206,7 +207,7 @@ export async function vaultExists(server, cfg, vault) {
   return v !== undefined;
 }
 
-async function courierSubmit(server, cfg, courier, op, { classic = false } = {}) {
+export async function courierSubmit(server, cfg, courier, op, { classic = false } = {}) {
   const account = await server.getAccount(courier.publicKey());
   const tx = newTx(account, cfg).addOperation(op).build();
   // Soroban operations need simulation for footprint and resource fees;
@@ -341,22 +342,32 @@ export async function signVaultTxXdr(server, cfg, { courier, vault, mlDsaSecret,
 }
 
 /**
- * Moves everything on the courier above its reserve into the vault (exchange
- * deposits). Each asset is a separate transaction signed by the courier.
+ * Moves everything on the courier into the vault: exchange deposits, or the whole
+ * balance of an older Stellar wallet whose seed phrase was imported (the courier
+ * is SEP-0005 account 0, the same G address Freighter and other SEP-0005 wallets use).
+ * Balances come from one ledger read. Tokens go first, XLM last; the courier keeps
+ * COURIER_KEEP_XLM (or less if its reserve leaves less) so it can keep paying fees.
+ * Soroban allows one contract call per transaction, so each asset is its own
+ * transaction, all signed by the courier in one go.
  */
 export async function sweepCourier(server, cfg, courier, vault) {
+  const held = await balances(server, cfg, courier.publicKey());
+  const order = [...held.filter((b) => b.code !== 'XLM'), ...held.filter((b) => b.code === 'XLM')];
   const results = [];
-  for (const a of knownAssets(cfg)) {
-    const held = await tokenBalance(server, cfg, a.sac, courier.publicKey());
-    const keep = a.code === 'XLM' ? BigInt(COURIER_KEEP_XLM * 1e7) : 0n;
-    const amount = held - keep;
+  for (const b of order) {
+    let amount = b.units;
+    if (b.code === 'XLM') {
+      const spare = (await spendableXlm(server, courier.publicKey())) - BigInt(COURIER_FEE_CUSHION_XLM * 1e7);
+      amount = b.units - BigInt(COURIER_KEEP_XLM * 1e7);
+      if (spare < amount) amount = spare;
+    }
     if (amount <= 0n) continue;
     const { hash } = await courierSubmit(
       server,
       cfg,
       courier,
       Operation.invokeContractFunction({
-        contract: a.sac,
+        contract: b.sac,
         function: 'transfer',
         args: [
           Address.fromString(courier.publicKey()).toScVal(),
@@ -365,7 +376,7 @@ export async function sweepCourier(server, cfg, courier, vault) {
         ],
       }),
     );
-    results.push({ code: a.code, units: amount, hash });
+    results.push({ code: b.code, units: amount, decimals: b.decimals, hash });
   }
   return results;
 }
@@ -498,11 +509,16 @@ export const AQUARIUS_ROUTER = {
 };
 
 // Aquarius identifies a pair by its two tokens sorted by contract id bytes.
-const sortTokens = (a, b) => Buffer.compare(Buffer.from(StrKey.decodeContract(a)), Buffer.from(StrKey.decodeContract(b)));
+// No Node Buffer here: the extension's service worker has none, so bytes stay Uint8Array.
+const compareBytes = (x, y) => {
+  for (let i = 0; i < Math.min(x.length, y.length); i++) if (x[i] !== y[i]) return x[i] - y[i];
+  return x.length - y.length;
+};
+const sortTokens = (a, b) => compareBytes(StrKey.decodeContract(a), StrKey.decodeContract(b));
 const addrVec = (ts) => xdr.ScVal.scvVec(ts.map((x) => Address.fromString(x).toScVal()));
-const poolKey = (k) => (Buffer.isBuffer(k) || k instanceof Uint8Array ? Buffer.from(k) : Buffer.from(String(k).split(',').map(Number)));
+const poolKey = (k) => (k instanceof Uint8Array ? Uint8Array.from(k) : Uint8Array.from(String(k).split(',').map(Number)));
 
-/** Best Aquarius pool for one hop: { out, tokens, pool (32-byte Buffer) } or null. */
+/** Best Aquarius pool for one hop: { out, tokens, pool (32-byte Uint8Array) } or null. */
 async function aquaHop(server, cfg, tokenIn, tokenOut, units) {
   const router = AQUARIUS_ROUTER[cfg.name];
   if (!router || units <= 0n) return null;
@@ -542,7 +558,7 @@ async function aquaPath(server, cfg, path, units) {
   for (let i = 0; i < path.length - 1; i++) {
     const hop = await aquaHop(server, cfg, path[i], path[i + 1], amount);
     if (!hop) return null;
-    chain.push({ tokens: hop.tokens, pool: hop.pool.toString('hex'), tokenOut: path[i + 1] });
+    chain.push({ tokens: hop.tokens, pool: bytesToHex(hop.pool), tokenOut: path[i + 1] });
     amount = hop.out;
   }
   return { out: amount, chain };
@@ -557,7 +573,7 @@ async function aquaChainOut(server, cfg, tokenIn, chain, units) {
       addrVec(c.tokens),
       Address.fromString(from).toScVal(),
       Address.fromString(c.tokenOut).toScVal(),
-      xdr.ScVal.scvBytes(Buffer.from(c.pool, 'hex')),
+      xdr.ScVal.scvBytes(hexToBytes(c.pool)),
       nativeToScVal(amount, { type: 'u128' }),
     ]).catch(() => undefined);
     if (o === undefined || o === null) return null;
@@ -779,7 +795,7 @@ function swapOperation(cfg, { vault, fromSac, toSac, units, minOut, deadlineSec,
   if (venue === 'aquarius') {
     if (!chain?.length) throw new Error('missing Aquarius route');
     const hops = xdr.ScVal.scvVec(
-      chain.map((c) => xdr.ScVal.scvVec([addrVec(c.tokens), xdr.ScVal.scvBytes(Buffer.from(c.pool, 'hex')), Address.fromString(c.tokenOut).toScVal()])),
+      chain.map((c) => xdr.ScVal.scvVec([addrVec(c.tokens), xdr.ScVal.scvBytes(hexToBytes(c.pool)), Address.fromString(c.tokenOut).toScVal()])),
     );
     return Operation.invokeContractFunction({
       contract: AQUARIUS_ROUTER[cfg.name],
@@ -943,7 +959,7 @@ async function chainlinkPrice(server, cfg, code) {
   const id = CHAINLINK_FEED[code];
   if (!id) return null;
   const r = await readCall(server, cfg, CHAINLINK_PROXY, 'latest_round', [
-    xdr.ScVal.scvBytes(Buffer.from(id.padEnd(64, '0'), 'hex')),
+    xdr.ScVal.scvBytes(hexToBytes(id.padEnd(64, '0'))),
     nativeToScVal(18, { type: 'u32' }),
   ]);
   return r?.answer !== undefined ? { usd: Number(BigInt(r.answer)) / 1e18, at: Number(r.timestamp) } : null;

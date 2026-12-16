@@ -12,6 +12,8 @@ const RPCS = [
   'soroban-rpc.mainnet.stellar.gateway.fm',
   'soroban-rpc.creit.tech',
   'rpc.ankr.com',
+  'horizon.stellar.org',
+  'horizon-testnet.stellar.org',
   'soroban-testnet.stellar.org',
   'soroban-rpc.testnet.stellar.gateway.fm',
 ];
@@ -57,6 +59,12 @@ export default function Privacy() {
         </li>
       </ul>
       <p className={p}>Each of these operators has its own privacy policy.</p>
+      <p className={p}>
+        When you open a token&apos;s page, the extension asks Stellar&apos;s public Horizon servers (<code>horizon.stellar.org</code>,{' '}
+        <code>horizon-testnet.stellar.org</code>) for that token&apos;s trade history; the request names the token, not your address. When you open the NFTs
+        tab, metadata stored on chain is read from the network; for NFTs whose metadata lives elsewhere, it is loaded from the address the NFT contract
+        publishes (for example IPFS through <code>ipfs.io</code>), and those servers see your IP address.
+      </p>
 
       <h2 className={h2}>Websites</h2>
       <p className={p}>

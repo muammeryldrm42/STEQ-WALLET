@@ -2116,6 +2116,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "steq-demo-nft"
+version = "0.1.0"
+dependencies = [
+ "soroban-sdk",
+]
+
+[[package]]
 name = "steq-factory"
 version = "0.1.0"
 dependencies = [

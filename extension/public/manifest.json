@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "STEQ Wallet",
   "short_name": "STEQ",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Post-quantum Stellar wallet. Funds sit in a Soroban smart account that only obeys ML-DSA-65 signatures.",
   "homepage_url": "https://github.com/muammeryldrm42/STEQ-WALLET",
   "icons": {
@@ -40,10 +40,12 @@
     "https://rpc.lightsail.network/*",
     "https://stellar.api.onfinality.io/*",
     "https://soroban-rpc.creit.tech/*",
-    "https://rpc.ankr.com/*"
+    "https://rpc.ankr.com/*",
+    "https://horizon.stellar.org/*",
+    "https://horizon-testnet.stellar.org/*"
   ],
   "content_security_policy": {
-    "extension_pages": "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; img-src 'self' data:; style-src 'self'; font-src 'self'; connect-src https://soroban-testnet.stellar.org https://soroban-rpc.testnet.stellar.gateway.fm https://mainnet.sorobanrpc.com https://soroban-rpc.mainnet.stellar.gateway.fm https://rpc.lightsail.network https://stellar.api.onfinality.io https://soroban-rpc.creit.tech https://rpc.ankr.com https://friendbot.stellar.org"
+    "extension_pages": "default-src 'self'; script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; img-src 'self' data: https:; style-src 'self'; font-src 'self'; connect-src https: https://soroban-testnet.stellar.org https://soroban-rpc.testnet.stellar.gateway.fm https://mainnet.sorobanrpc.com https://soroban-rpc.mainnet.stellar.gateway.fm https://rpc.lightsail.network https://stellar.api.onfinality.io https://soroban-rpc.creit.tech https://rpc.ankr.com https://horizon.stellar.org https://horizon-testnet.stellar.org https://friendbot.stellar.org"
   },
   "content_scripts": [
     {

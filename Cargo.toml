@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["contracts/vault", "contracts/factory"]
+members = ["contracts/vault", "contracts/factory", "contracts/demo-nft"]
 
 [workspace.dependencies]
 soroban-sdk = "30.0.0"

@@ -36,7 +36,17 @@ export function TokenBadge({ code, size = 36 }: { code: string; size?: number })
   );
 }
 
-export function Assets({ overview, network, vaultOnly = true }: { overview: Overview; network: string; vaultOnly?: boolean }) {
+export function Assets({
+  overview,
+  network,
+  vaultOnly = true,
+  onOpen,
+}: {
+  overview: Overview;
+  network: string;
+  vaultOnly?: boolean;
+  onOpen?: (code: string) => void;
+}) {
   // Total view: vault + courier per asset; vault view: vault only.
   const rows = vaultOnly
     ? overview.assets
@@ -52,7 +62,13 @@ export function Assets({ overview, network, vaultOnly = true }: { overview: Over
   return (
     <div className="flex flex-col">
       {visible.map((a) => (
-        <div key={a.code} className="flex items-center justify-between border-b border-line py-3 last:border-0">
+        <button
+          type="button"
+          key={a.code}
+          onClick={() => onOpen?.(a.code)}
+          aria-label={`${a.name} details`}
+          className="-mx-2 flex items-center justify-between rounded-lg border-b border-line px-2 py-3 text-left last:border-0 hover:bg-card2/60"
+        >
           <div className="flex items-center gap-3">
             <TokenBadge code={a.code} />
             <div className="flex flex-col">
@@ -66,7 +82,7 @@ export function Assets({ overview, network, vaultOnly = true }: { overview: Over
             <span className="font-semibold">{a.usd !== null ? usd(a.usd) : network === 'testnet' ? 'test asset' : 'no price'}</span>
             {a.price !== null && <span className="text-xs text-mute">{usd(a.price)}</span>}
           </div>
-        </div>
+        </button>
       ))}
       {hidden > 0 && (
         <button type="button" onClick={() => setShowAll(!showAll)} className="py-3 text-left text-[13px] font-medium text-accent">

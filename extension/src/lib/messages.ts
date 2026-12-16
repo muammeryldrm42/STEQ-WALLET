@@ -14,6 +14,8 @@ export interface AssetBalance {
   price: number | null;
   /** token contract address */
   sac?: string;
+  /** classic asset issuer (G...), if the token is a classic asset */
+  issuer?: string;
 }
 
 export interface HistoryItem {
@@ -95,6 +97,34 @@ export interface DappApproval {
   warnings: string[];
 }
 
+export interface NftToken {
+  id: number;
+  uri: string | null;
+}
+export interface NftCollection {
+  contract: string;
+  name: string;
+  symbol: string;
+  balance: number;
+  enumerable: boolean;
+  tokens: NftToken[];
+  added: boolean;
+  demo: boolean;
+}
+export interface NftList {
+  collections: NftCollection[];
+  scanError: boolean;
+  demo: string | null;
+}
+export interface NftSendPreview {
+  id: string;
+  to: string;
+  contactName?: string;
+  calls: string[];
+  feeXlm: string;
+  warnings: string[];
+}
+
 export interface Contact {
   id: string;
   name: string;
@@ -165,6 +195,12 @@ export type Request =
   | { type: 'dappDecide'; id: string; approve: boolean }
   | { type: 'listSites' }
   | { type: 'removeSite'; origin: string }
+  | { type: 'nfts' }
+  | { type: 'addNftCollection'; contract: string }
+  | { type: 'removeNftCollection'; contract: string }
+  | { type: 'mintDemoNft' }
+  | { type: 'prepareNftSend'; contract: string; tokenId: number; to: string; name?: string }
+  | { type: 'confirmNftSend'; id: string }
   | { type: 'listContacts' }
   | { type: 'saveContact'; id?: string; name: string; address: string }
   | { type: 'removeContact'; id: string }

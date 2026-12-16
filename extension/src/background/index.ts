@@ -17,7 +17,7 @@ import { connect, friendbot, networkConfig } from '../../../core/network.mjs';
 import * as w from '../../../core/wallet.mjs';
 import type { DappApproval, HistoryItem, NetworkName, Overview, Reply, Request, SendPreview, SwapPreview, WalletState } from '../lib/messages';
 import { COURIER_MIN_XLM, FACTORY } from '../lib/config';
-import { StrKey, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
+import { Address, StrKey, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
 // @ts-expect-error JS module without types
 import { decodeInvocation, preimageBody, signVaultMessage, signVaultPreimage } from '../../../core/steq-core.mjs';
 
@@ -36,6 +36,8 @@ interface Meta {
   activeAccount: string;
   /** Address book. Addresses are the same on every network, so the list is shared. */
   contacts: Contact[];
+  /** NFT contracts the user added, per network */
+  nftCollections: Record<NetworkName, string[]>;
 }
 
 interface Contact {
@@ -69,6 +71,7 @@ const DEFAULT_META: Meta = {
   accounts: [],
   activeAccount: 'a0',
   contacts: [],
+  nftCollections: { mainnet: [], testnet: [] },
 };
 
 // ---------- storage ----------
@@ -272,7 +275,7 @@ function incomingToHistory(items: Incoming[], vault: string, known: string[]): H
 // ---------- pending sends ----------
 
 interface Pending {
-  kind: 'send' | 'swap';
+  kind: 'send' | 'swap' | 'nft';
   summary: string;
   needsAck?: boolean;
   ttlMs: number;
@@ -333,6 +336,11 @@ function prettyCalls(decoded: Decoded[], assets: { code: string; sac: string; de
       // a Phoenix pool's own swap(sender, offer_asset, offer_amount, ...), called by the router
       const a = tok(String(c.args[1]));
       line = `${pad}Phoenix pool ${c.contract}: take ${a ? fmt(BigInt(c.args[2] as bigint), a.decimals) : String(c.args[2])} ${a?.code ?? '?'} from your vault`;
+    } else if (c.fn === 'transfer' && c.args.length === 3 && typeof c.args[2] === 'number') {
+      // SEP-50 NFT transfer(from, to, token_id)
+      line = `${pad}NFT ${c.contract}: transfer token #${c.args[2]} from ${name(String(c.args[0]))} to ${name(String(c.args[1]))}`;
+    } else if (c.fn === 'mint' && c.args.length === 1 && String(c.args[0]) === vault) {
+      line = `${pad}NFT ${c.contract}: mint the next token to your vault`;
     } else {
       line = `${pad}${c.contract ?? ''} ${c.fn}(${c.args.map((x) => (typeof x === 'object' ? JSON.stringify(x, (_, v) => (typeof v === 'bigint' ? v.toString() : v)) : String(x))).join(', ')})`;
     }
@@ -683,7 +691,8 @@ async function handle(req: Request): Promise<unknown> {
       const assets = (vaultBalances as { code: string; name: string; decimals: number; units: bigint; sac: string }[]).map((b) => {
         const price = (prices as Record<string, { usd: number }>)[b.code]?.usd ?? null;
         const amount = fmt(b.units, b.decimals);
-        return { code: b.code, name: b.name, decimals: b.decimals, amount, price, usd: price === null ? null : Number(amount) * price, sac: b.sac };
+        const known = (w.knownAssets(cfg) as { code: string; asset?: { issuer?: string } }[]).find((k) => k.code === b.code);
+        return { code: b.code, name: b.name, decimals: b.decimals, amount, price, usd: price === null ? null : Number(amount) * price, sac: b.sac, issuer: known?.asset?.issuer };
       });
       const priced = assets.filter((a) => a.usd !== null);
       const cb = courierBalances as { code: string; units: bigint; decimals: number }[];
@@ -1307,6 +1316,143 @@ async function handle(req: Request): Promise<unknown> {
       return true;
     }
 
+    case 'nfts': {
+      const meta = await getMeta();
+      const network = meta.network;
+      const vault = await vaultAddress(network);
+      const { server, cfg } = await net(network);
+      if (!(await w.vaultExists(server, cfg, vault))) return { collections: [], scanError: false, demo: (w.DEMO_NFT as Record<string, string>)[network] ?? null };
+      const key = `nfts:${network}:${vault}`;
+      const cached = ((await chrome.storage.local.get(key))[key] as { lastLedger: number; found: Record<string, number[]> } | undefined) ?? { lastLedger: 0, found: {} };
+      let scanError = false;
+      try {
+        const latest = (await server.getLatestLedger()).sequence;
+        let oldest = 0;
+        try {
+          oldest = ((await server.getHealth()) as { oldestLedger?: number }).oldestLedger ?? 0;
+        } catch {
+          oldest = 0;
+        }
+        let start = cached.lastLedger ? cached.lastLedger + 1 : latest - FIRST_SCAN_LEDGERS;
+        start = Math.max(start, latest - MAX_SCAN_LEDGERS, oldest + 1);
+        if (start <= latest) {
+          const found = (await w.discoverNfts(server, cfg, vault, { startLedger: start, endLedger: latest })) as Record<string, number[]>;
+          for (const [c, ids] of Object.entries(found)) cached.found[c] = [...new Set([...(cached.found[c] ?? []), ...ids])].slice(-200);
+          cached.lastLedger = latest;
+          await chrome.storage.local.set({ [key]: cached });
+        }
+      } catch {
+        scanError = true; // the RPC refused the event query; added collections still load
+      }
+      const demo = (w.DEMO_NFT as Record<string, string>)[network] ?? null;
+      const added = meta.nftCollections[network] ?? [];
+      const contracts = [...new Set([...(demo ? [demo] : []), ...added, ...Object.keys(cached.found)])].slice(0, 20);
+      const results = await Promise.all(contracts.map((c) => w.nftCollection(server, cfg, c, vault, cached.found[c] ?? []).catch(() => null)));
+      const collections = results
+        .map((r, i) => (r ? { ...(r as object), added: added.includes(contracts[i]), demo: contracts[i] === demo } : null))
+        .filter((r): r is NonNullable<typeof r> => Boolean(r) && ((r as { tokens: unknown[] }).tokens.length > 0 || (r as { added: boolean }).added || (r as { demo: boolean }).demo));
+      return { collections, scanError, demo };
+    }
+
+    case 'addNftCollection': {
+      const meta = await getMeta();
+      const network = meta.network;
+      const contract = req.contract.trim();
+      if (!StrKey.isValidContract(contract)) throw new Error('an NFT collection is a contract address (C...)');
+      const vault = await vaultAddress(network);
+      const { server, cfg } = await net(network);
+      const col = await w.nftCollection(server, cfg, contract, vault);
+      if (!col) throw new Error('this contract does not answer like an NFT collection (name and a u32 balance)');
+      const list = meta.nftCollections[network] ?? [];
+      if (!list.includes(contract)) await setMeta({ nftCollections: { ...meta.nftCollections, [network]: [...list, contract] } });
+      return true;
+    }
+
+    case 'removeNftCollection': {
+      const meta = await getMeta();
+      const list = (meta.nftCollections[meta.network] ?? []).filter((c) => c !== req.contract);
+      await setMeta({ nftCollections: { ...meta.nftCollections, [meta.network]: list } });
+      return true;
+    }
+
+    case 'mintDemoNft': {
+      const meta = await getMeta();
+      const network = meta.network;
+      const demo = (w.DEMO_NFT as Record<string, string>)[network];
+      if (!demo) throw new Error('the demo collection is only on testnet');
+      const { courier, vk } = await keysFor(network);
+      const vault = await vaultAddress(network);
+      const { server, cfg } = await net(network);
+      const prep = await w.prepareDappCall(server, cfg, { courierPub: courier.publicKey(), vault, func: w.nftCall(demo, 'mint', [new Address(vault).toScVal()]) });
+      const { hash } = await w.sendPreparedVaultTx(server, cfg, { courier, vault, mlDsaSecret: vk.secretKey, hostFnXdr: prep.hostFnXdr, authXdr: prep.authXdr });
+      await pushHistory(network, { at: Date.now(), kind: 'send', hash, summary: 'Minted a STEQ Lattice demo NFT into your vault', ok: true });
+      return hash;
+    }
+
+    case 'prepareNftSend': {
+      const meta = await getMeta();
+      const network = meta.network;
+      const { courier } = await keysFor(network);
+      const { server, cfg } = await net(network);
+      const vault = await vaultAddress(network);
+      const to = req.to.trim();
+      if (!StrKey.isValidEd25519PublicKey(to) && !StrKey.isValidContract(to)) throw new Error('not a valid Stellar address (G... or C...)');
+      if (to === vault) throw new Error('that is your own vault');
+      const tokenId = Number(req.tokenId);
+      if (!Number.isInteger(tokenId) || tokenId < 0) throw new Error('invalid token id');
+      const warnings: string[] = [];
+      const contact = meta.contacts.find((c) => c.address === to);
+      const toCourier = to === courier.publicKey();
+      if (!toCourier && !contact && !meta.sentTo[network].includes(to)) warnings.push('You have never sent to this address. Check the first and last characters.');
+      {
+        const cache = await readIncoming(network, vault);
+        const twin = knownAddresses(meta, network, cache, [vault, courier.publicKey()]).find((k) => lookalike(k, to));
+        if (twin) warnings.unshift(`Danger: this address starts and ends like ${short(twin)}, an address you used before, but it is a different address. This is how address-poisoning scams work.`);
+      }
+      if (toCourier) warnings.push('Your courier is an Ed25519 account: an NFT there is not protected by ML-DSA-65.');
+      const func = w.nftCall(req.contract, 'transfer', [new Address(vault).toScVal(), new Address(to).toScVal(), xdr.ScVal.scvU32(tokenId)]);
+      const prep = await w.prepareDappCall(server, cfg, { courierPub: courier.publicKey(), vault, func });
+      const label = String(req.name ?? 'NFT').slice(0, 60);
+      const id = crypto.randomUUID();
+      pending.set(id, {
+        kind: 'nft',
+        summary: `Sent ${label} #${tokenId} to ${to}`,
+        ttlMs: SEND_TTL_MS,
+        network,
+        vault,
+        to,
+        code: label,
+        amount: '1',
+        hostFnXdr: prep.hostFnXdr,
+        authXdr: prep.authXdr,
+        createdAt: Date.now(),
+      });
+      const assets = w.knownAssets(cfg) as { code: string; sac: string; decimals: number }[];
+      return {
+        id,
+        to,
+        contactName: contact?.name,
+        calls: prettyCalls(prep.calls as Decoded[], assets, vault, null, courier.publicKey()),
+        feeXlm: fmt(prep.feeStroops as bigint),
+        warnings,
+      };
+    }
+
+    case 'confirmNftSend': {
+      const p = pending.get(req.id);
+      pending.delete(req.id);
+      if (!p || p.kind !== 'nft' || Date.now() - p.createdAt > p.ttlMs) throw new Error('this preview expired, review the transfer again');
+      const meta = await getMeta();
+      if (meta.network !== p.network) throw new Error('the network changed, review the transfer again');
+      const { courier, vk } = await keysFor(p.network);
+      const { server, cfg } = await net(p.network);
+      const { hash } = await w.sendPreparedVaultTx(server, cfg, { courier, vault: p.vault, mlDsaSecret: vk.secretKey, hostFnXdr: p.hostFnXdr, authXdr: p.authXdr });
+      const fresh = await getMeta();
+      if (!fresh.sentTo[p.network].includes(p.to)) await setMeta({ sentTo: { ...fresh.sentTo, [p.network]: [...fresh.sentTo[p.network], p.to] } });
+      await pushHistory(p.network, { at: Date.now(), kind: 'send', hash, summary: p.summary, ok: true });
+      return hash;
+    }
+
     case 'listContacts': {
       return (await getMeta()).contacts;
     }
@@ -1376,6 +1522,11 @@ const NEEDS_UNLOCK = new Set<Request['type']>([
   'removeContact',
   'dappPrepare',
   'dappDecide',
+  'nfts',
+  'addNftCollection',
+  'mintDemoNft',
+  'prepareNftSend',
+  'confirmNftSend',
 ]);
 
 chrome.runtime.onMessage.addListener((req: Request | { type: 'dapp'; method: string; params: Record<string, unknown> }, sender, sendResponse: (r: Reply & { code?: number }) => void) => {

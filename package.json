@@ -1,6 +1,6 @@
 {
   "name": "steq-wallet",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "description": "STEQ: a post-quantum Stellar wallet. Funds live in a Soroban smart account that only accepts ML-DSA-65 signatures.",
@@ -16,6 +16,8 @@
     "smoke:phoenix": "node scripts/smoke-dex.mjs phoenix",
     "e2e:testnet": "node scripts/e2e.mjs testnet",
     "e2e:dapp": "node scripts/e2e-dapp.mjs",
+    "deploy:demo-nft": "node scripts/deploy-demo-nft.mjs",
+    "e2e:nft": "node scripts/e2e-nft.mjs",
     "ext:dev": "vite build --config extension/vite.bg.config.ts && vite build --config extension/vite.config.ts --watch",
     "ext:build": "vite build --config extension/vite.config.ts && vite build --config extension/vite.bg.config.ts && vite build --config extension/vite.dapp.config.ts --mode content && vite build --config extension/vite.dapp.config.ts --mode inpage",
     "test": "vitest run"

@@ -8,13 +8,15 @@ export function Send({
   explorer,
   onClose,
   onSent,
+  initialCode,
 }: {
   assets: AssetBalance[];
   explorer: string;
   onClose: () => void;
   onSent: () => void;
+  initialCode?: string;
 }) {
-  const [code, setCode] = useState(assets[0]?.code ?? 'XLM');
+  const [code, setCode] = useState(initialCode ?? assets[0]?.code ?? 'XLM');
   const [to, setTo] = useState('');
   const [amount, setAmount] = useState('');
   const [preview, setPreview] = useState<SendPreview | null>(null);

@@ -143,16 +143,19 @@ export function Swap({
   network,
   onClose,
   onSwapped,
+  initialFrom,
 }: {
   assets: AssetBalance[];
   explorer: string;
   network: string;
   onClose: () => void;
   onSwapped: () => void;
+  initialFrom?: string;
 }) {
   const codes = assets.map((a) => a.code);
-  const [from, setFrom] = useState(codes[0] ?? 'XLM');
-  const [to, setTo] = useState(codes.find((c) => c !== (codes[0] ?? 'XLM')) ?? 'USDC');
+  const first = initialFrom && codes.includes(initialFrom) ? initialFrom : (codes[0] ?? 'XLM');
+  const [from, setFrom] = useState(first);
+  const [to, setTo] = useState(first === 'XLM' ? (codes.find((c) => c !== 'XLM') ?? 'USDC') : 'XLM');
   const [amount, setAmount] = useState('');
   const [bps, setBps] = useState(50);
   const [preview, setPreview] = useState<SwapPreview | null>(null);

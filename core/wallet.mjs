@@ -882,3 +882,96 @@ function simulationError(sim) {
   }
   return raw.split('\n')[0].slice(0, 200);
 }
+
+// ---------- NFTs (SEP-50 / OpenZeppelin NonFungibleToken interface) ----------
+
+/** The testnet demo collection (contracts/demo-nft), shown to every testnet wallet. */
+export const DEMO_NFT = { testnet: 'CDMIZSNBHLDNMLFGGPZDQWY4ER2JIA2SRVEQFAPUASEQ7LO74GMKRHAK' };
+const MAX_NFTS_PER_COLLECTION = 50;
+
+/**
+ * What `owner` holds in one NFT contract: name, symbol, balance and token ids with
+ * their metadata URIs. Token ids come from the enumerable `get_owner_token_id`;
+ * for contracts without it, ids seen in recent transfer events (`hintIds`) are
+ * checked one by one with `owner_of`. Returns null if this is not an NFT contract.
+ */
+export async function nftCollection(server, cfg, contract, owner, hintIds = []) {
+  const ownerVal = Address.fromString(owner).toScVal();
+  let name;
+  let symbol;
+  let balance;
+  try {
+    [name, symbol, balance] = await Promise.all([
+      readCall(server, cfg, contract, 'name'),
+      readCall(server, cfg, contract, 'symbol').catch(() => ''),
+      readCall(server, cfg, contract, 'balance', [ownerVal]),
+    ]);
+  } catch {
+    return null;
+  }
+  // a fungible token also has balance(); NFT balances are u32 counts
+  if (typeof balance !== 'number') return null;
+  const ids = [];
+  const want = Math.min(balance, MAX_NFTS_PER_COLLECTION);
+  let enumerable = want > 0;
+  for (let i = 0; i < want && enumerable; i++) {
+    try {
+      ids.push(Number(await readCall(server, cfg, contract, 'get_owner_token_id', [ownerVal, nativeToScVal(i, { type: 'u32' })])));
+    } catch {
+      enumerable = false;
+    }
+  }
+  if (!enumerable) {
+    ids.length = 0;
+    for (const id of [...new Set(hintIds)].slice(0, MAX_NFTS_PER_COLLECTION)) {
+      try {
+        if ((await readCall(server, cfg, contract, 'owner_of', [nativeToScVal(id, { type: 'u32' })])) === owner) ids.push(id);
+      } catch {
+        // burned or not an id of this contract
+      }
+    }
+  }
+  const tokens = await Promise.all(
+    ids.map(async (id) => ({
+      id,
+      uri: await readCall(server, cfg, contract, 'token_uri', [nativeToScVal(id, { type: 'u32' })]).catch(() => null),
+    })),
+  );
+  return { contract, name: String(name), symbol: String(symbol ?? ''), balance, enumerable, tokens };
+}
+
+/**
+ * NFT contracts that sent or minted tokens to `owner` in a ledger range, from
+ * contract events: ("transfer", from, owner) or ("mint", owner) with a u32 token id
+ * as data. Fungible transfers (i128 amounts) are ignored. Returns { contract: [ids] }.
+ */
+export async function discoverNfts(server, cfg, owner, { startLedger, endLedger }) {
+  const to = Address.fromString(owner).toScVal().toXDR('base64');
+  const filters = [
+    { type: 'contract', topics: [[xdr.ScVal.scvSymbol('transfer').toXDR('base64'), '*', to]] },
+    { type: 'contract', topics: [[xdr.ScVal.scvSymbol('mint').toXDR('base64'), to]] },
+  ];
+  const found = {};
+  for (let from = startLedger; from <= endLedger; from += EVENTS_CHUNK) {
+    const end = Math.min(from + EVENTS_CHUNK - 1, endLedger);
+    let cursor;
+    for (let page = 0; page < 5; page++) {
+      const res = cursor ? await server.getEvents({ filters, cursor, limit: 100 }) : await server.getEvents({ startLedger: from, endLedger: end + 1, filters, limit: 100 });
+      for (const ev of res.events ?? []) {
+        if (ev.ledger > end) continue;
+        if (ev.value?.type !== 'scvU32') continue;
+        const id = Number(scValToNative(ev.value));
+        const c = String(ev.contractId);
+        (found[c] ??= []).push(id);
+      }
+      if (!res.events || res.events.length < 100) break;
+      cursor = res.cursor;
+    }
+  }
+  return found;
+}
+
+/** The host function for an NFT contract call made by the vault (transfer or mint). */
+export function nftCall(contract, fn, args) {
+  return Operation.invokeContractFunction({ contract, function: fn, args }).body.invokeHostFunctionOp.hostFunction;
+}

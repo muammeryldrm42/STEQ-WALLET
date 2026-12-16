@@ -1,0 +1,18 @@
+{
+  "network": "testnet",
+  "collection": "CDMIZSNBHLDNMLFGGPZDQWY4ER2JIA2SRVEQFAPUASEQ7LO74GMKRHAK",
+  "at": "2026-12-16T11:19:10.876Z",
+  "tx": {
+    "deploy_vault": "67e3c5094245f3723de08f9028875fc48f71e00004c16ef7af75fcbf48773d64",
+    "mint_1": "44a321c00349dabbf026d6afcf09b69e21dc4ab22b80c0289efdb7826f8a9e2b",
+    "mint_2": "adb63f47c18b6052dab9ca7b8782d92e8ebbbc0df41dd75cc51e52bb461c95d0",
+    "mint_3": "8afd99c837ce128bd238b7922ec1560f89135ecbcddba36163b382a30f51d239",
+    "nft_transfer": "b98ebd2e139bb1240bab3bc663d05464b90cdc06f5b139a26d035d8bea08c1cc"
+  },
+  "checks": {
+    "read": "STEQ Lattice (LATTICE): #0, #1, #2, metadata and SVG artwork decoded from the on-chain token_uri",
+    "discovery": "the collection and all 3 ids were found from mint events alone",
+    "transfer": "token #0 moved from the vault to GA67E7RAB7YTKF2LPKQJ22JMPRRGISJ3WRFWBDTFGUM6LZPD3DELHPZU"
+  },
+  "vault": "CAXY62V4YSJPKG4TNTY3MWAZ4AQXCZ6LQJEKM64QA57ZEIPKZHTBLLOU"
+}

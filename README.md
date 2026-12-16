@@ -130,6 +130,21 @@ The same run checks a SEP-53 signature against `public_key()` (and that a change
 
 Honest limits: many dApps still assume a `G...` account (they load the account from Horizon or use it as the transaction source). Those will not work with a contract wallet until they support smart accounts; dApps that build Soroban contract calls and accept `C...` addresses do.
 
+## NFTs
+
+The NFTs tab shows what the vault holds in any SEP-50 style collection and sends it with an ML-DSA-65 signature. So it can be tried without an outside project, the repository ships a small testnet collection, [`contracts/demo-nft`](contracts/demo-nft/src/lib.rs) (**STEQ Lattice**, `CDMIZSNB…KRHAK`): anyone can mint up to 10 tokens to themselves, and the recipient authorizes the mint, so a mint into a vault is itself ML-DSA-65 signed. It is fully on chain: `token_uri` draws the artwork (a lattice generated from the token id, as SVG) and builds the metadata inside the contract, and returns both as a `data:` URI, so no website or server is involved. On testnet the NFTs tab has a **Mint a demo NFT** button.
+
+`npm run e2e:nft` runs the whole flow with fresh keys (record: `deployments/testnet-nft.json`):
+
+| Step (testnet) | Transaction |
+| --- | --- |
+| Demo collection deployed (`npm run deploy:demo-nft`) | [`95a313d6…1f29`](https://stellar.expert/explorer/testnet/tx/95a313d65ecb9090e1ed14053cdaacdd3b9a0b63209006013a7083d201181f29) |
+| Vault deployed | [`67e3c509…3d64`](https://stellar.expert/explorer/testnet/tx/67e3c5094245f3723de08f9028875fc48f71e00004c16ef7af75fcbf48773d64) |
+| NFT minted into the vault, mint authorized with ML-DSA-65 | [`44a321c0…9e2b`](https://stellar.expert/explorer/testnet/tx/44a321c00349dabbf026d6afcf09b69e21dc4ab22b80c0289efdb7826f8a9e2b) |
+| NFT sent out of the vault, signed with ML-DSA-65 | [`b98ebd2e…c1cc`](https://stellar.expert/explorer/testnet/tx/b98ebd2e139bb1240bab3bc663d05464b90cdc06f5b139a26d035d8bea08c1cc) |
+
+The same run reads the collection through `get_owner_token_id` and `token_uri`, decodes the on-chain metadata and SVG (a sample is saved as `deployments/testnet-nft-sample.svg`), and finds the collection again from mint events alone.
+
 ## Live on testnet
 
 | What | Value |
@@ -219,7 +234,7 @@ npm ci
 npm run e2e:testnet
 ```
 
-`npm run e2e:dapp` does the same for the dApp interface (signTransaction, signAuthEntry, signMessage and the refusals), also on testnet with fresh keys and no secrets.
+`npm run e2e:nft` does the same for NFTs (mint into a vault, read, discover from events, send). `npm run e2e:dapp` does the same for the dApp interface (signTransaction, signAuthEntry, signMessage and the refusals), also on testnet with fresh keys and no secrets.
 
 That first command runs the whole flow above against the live testnet factory with fresh keys: derive an ML-DSA-65 key, deploy a vault, fund it, move XLM out with an ML-DSA signature, then check that a replay and a forged signature are both refused, and finally swap 5 XLM to USDC on Soroswap from the vault. No secrets or environment variables are needed.
 
@@ -275,13 +290,15 @@ On Vercel: import the repository, set **Root Directory** to `site`, keep the Nex
 - **Settings (gear icon):** seed phrase reveal (password), auto-lock, address book, connected sites, network, courier rotation and USDC receiving, contract addresses and version, and a wallet reset that needs the password plus typing RESET.
 - **Address book:** save addresses with a name (Settings, or right after a send). The Send screen picks from it and shows the contact's name on the review. Saved contacts skip the first-time warning, and a new address that starts and ends like a saved contact is refused when saving and flagged in red when sending to it.
 - **dApps:** see [Connect to dApps](#connect-to-dapps-sep-43). Approval window per request, connected sites in Settings.
+- **Token pages:** tap any asset for its own screen: price chart (24H / 7D / 30D, with a hover readout), 24h change, volume and liquidity, the token contract and issuer with explorer links, your vault and courier balances, Send / Receive / Swap already set to that token, and your activity in it. The chart is built from trades on the Stellar network itself (Horizon trade aggregations over the order books and classic liquidity pools), priced in USD through the token/USDC pair, or token/XLM x XLM/USDC when that pair trades more. No price API and no key. Tokens that exist only as contracts have no such trade history and say so; testnet shows no chart, because its trades are play money.
+- **NFTs:** a gallery of the NFTs in your vault (SEP-50 / OpenZeppelin `NonFungibleToken` contracts). Collections are found from `transfer` and `mint` events to the vault, or added by contract address; token ids come from the enumerable `get_owner_token_id`, metadata and images from `token_uri`. Sending an NFT is a vault call signed with ML-DSA-65, with the same decoded review as a payment. See [NFTs](#nfts).
 - **Swaps:** through the [Soroswap](https://soroswap.finance) router (`swap_exact_tokens_for_tokens`), the [Aquarius](https://aqua.network) router (`swap_chained`, mainnet) or the [Phoenix](https://www.phoenix-hub.io) multihop contract (`swap`, mainnet), straight from the vault. All three are called directly (no API key, no backend). The quote asks each of them for the direct pair and for one hop through XLM or USDC, and keeps the single best route; a route never mixes protocols. The vault signs one ML-DSA-65 authorization that covers the router call and the token transfer into the pool; the review screen shows the protocol, the route and both calls, decoded.
   - Max slippage: 0.1%, 0.5% (default) or 1%, or a custom value up to 5%. Above 1% the wallet warns. The last choice is remembered. The minimum output is enforced on chain by the router, so a worse price fails instead of filling.
   - A quote is valid for 30 seconds, then the button turns into **Refresh quote**. The signed authorization itself expires after about 5 minutes (60 ledgers) and the router call carries a 5 minute deadline.
   - Price impact is measured against a quote for 1/1000 of the amount. Above 1% it is flagged; above 5% you must tick a confirmation box.
   - **Price guard (mainnet):** the pool price is checked against the median of Reflector, RedStone and Chainlink. Each feed has a freshness limit (Reflector 30 minutes; RedStone and Chainlink 26 hours, because their stablecoin feeds only update on a 0.5% move or once a day); stale feeds are dropped and shown crossed out. More than 2% below the median, or oracles disagreeing with each other by more than 2%, needs a confirmation tick. Fewer than two fresh feeds for a token is called out. A token without any oracle feed (AQUA) is swapped without the check, and the review says so. Testnet has no oracles.
   - **Tokens and routes:** mainnet XLM, USDC, EURC, AQUA, USTRY, BLND, BLNT, DAWG, XTAR, CARBON, LIBRE, USDT0, PYUSD, USDY, USDGLO, USDx, yUSDC, yXLM, CETES, BTC, ETH, XRP, VELO, SHX and XRF; testnet XLM, USDC and Soroswap's test tokens EURC, XTAR and XRP. The mainnet tokens come from Soroswap's official token list (v1.6.3, 57 tokens). Each one was checked on mainnet with a 50 XLM round trip (XLM to the token and back) through the best of Soroswap and Aquarius, and only tokens that gave back at least 85% were added. Tokens such as USDT0, PYUSD, BTC and ETH have no usable Soroswap pool and trade through Aquarius only. BTC, ETH and XRP here are wrapped classic assets from their named issuers, priced against the real asset by the oracles, so a depeg shows up as a warning. SODAX stock tokens use a separate cross-chain system and are out of scope. The review shows the route (for example `XLM → USDC → USDT0` on Aquarius). The token picker has search and accepts a pasted contract address; the asset list hides tokens with no balance until you ask for all of them.
-- **Strict CSP:** no remote code, fonts bundled locally, network access limited to the Stellar RPC and friendbot hosts. The content script and `inpage.js` are about 1 KB each and only pass messages.
+- **Strict CSP:** no remote code (scripts only from the package), fonts bundled locally. Host permissions are limited to the Stellar RPC servers, Horizon and friendbot; images and NFT metadata may load from any https host, because NFT contracts point to their own. The content script and `inpage.js` are about 1 KB each and only pass messages.
 - **RPC load:** balances for all tokens come from one `getLedgerEntries` request per address (account entry, trustlines and token balance entries) instead of one simulation per token. Public RPCs answer bursts with HTTP 429, so requests run at most four at a time, a 429 or 5xx is retried with backoff, and mainnet falls back across six public endpoints that need no API key (sorobanrpc.com, Lightsail, OnFinality, Gateway.fm, Creit Tech, Ankr), each checked with balance reads, simulations, oracle reads and event queries.
 - **Prices:** USD values come from the Reflector oracle on mainnet. Testnet tokens are labelled "test asset" instead of showing a made-up price.
 
@@ -289,7 +306,7 @@ On Vercel: import the repository, set **Root Directory** to `site`, keep the Nex
 
 `npm test` runs 10 JavaScript tests: BIP39 phrases, SEP-0005 courier keys against the official test vectors, deterministic ML-DSA-65 vault keys, the `steq/v1` context, and the encrypted key store (wrong password, tampering, short passwords).
 
-`cargo test` runs 25 tests:
+`cargo test` runs 29 tests (4 of them for the demo NFT collection):
 
 - **Vault (20):** valid signatures pass; signatures from another key, over another payload, without the `steq/v1` context, or all zeros are refused; a signature produced by `@noble/post-quantum` (the library the extension uses) verifies in the Soroban host; real signed authorization entries move tokens out of the vault, and replays, changed amounts, changed recipients and forged keys are refused; `rotate_key` and `upgrade` require the vault's own signature; property tests check random payloads and every single-bit flip of a signature.
 - **Factory (5):** deterministic addresses, one vault per key, no authorization needed to deploy, stored wasm hash.
@@ -301,6 +318,7 @@ Measured cost of `__check_auth`: about **2.57M CPU instructions** per signature,
 ```
 contracts/vault     ML-DSA-65 custom account (Rust, soroban-sdk 30)
 contracts/factory   vault deployer
+contracts/demo-nft  testnet demo NFT collection for the gallery (SEP-50 style)
 core/               keys, encryption, signing and wallet operations shared by scripts and the extension
 extension/          Chrome extension (Manifest V3, React, Tailwind)
 scripts/            deploy, end-to-end tests (protocol, dApp), mainnet smoke tests, test-vector generator
@@ -322,6 +340,7 @@ Honest list of what exists today and what does not:
 - [x] Phoenix as a third swap protocol: quotes for every pair, ML-DSA-65 signed Phoenix swaps from a vault on mainnet (`npm run smoke:phoenix`). Phoenix's pools cover XLM/USDC, XLM/EURC and USDx; it wins a quote only when its pool pays more.
 - [x] dApp connection (SEP-43 `window.steq`, Stellar Wallets Kit module, approval window, connected sites), tested on testnet from Node (`npm run e2e:dapp`) and in Chrome through the `/demo` page. Not yet tried against third-party dApps.
 - [x] Address book with lookalike protection.
+- [x] Token pages with price charts built from on-network trades (Horizon) and an NFT gallery with ML-DSA-65 signed NFT sends, tested on testnet (`npm run e2e:nft`). No SEP-50 collection on mainnet has been tried yet.
 - [x] Mainnet deployment: factory live, vault deploy, ML-DSA-65 transfer, replay refusal and Soroswap swaps verified on mainnet with small amounts
 - [ ] Chrome Web Store listing: package, listing text, permission justifications, screenshots and a privacy policy (`site/app/privacy`) are ready in `store/`; not published yet
 - [x] Incoming transfers in the Activity tab, read from token transfer events (Protocol 23 makes classic payments emit them too, so exchange deposits to the courier appear). Public RPCs keep about 7 days of events and refuse large ranges, so the wallet scans in small chunks, starts about a day back on first use and caches what it found per vault.

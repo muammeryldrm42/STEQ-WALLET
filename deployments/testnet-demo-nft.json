@@ -1,0 +1,10 @@
+{
+  "network": "testnet",
+  "at": "2026-12-16T11:18:47.096Z",
+  "wasm_hash": "597dec920df425a55f9aa20ae8e2d49694e1ec1fc31d8e0f8d022a63376817d9",
+  "tx": {
+    "upload": "0cf9961673fedd755e473f1afd7d6622ce645651e102c5b41542ca34ba26b1aa",
+    "create": "95a313d65ecb9090e1ed14053cdaacdd3b9a0b63209006013a7083d201181f29"
+  },
+  "contract": "CDMIZSNBHLDNMLFGGPZDQWY4ER2JIA2SRVEQFAPUASEQ7LO74GMKRHAK"
+}

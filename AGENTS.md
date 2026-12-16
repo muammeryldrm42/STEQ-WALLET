@@ -21,6 +21,7 @@ npm ci
 npm test               # 10 JS tests: keys, SEP-0005 vectors, ML-DSA-65 derivation, encrypted key store
 npm run e2e:testnet    # live testnet: deploy a vault, ML-DSA-65 transfer, replay and forged-key refusals, Soroswap swap
 npm run e2e:dapp       # live testnet: SEP-43 signTransaction, signAuthEntry, signMessage and the refusals
+npm run e2e:nft        # live testnet: mint demo NFTs into a vault (ML-DSA-65), read, discover, send one
 npm run ext:build      # builds the extension into extension/dist
 ```
 
@@ -30,7 +31,7 @@ Contracts (optional):
 
 ```bash
 stellar contract build
-cargo test             # 25 tests (vault 20, factory 5)
+cargo test             # 29 tests (vault 20, factory 5, demo NFT 4)
 ```
 
 The committed `wasm/` files are byte-identical to a fresh build; CI checks the hashes.
@@ -57,6 +58,7 @@ Open `/demo` (on `http://localhost` the extension injects `window.steq` too). Co
 | --- | --- |
 | `contracts/vault/src/lib.rs` | ML-DSA-65 custom account: `__check_auth`, `public_key`, `rotate_key`, `upgrade` |
 | `contracts/factory/src/lib.rs` | deterministic vault deployer (one vault per public key) |
+| `contracts/demo-nft/src/lib.rs` | testnet demo NFT collection for the gallery |
 | `core/steq-core.mjs` | key derivation, auth-entry signing, SEP-53 messages, preimage signing |
 | `core/wallet.mjs` | balances, transfers, swaps (Soroswap, Aquarius, Phoenix), oracles, dApp call preparation |
 | `extension/src/background/index.ts` | service worker: the only place that holds keys; all request handlers |

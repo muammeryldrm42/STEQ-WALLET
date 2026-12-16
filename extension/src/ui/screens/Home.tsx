@@ -9,8 +9,10 @@ import { MoveFunds } from './MoveFunds';
 import { AccountButton, Accounts } from './Accounts';
 import { Settings } from './Settings';
 import { Activity, Assets, Security } from './Tabs';
+import { TokenDetail } from './TokenDetail';
+import { Nfts } from './Nfts';
 
-type Tab = 'assets' | 'activity' | 'security';
+type Tab = 'assets' | 'nfts' | 'activity' | 'security';
 
 async function openFullPage() {
   const url = chrome.runtime.getURL('desktop.html');
@@ -162,6 +164,8 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>('assets');
   const [modal, setModal] = useState<'send' | 'receive' | 'swap' | 'move' | null>(null);
+  const [detail, setDetail] = useState<string | null>(null);
+  const [preset, setPreset] = useState<string | undefined>(undefined);
   const [refreshKey, setRefreshKey] = useState(0);
   const [accountsOpen, setAccountsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -403,7 +407,7 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
   const tabs = (
     <div className="flex flex-col">
       <div className="flex gap-5 border-b border-line" role="tablist">
-        {(['assets', 'activity', 'security'] as const).map((t) => (
+        {(['assets', 'nfts', 'activity', 'security'] as const).map((t) => (
           <button
             key={t}
             type="button"
@@ -412,12 +416,13 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
             onClick={() => setTab(t)}
             className={`-mb-px border-b-2 pb-2.5 text-sm capitalize ${tab === t ? 'border-accent font-semibold text-ink' : 'border-transparent text-mute'}`}
           >
-            {t}
+            {t === 'nfts' ? 'NFTs' : t}
           </button>
         ))}
       </div>
       <div className="pt-2">
-        {tab === 'assets' && <Assets overview={overview} network={state.network} vaultOnly={vaultOnly} />}
+        {tab === 'assets' && <Assets overview={overview} network={state.network} vaultOnly={vaultOnly} onOpen={setDetail} />}
+        {tab === 'nfts' && <Nfts explorer={state.explorer} network={state.network} />}
         {tab === 'activity' && <Activity explorer={state.explorer} refreshKey={refreshKey} />}
         {tab === 'security' && (
           <Security
@@ -435,9 +440,36 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
 
   const modals = (
     <>
-      {modal === 'send' && <Send assets={overview.assets} explorer={state.explorer} onClose={() => setModal(null)} onSent={refresh} />}
+      {detail &&
+        (() => {
+          const a = overview.assets.find((x) => x.code === detail);
+          if (!a) return null;
+          const c = overview.courierAssets.find((x) => x.code === detail);
+          const open = (m: 'send' | 'swap' | 'receive') => {
+            setPreset(detail);
+            setDetail(null);
+            setModal(m);
+          };
+          return (
+            <TokenDetail
+              asset={a}
+              usdc={(() => {
+                const u = overview.assets.find((x) => x.code === 'USDC');
+                return u?.issuer ? { code: 'USDC', issuer: u.issuer } : null;
+              })()}
+              courierAmount={c ? c.amount : null}
+              network={state.network}
+              explorer={state.explorer}
+              onClose={() => setDetail(null)}
+              onSend={() => open('send')}
+              onSwap={() => open('swap')}
+              onReceive={() => open('receive')}
+            />
+          );
+        })()}
+      {modal === 'send' && <Send assets={overview.assets} explorer={state.explorer} initialCode={preset} onClose={() => (setModal(null), setPreset(undefined))} onSent={refresh} />}
       {modal === 'move' && <MoveFunds initial="toVault" vaultAssets={overview.assets} courier={overview.courier} explorer={state.explorer} onClose={() => setModal(null)} onDone={refresh} />}
-      {modal === 'swap' && <Swap assets={overview.assets} explorer={state.explorer} network={state.network} onClose={() => setModal(null)} onSwapped={refresh} />}
+      {modal === 'swap' && <Swap assets={overview.assets} explorer={state.explorer} network={state.network} initialFrom={preset} onClose={() => (setModal(null), setPreset(undefined))} onSwapped={refresh} />}
       {modal === 'receive' && <Receive vault={overview.vault} courier={overview.courier} onClose={() => setModal(null)} />}
     </>
   );

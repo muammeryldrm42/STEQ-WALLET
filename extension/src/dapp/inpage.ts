@@ -39,6 +39,8 @@ type Pending = { resolve: (v: unknown) => void; reject: (e: unknown) => void };
     getNetwork: () => request<{ network: string; networkPassphrase: string }>('getNetwork'),
     /** The vault's ML-DSA-65 public key (base64), the same one its public_key() returns on chain. */
     getPublicKey: () => request<{ publicKey: string; algorithm: 'ML-DSA-65' }>('getPublicKey'),
+    /** The courier (G...) that pays the vault's network fees. Connected sites only. */
+    getCourier: () => request<{ address: string }>('getCourier'),
     /**
      * Signs a Soroban contract call from the vault. Only the transaction's single
      * invokeHostFunction operation is used: STEQ simulates it again with its courier

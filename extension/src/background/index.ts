@@ -15,6 +15,7 @@ import { seal, open, MIN_PASSWORD_LENGTH } from '../../../core/crypto-box.mjs';
 import { connect, friendbot, networkConfig } from '../../../core/network.mjs';
 // @ts-expect-error JS module without types
 import * as w from '../../../core/wallet.mjs';
+import { bytesToHex } from '@noble/hashes/utils.js';
 import type { DappApproval, HistoryItem, NetworkName, Overview, Reply, Request, SendPreview, SwapPreview, WalletState } from '../lib/messages';
 import { COURIER_MIN_XLM, FACTORY } from '../lib/config';
 import { Address, StrKey, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
@@ -226,6 +227,8 @@ interface Incoming {
   to: string;
   code: string;
   amount: string;
+  /** the transaction was sent by this wallet (a swap's output, paid by a pool) */
+  own?: boolean;
 }
 interface IncomingCache {
   lastLedger: number;
@@ -234,7 +237,8 @@ interface IncomingCache {
 const FIRST_SCAN_LEDGERS = 17_280; // about one day
 const MAX_SCAN_LEDGERS = 34_560; // about two days per refresh, to keep public RPCs happy
 
-const incomingKey = (network: NetworkName, vault: string) => `incoming:${network}:${vault}`;
+// v2: items carry `own`; older caches are scanned again once.
+const incomingKey = (network: NetworkName, vault: string) => `incoming2:${network}:${vault}`;
 
 async function readIncoming(network: NetworkName, vault: string): Promise<IncomingCache | null> {
   const key = incomingKey(network, vault);
@@ -258,13 +262,14 @@ function incomingToHistory(items: Incoming[], vault: string, known: string[]): H
   return items.map((it) => {
     const twin = known.find((k) => lookalike(k, it.from));
     let warning: string | undefined;
-    if (twin) warning = `This sender imitates ${short(twin)} but is a different address. Possible address poisoning: never copy addresses from your history.`;
+    if (it.own) warning = undefined;
+    else if (twin) warning = `This sender imitates ${short(twin)} but is a different address. Possible address poisoning: never copy addresses from your history.`;
     else if (Number(it.amount) < 0.01 && !known.includes(it.from)) warning = 'Tiny transfer from an unknown address, often spam or address poisoning.';
     return {
       at: it.at,
       kind: 'receive',
       hash: it.hash,
-      summary: `Received ${it.amount} ${it.code} from ${it.from}`,
+      summary: it.own ? `Received ${it.amount} ${it.code} from ${it.from}, from your own swap` : `Received ${it.amount} ${it.code} from ${it.from}`,
       ok: true,
       to: it.to === vault ? 'vault' : 'courier',
       warning,
@@ -385,7 +390,7 @@ interface DappRequest {
   resolve: (v: unknown) => void;
   reject: (e: DappError) => void;
   /** set by dappPrepare, used by dappDecide */
-  prepared?: { hostFnXdr?: string; authXdr?: string[]; preimageXdr?: string; message?: string };
+  prepared?: { hostFnXdr?: string; authXdr?: string[]; preimageXdr?: string; message?: string; summary?: string };
 }
 const dappRequests = new Map<string, DappRequest>();
 const DAPP_TTL_MS = 5 * 60_000;
@@ -484,6 +489,12 @@ async function handleDapp(origin: string, method: string, params: Record<string,
       if (!pk) throw new DappError(-2, 'could not read the vault public key');
       return { publicKey: btoa(String.fromCharCode(...new Uint8Array(pk))), algorithm: 'ML-DSA-65' };
     }
+    case 'getCourier': {
+      // The courier pays the fee of every vault transaction, so it is already public on
+      // chain next to the vault; connected sites may read it (the demo sends to it).
+      if (!(await unlockedPhrase())) throw new DappError(USER_REJECTED, 'unlock STEQ first');
+      return { address: (await keysFor(network)).courier.publicKey() };
+    }
     case 'signTransaction':
     case 'signAuthEntry':
     case 'signMessage': {
@@ -536,11 +547,12 @@ async function prepareDapp(r: DappRequest): Promise<DappApproval> {
     const ops = 'operations' in tx ? tx.operations : [];
     if (ops.length !== 1 || ops[0].type !== 'invokeHostFunction') throw new Error('STEQ signs one Soroban contract call per transaction');
     const prep = await w.prepareDappCall(server, cfg, { courierPub: courier.publicKey(), vault, func: (ops[0] as { func: unknown }).func });
-    r.prepared = { hostFnXdr: prep.hostFnXdr, authXdr: prep.authXdr };
+    const calls = decorate(prep.calls as Decoded[]);
+    r.prepared = { hostFnXdr: prep.hostFnXdr, authXdr: prep.authXdr, summary: calls[0]?.trim() };
     const warnings: string[] = [];
     if (!prep.calls.length) warnings.push('This call needs no authorization from your vault. Only the courier pays the network fee.');
     warnings.push('STEQ replaces the transaction source with your courier, which pays the fee. The site gets back a transaction ready to submit.');
-    return { ...base, calls: decorate(prep.calls as Decoded[]), feeXlm: fmt(prep.feeStroops as bigint), warnings };
+    return { ...base, calls, feeXlm: fmt(prep.feeStroops as bigint), warnings };
   }
   // signAuthEntry
   let preimage;
@@ -585,6 +597,23 @@ async function executeDapp(r: DappRequest): Promise<unknown> {
       return { signedMessage: b64(signVaultMessage(r.prepared!.message!, vk.secretKey) as Uint8Array), signerAddress: vault };
     case 'signTransaction': {
       const signedTxXdr = (await w.signVaultTxXdr(server, cfg, { courier, vault, mlDsaSecret: vk.secretKey, hostFnXdr: r.prepared!.hostFnXdr, authXdr: r.prepared!.authXdr })) as string;
+      // The site submits it, so the wallet never sees the result: record what was signed and
+      // its hash, which the explorer link resolves once the site has sent it.
+      const signedTx = TransactionBuilder.fromXDR(signedTxXdr, cfg.passphrase);
+      const host = (() => {
+        try {
+          return new URL(r.origin).host;
+        } catch {
+          return r.origin;
+        }
+      })();
+      await pushHistory(r.network, {
+        at: Date.now(),
+        kind: 'dapp',
+        hash: bytesToHex(signedTx.hash()),
+        summary: `Signed for ${host}: ${r.prepared!.summary ?? 'a contract call'}`,
+        ok: true,
+      });
       return { signedTxXdr, signerAddress: vault };
     }
     case 'signAuthEntry': {

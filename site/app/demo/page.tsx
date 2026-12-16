@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { Address, Asset, Keypair, Operation, TransactionBuilder, nativeToScVal, rpc } from '@stellar/stellar-sdk';
+import { Address, Asset, Keypair, Operation, TransactionBuilder, nativeToScVal, rpc, scValToNative } from '@stellar/stellar-sdk';
 import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { utf8ToBytes } from '@noble/hashes/utils.js';
@@ -16,6 +16,21 @@ const EXPERT: Record<string, string> = {
   TESTNET: 'https://stellar.expert/explorer/testnet',
 };
 const b64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+const xlmText = (u: bigint) => (Number(u) / 1e7).toLocaleString('en-US', { maximumFractionDigits: 7 });
+
+/** XLM balance of a G or C address, read with a simulated balance() call. */
+async function xlmBalance(server: rpc.Server, passphrase: string, holder: string): Promise<bigint> {
+  const xlm = Asset.native().contractId(passphrase);
+  const source = new (await import('@stellar/stellar-sdk')).Account(Keypair.random().publicKey(), '0');
+  const tx = new TransactionBuilder(source, { fee: '100', networkPassphrase: passphrase })
+    .addOperation(Operation.invokeContractFunction({ contract: xlm, function: 'balance', args: [Address.fromString(holder).toScVal()] }))
+    .setTimeout(30)
+    .build();
+  const sim = await server.simulateTransaction(tx);
+  if (!('result' in sim) || !sim.result) return 0n;
+  return BigInt(scValToNative(sim.result.retval) as bigint);
+}
 
 type Kit = typeof import('@creit.tech/stellar-wallets-kit').StellarWalletsKit;
 
@@ -28,6 +43,7 @@ export default function Demo() {
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState('Sign in to the STEQ demo');
   const [to, setTo] = useState('');
+  const [courier, setCourier] = useState<string | null>(null);
   const [amount, setAmount] = useState('0.1');
 
   const push = (ok: boolean, text: string, link?: string) => setLog((l) => [{ ok, text, link }, ...l]);
@@ -59,7 +75,16 @@ export default function Demo() {
       const n = await kit.getNetwork();
       setAddress(address);
       setNet(n);
-      setTo((t) => t || address);
+      // Default recipient: the courier, the user's own fee-paying G account, so the funds
+      // stay theirs and both balances visibly move. Falls back to the vault itself.
+      let c: string | null = null;
+      try {
+        c = (await (await waitForSteq())!.getCourier()).address;
+      } catch {
+        c = null;
+      }
+      setCourier(c);
+      setTo((t) => t || c || address);
       push(true, `Connected through Stellar Wallets Kit: ${address} on ${n.network}`);
     });
 
@@ -97,15 +122,26 @@ export default function Demo() {
         )
         .setTimeout(300)
         .build();
-      const { signedTxXdr } = await kit.signTransaction(tx.toXDR(), { networkPassphrase: net.networkPassphrase, address });
       const server = new rpc.Server(RPC[net.network]);
+      const watch = [...new Set([address, to, ...(courier ? [courier] : [])])];
+      const before = await Promise.all(watch.map((a) => xlmBalance(server, net.networkPassphrase, a)));
+      const { signedTxXdr } = await kit.signTransaction(tx.toXDR(), { networkPassphrase: net.networkPassphrase, address });
       const signed = TransactionBuilder.fromXDR(signedTxXdr, net.networkPassphrase);
       const sent = await server.sendTransaction(signed);
       if (sent.status === 'ERROR') throw new Error('the network refused the transaction');
       for (let i = 0; i < 30; i++) {
         const r = await server.getTransaction(sent.hash);
         if (r.status === 'SUCCESS') {
-          push(true, `${amount} XLM sent from the vault, signed with ML-DSA-65`, `${EXPERT[net.network]}/tx/${sent.hash}`);
+          const after = await Promise.all(watch.map((a) => xlmBalance(server, net.networkPassphrase, a)));
+          const label = (a: string) => (a === address ? 'Vault' : a === courier ? 'Courier' : `Recipient ${short(a)}`);
+          const lines = watch.map((a, i) => `${label(a)}: ${xlmText(before[i])} → ${xlmText(after[i])} XLM`);
+          const note =
+            to === address
+              ? ' The vault paid itself, so its balance stays the same.'
+              : courier && watch.includes(courier)
+                ? ' The courier also paid the network fee.'
+                : '';
+          push(true, `${amount} XLM sent from the vault to ${to === address ? 'itself' : to === courier ? 'your courier' : short(to)}, signed with ML-DSA-65. ${lines.join(' · ')}.${note}`, `${EXPERT[net.network]}/tx/${sent.hash}`);
           return;
         }
         if (r.status === 'FAILED') throw new Error(`transaction failed: ${sent.hash}`);
@@ -157,11 +193,26 @@ export default function Demo() {
       <section className="flex flex-col gap-3 rounded-2xl border border-black/10 bg-white p-6">
         <h2 className="font-display text-lg font-semibold">3. Send XLM from the vault (signTransaction)</h2>
         <input className={`${input} font-mono text-[12.5px]`} value={to} onChange={(e) => setTo(e.target.value.trim())} placeholder="G... or C... recipient" aria-label="Recipient" />
+        {address && (
+          <div className="flex flex-wrap gap-2 text-[13px]">
+            {courier && (
+              <button type="button" onClick={() => setTo(courier)} className={`rounded-full border px-3 py-1 ${to === courier ? 'border-ink bg-ink text-white' : 'border-black/15 text-soft hover:text-ink'}`}>
+                Your courier
+              </button>
+            )}
+            <button type="button" onClick={() => setTo(address)} className={`rounded-full border px-3 py-1 ${to === address ? 'border-ink bg-ink text-white' : 'border-black/15 text-soft hover:text-ink'}`}>
+              Your vault (to itself)
+            </button>
+          </div>
+        )}
         <input className={input} value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" aria-label="Amount in XLM" />
         <button className={btn} disabled={!address || !to || busy !== null} onClick={transfer}>
           Sign and submit
         </button>
-        <p className="text-[13px] text-soft">The default recipient is your own vault, so no funds leave it; the vault still has to sign.</p>
+        <p className="text-[13px] text-soft">
+          The default recipient is your courier, your own G account that pays STEQ&apos;s fees, so the funds stay yours and you can watch both balances move. The result shows
+          each balance before and after.
+        </p>
       </section>
 
       {log.length > 0 && (

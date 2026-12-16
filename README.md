@@ -125,7 +125,7 @@ Wallets that only have a secret key (`S...`) and no seed phrase cannot be import
 
 ## 🔌 Connect to dApps (SEP-43)
 
-Websites can use STEQ like any Stellar wallet. The extension injects `window.steq` into https pages (and `http://localhost`), with the [SEP-43](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0043.md) methods `getAddress`, `getNetwork`, `signTransaction`, `signAuthEntry`, `signMessage` and `disconnect`, plus `getPublicKey`. For [Stellar Wallets Kit](https://stellarwalletskit.dev) there is a ready module: [`site/lib/steq-module.ts`](site/lib/steq-module.ts).
+Websites can use STEQ like any Stellar wallet. The extension injects `window.steq` into https pages (and `http://localhost`), with the [SEP-43](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0043.md) methods `getAddress`, `getNetwork`, `signTransaction`, `signAuthEntry`, `signMessage` and `disconnect`, plus `getPublicKey` (the vault's ML-DSA-65 key) and `getCourier` (the G account that pays the vault's fees, already public on chain). For [Stellar Wallets Kit](https://stellarwalletskit.dev) there is a ready module: [`site/lib/steq-module.ts`](site/lib/steq-module.ts).
 
 ```ts
 import { StellarWalletsKit } from '@creit.tech/stellar-wallets-kit';

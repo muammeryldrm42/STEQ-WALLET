@@ -7,6 +7,7 @@ import {
   Keypair,
   Operation,
   StrKey,
+  TransactionBuilder,
   nativeToScVal,
   scValToNative,
   xdr,
@@ -907,6 +908,20 @@ export async function incomingTransfers(server, cfg, addresses, { startLedger, e
       cursor = res.cursor;
     }
   }
+  // A transfer paid by a contract inside a transaction this wallet sent (a swap's output
+  // from a pool) is the wallet's own doing, not a gift from a stranger: mark it.
+  const sources = new Map();
+  for (const it of items) {
+    if (!it.from.startsWith('C') || sources.has(it.hash)) continue;
+    try {
+      const r = await server.getTransaction(it.hash);
+      const tx = TransactionBuilder.fromXDR(r.envelopeXdr.toXdr('base64'), cfg.passphrase);
+      sources.set(it.hash, (tx.innerTransaction ?? tx).source);
+    } catch {
+      sources.set(it.hash, null);
+    }
+  }
+  for (const it of items) if (own.has(sources.get(it.hash))) it.own = true;
   return { items: items.sort((a, b) => b.at - a.at), lastLedger: endLedger };
 }
 

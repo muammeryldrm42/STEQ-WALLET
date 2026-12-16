@@ -20,7 +20,7 @@ export interface AssetBalance {
 
 export interface HistoryItem {
   at: number;
-  kind: 'send' | 'swap' | 'deploy' | 'sweep' | 'trustline' | 'courier' | 'receive';
+  kind: 'send' | 'swap' | 'deploy' | 'sweep' | 'trustline' | 'courier' | 'receive' | 'dapp';
   hash: string;
   summary: string;
   ok: boolean;

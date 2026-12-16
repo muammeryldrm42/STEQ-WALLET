@@ -2,7 +2,7 @@
 // background service worker. It adds nothing of its own; the background reads
 // the site's origin from Chrome (sender.origin), never from the page.
 
-const METHODS = new Set(['getAddress', 'getNetwork', 'getPublicKey', 'signTransaction', 'signAuthEntry', 'signMessage', 'disconnect']);
+const METHODS = new Set(['getAddress', 'getNetwork', 'getPublicKey', 'getCourier', 'signTransaction', 'signAuthEntry', 'signMessage', 'disconnect']);
 
 const script = document.createElement('script');
 script.src = chrome.runtime.getURL('inpage.js');

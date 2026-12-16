@@ -19,6 +19,26 @@ const b64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 const xlmText = (u: bigint) => (Number(u) / 1e7).toLocaleString('en-US', { maximumFractionDigits: 7 });
 
+// STEQ Genesis: the same free collection as the mint in STEQ's NFTs tab (contracts/demo-nft).
+// No mint price, no supply cap and no limit per vault; the art is drawn by the contract.
+// keyed like RPC: the network names Wallets Kit returns
+const GENESIS_NFT: Record<string, string | undefined> = {
+  PUBLIC: 'CBIF63BHMDGSNSITOIZD6WFE6CBX7HM72GFH7ID6AMDGU3D7C5SGXQLU',
+  TESTNET: 'CAIH47QJYXYQLMCD2WHRGWFKWZU3T22S5MKT2XUB54KJUQXPGJJSJCYM',
+};
+
+/** A read-only contract call, simulated (nothing is sent). */
+async function readContract(server: rpc.Server, passphrase: string, contract: string, fn: string, args: ReturnType<typeof nativeToScVal>[] = []): Promise<unknown> {
+  const source = new (await import('@stellar/stellar-sdk')).Account(Keypair.random().publicKey(), '0');
+  const tx = new TransactionBuilder(source, { fee: '100', networkPassphrase: passphrase })
+    .addOperation(Operation.invokeContractFunction({ contract, function: fn, args }))
+    .setTimeout(30)
+    .build();
+  const sim = await server.simulateTransaction(tx);
+  if (!('result' in sim) || !sim.result) throw new Error(`could not read ${fn}`);
+  return scValToNative(sim.result.retval);
+}
+
 /** XLM balance of a G or C address, read with a simulated balance() call. */
 async function xlmBalance(server: rpc.Server, passphrase: string, holder: string): Promise<bigint> {
   const xlm = Asset.native().contractId(passphrase);
@@ -44,6 +64,7 @@ export default function Demo() {
   const [message, setMessage] = useState('Sign in to the STEQ demo');
   const [to, setTo] = useState('');
   const [courier, setCourier] = useState<string | null>(null);
+  const [minted, setMinted] = useState<{ id: number; name: string; image: string; owned: number } | null>(null);
   const [amount, setAmount] = useState('0.1');
 
   const push = (ok: boolean, text: string, link?: string) => setLog((l) => [{ ok, text, link }, ...l]);
@@ -150,6 +171,37 @@ export default function Demo() {
       throw new Error(`not confirmed yet: ${sent.hash}`);
     });
 
+  const mintTest = () =>
+    run('Mint', async () => {
+      if (!kit || !address || !net) throw new Error('connect first');
+      const nft = GENESIS_NFT[net.network];
+      if (!nft) throw new Error(`STEQ Genesis is not on ${net.network}`);
+      const placeholder = Keypair.random().publicKey();
+      const tx = new TransactionBuilder(new (await import('@stellar/stellar-sdk')).Account(placeholder, '0'), { fee: '100', networkPassphrase: net.networkPassphrase })
+        .addOperation(Operation.invokeContractFunction({ contract: nft, function: 'mint', args: [Address.fromString(address).toScVal()] }))
+        .setTimeout(300)
+        .build();
+      const server = new rpc.Server(RPC[net.network]);
+      const { signedTxXdr } = await kit.signTransaction(tx.toXDR(), { networkPassphrase: net.networkPassphrase, address });
+      const sent = await server.sendTransaction(TransactionBuilder.fromXDR(signedTxXdr, net.networkPassphrase));
+      if (sent.status === 'ERROR') throw new Error('the network refused the transaction');
+      for (let i = 0; i < 30; i++) {
+        const r = await server.getTransaction(sent.hash);
+        if (r.status === 'SUCCESS') {
+          const id = Number(r.returnValue ? scValToNative(r.returnValue) : NaN);
+          const uri = String(await readContract(server, net.networkPassphrase, nft, 'token_uri', [nativeToScVal(id, { type: 'u32' })]));
+          const meta = JSON.parse(new TextDecoder().decode(b64(uri.slice(uri.indexOf(',') + 1)))) as { name: string; image: string };
+          const owned = Number(await readContract(server, net.networkPassphrase, nft, 'balance', [Address.fromString(address).toScVal()]));
+          setMinted({ id, name: meta.name, image: meta.image, owned });
+          push(true, `${meta.name} minted into your vault, signed with ML-DSA-65. Your vault now holds ${owned} of them; it shows in STEQ's NFTs tab.`, `${EXPERT[net.network]}/tx/${sent.hash}`);
+          return;
+        }
+        if (r.status === 'FAILED') throw new Error(`transaction failed: ${sent.hash}`);
+        await new Promise((res) => setTimeout(res, 1500));
+      }
+      throw new Error(`not confirmed yet: ${sent.hash}`);
+    });
+
   const btn = 'inline-flex h-11 items-center justify-center rounded-xl bg-ink px-5 text-[14px] font-semibold text-white hover:bg-black disabled:opacity-40';
   const input = 'h-11 w-full rounded-xl border border-black/15 bg-white px-3 text-[14px]';
 
@@ -213,6 +265,27 @@ export default function Demo() {
           The default recipient is your courier, your own G account that pays STEQ&apos;s fees, so the funds stay yours and you can watch both balances move. The result shows
           each balance before and after.
         </p>
+      </section>
+
+      <section className="flex flex-col gap-3 rounded-2xl border border-black/10 bg-white p-6">
+        <h2 className="font-display text-lg font-semibold">4. Mint a free NFT (signTransaction)</h2>
+        <p className="text-[14px] leading-relaxed text-soft">
+          Mints a <b>STEQ Genesis</b> NFT into your vault, the same collection as the free mint in STEQ&apos;s NFTs tab, on testnet or mainnet. There is no mint price, no supply
+          cap and no limit per vault. Only the network fee is paid, by your courier, and the contract has no owner and no way to collect money.
+        </p>
+        <button className={btn} onClick={mintTest} disabled={!address || busy !== null}>
+          {busy === 'Mint' ? 'Waiting for STEQ…' : 'Free test mint'}
+        </button>
+        {minted && (
+          <div className="flex items-center gap-4 rounded-xl border border-black/10 p-3">
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={minted.image} alt={minted.name} width={112} height={112} className="rounded-lg" />
+            <div className="flex flex-col gap-1 text-[14px]">
+              <span className="font-semibold">{minted.name}</span>
+              <span className="text-soft">Artwork and metadata come straight from the contract&apos;s token_uri, fully on chain.</span>
+            </div>
+          </div>
+        )}
       </section>
 
       {log.length > 0 && (

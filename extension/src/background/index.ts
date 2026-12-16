@@ -1437,7 +1437,8 @@ async function handle(req: Request): Promise<unknown> {
       const demo = (w.DEMO_NFT as Record<string, string>)[network] ?? null;
       const added = meta.nftCollections[network] ?? [];
       const lattice = (w.LATTICE_NFT as Record<string, string>)[network];
-      const contracts = [...new Set([...(demo ? [demo] : []), ...(lattice ? [lattice] : []), ...added, ...Object.keys(cached.found)])].slice(0, 20);
+      const genesisV1 = (w.GENESIS_V1_NFT as Record<string, string>)[network];
+      const contracts = [...new Set([...(demo ? [demo] : []), ...(genesisV1 ? [genesisV1] : []), ...(lattice ? [lattice] : []), ...added, ...Object.keys(cached.found)])].slice(0, 20);
       const results = await Promise.all(contracts.map((c) => w.nftCollection(server, cfg, c, vault, cached.found[c] ?? []).catch(() => null)));
       const collections = results
         .map((r, i) => (r ? { ...(r as object), added: added.includes(contracts[i]), demo: contracts[i] === demo } : null))

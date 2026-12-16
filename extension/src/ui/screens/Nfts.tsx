@@ -144,7 +144,7 @@ export function Nfts({ explorer, network }: { explorer: string; network: string 
         <section className="flex flex-col gap-2 rounded-xl border border-line p-4">
           <span className="text-[13.5px] font-semibold">STEQ Genesis</span>
           <p className="text-[12.5px] text-soft">
-            Mint a free STEQ logo NFT into your vault (a vault can hold up to 3). The artwork is drawn by the contract itself, fully on chain. The vault signs the mint with
+            Mint a free STEQ logo NFT into your vault, as many as you like. The artwork is drawn by the contract itself, fully on chain. The vault signs the mint with
             ML-DSA-65; your courier pays only the network fee.
           </p>
           <Button

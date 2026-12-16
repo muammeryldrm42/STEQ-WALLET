@@ -145,7 +145,7 @@ What a site gets, and what it cannot get:
 - **`signMessage` (SEP-53):** ML-DSA-65 over `sha256("Stellar Signed Message:\n" + message)` with the `steq/v1` context. Anyone can check it against the key the vault contract returns from `public_key()`.
 - **Refused before anything is signed:** any call into the vault contract itself (`rotate_key`, `upgrade`), any call that needs the courier's own authorization, and any call that needs another account's signature. A page cannot reach any other wallet function: the content script forwards only the dApp methods.
 
-Try it: the website has a small dApp at **[`/demo`](https://steqwallet.vercel.app/demo)** that connects through Stellar Wallets Kit, signs a message and verifies it in the browser against the vault's on-chain key, and sends XLM from the vault with `signTransaction`. From the command line, `npm run e2e:dapp` runs the same flows on testnet with fresh keys:
+Try it: the website has a small dApp at **[`/demo`](https://steqwallet.vercel.app/demo)** that connects through Stellar Wallets Kit, signs a message and verifies it in the browser against the vault's on-chain key, sends XLM from the vault with `signTransaction` (to your courier by default, showing both balances before and after), and free-mints a STEQ Genesis NFT into the vault, showing the on-chain artwork. From the command line, `npm run e2e:dapp` runs the same flows on testnet with fresh keys:
 
 | Step (testnet) | Transaction |
 | --- | --- |
@@ -159,24 +159,29 @@ Honest limits: many dApps still assume a `G...` account (they load the account f
 
 ## 🎨 NFTs
 
-The NFTs tab shows what the vault holds in any SEP-50 style collection and sends it with an ML-DSA-65 signature. So it can be tried without an outside project, the repository ships its own NFT contract, [`contracts/demo-nft`](contracts/demo-nft/src/lib.rs), and every wallet's NFTs tab has a **Free test mint** button for **STEQ Genesis** (mainnet `CANH5ON2…NHWR`, testnet `CB4VWOKL…TP3`): the STEQ logo as an NFT, free apart from the network fee, up to 3 per vault. The recipient authorizes each mint, so a mint into a vault is itself ML-DSA-65 signed.
+The NFTs tab shows what the vault holds in any SEP-50 style collection and sends it with an ML-DSA-65 signature. So it can be tried without an outside project, the repository ships its own NFT contract, [`contracts/demo-nft`](contracts/demo-nft/src/lib.rs), and every wallet's NFTs tab and the [dApp demo page](https://steqwallet.vercel.app/demo) have a **Free test mint** button for **STEQ Genesis** (mainnet `CBIF63BH…XQLU`, testnet `CAIH47QJ…JCYM`): the STEQ logo as an NFT, free apart from the network fee, with no limit per vault and no supply cap. The recipient authorizes each mint, so a mint into a vault is itself ML-DSA-65 signed. The first Genesis contracts (mainnet `CANH5ON2…NHWR`, testnet `CB4VWOKL…TP3`) allowed 3 per vault; that limit is fixed in the contract and nobody can change it (there is no admin), so the unlimited collection is a new deployment of the same wasm. Tokens from the first contracts still show in the NFTs tab.
 
-The collection is fully on chain: `token_uri` draws the artwork (SVG) and builds the metadata inside the contract and returns both as a `data:` URI, so no website or server is involved. The same wasm also has a second style, a lattice generated from the token id, used by the earlier testnet collection STEQ Lattice (`CDMIZSNB…KRHAK`). ### 🤔 Why a free NFT mint?
+The collection is fully on chain: `token_uri` draws the artwork (SVG) and builds the metadata inside the contract and returns both as a `data:` URI, so no website or server is involved. The same wasm also has a second style, a lattice generated from the token id, used by the earlier testnet collection STEQ Lattice (`CDMIZSNB…KRHAK`).
+
+### 🤔 Why a free NFT mint?
 
 - 🧾 **To prove NFT support end to end.** Reading a collection, showing the artwork, discovering new tokens from events and sending one out are all exercised by a real collection anyone can mint, on testnet and on mainnet, instead of only by unit tests.
 - 🔐 **To show NFTs can live in a quantum-safe vault.** A STEQ Genesis token minted from the wallet sits in the ML-DSA-65 vault, not in an Ed25519 account. The mint is authorized by the vault's ML-DSA-65 signature, and the token can only leave the vault with another one. A quantum computer that breaks Ed25519 keys cannot move it.
 - ⛓️ **To show fully on-chain artwork.** The contract draws the image and writes the metadata itself, so the NFT does not depend on our website, IPFS or any server staying online.
-- 🙅 **Not for revenue.** The mint is free: `mint(to)` takes no payment, has no price and moves no tokens, and the contract has no admin, no owner and no withdraw function, so there is nothing for anyone to collect. The only cost is the Stellar network fee, paid by the minter's own courier to the network, not to us. Checked on the mainnet mint below: the transaction charged **0.048 XLM** in network fees (including the storage rent for the new token) and emitted a single `mint` event, with no token transfer. The one-time cost of uploading and creating the contract on mainnet (about 14.7 XLM) was paid by the project.
-- ⚖️ **Kept fair.** A vault can hold up to 3 STEQ Genesis tokens at a time, so the free mint cannot be farmed by one wallet.
+- 🙅 **Not for revenue.** The mint is free: `mint(to)` takes no payment, has no price and moves no tokens, and the contract has no admin, no owner and no withdraw function, so there is nothing for anyone to collect. The only cost is the Stellar network fee, paid by the minter's own courier to the network, not to us. Checked on the mainnet mints below: a mint charged **0.048 XLM** in network fees (including the storage rent for the new token) and emitted a single `mint` event, with no token transfer. The one-time costs were paid by the project: about 14.7 XLM to upload the wasm and create the first contract, and about 0.06 XLM to create the unlimited one from the same wasm.
+- ♾️ **No limit, nothing to farm.** Mint as many as you like. The tokens have no price and the contract pays nothing out, so minting more only costs the minter network fees.
 
 On mainnet, `npm run smoke:nft` deploys a fresh vault, free-mints one STEQ Genesis NFT into it with an ML-DSA-65 authorization, decodes the on-chain artwork (saved as `deployments/mainnet-nft-sample.svg`) and sends the NFT out of the vault (record: `deployments/mainnet-nft-smoke.json`):
 
 | Step (mainnet) | Transaction |
 | --- | --- |
-| STEQ Genesis deployed (`npm run deploy:demo-nft -- mainnet genesis`) | [`3b9f1207…f3d7`](https://stellar.expert/explorer/public/tx/3b9f1207af1eae7e23bdb16dac0f3037c7abf908fb1b4552131dec072584f3d7) |
-| Vault deployed | [`0718a92b…391e`](https://stellar.expert/explorer/public/tx/0718a92b31e93eae0ea6d906c0c7154b561a7c1c84f4940b8908032354d8391e) |
-| STEQ Genesis #0 minted into the vault, ML-DSA-65 authorized | [`e15baa42…afd1`](https://stellar.expert/explorer/public/tx/e15baa42f18814062722f33615802dc5258a3e669a589ba72b0fbb41d709afd1) |
-| NFT sent out of the vault, signed with ML-DSA-65 | [`ad0fe9d7…4ff6`](https://stellar.expert/explorer/public/tx/ad0fe9d739215fd469aa0c10219f69a49a94debff2a53703b65defd89a254ff6) |
+| STEQ Genesis with no per-vault limit deployed from the same wasm (`npm run deploy:demo-nft -- mainnet genesis-open`), about 0.06 XLM | [`c5bf9c04…0fce`](https://stellar.expert/explorer/public/tx/c5bf9c0412c7a2d71be6614e484de66f6409931e1664281e4831176ab9f30fce) |
+| First STEQ Genesis deployed, 3 per vault (`npm run deploy:demo-nft -- mainnet genesis`) | [`3b9f1207…f3d7`](https://stellar.expert/explorer/public/tx/3b9f1207af1eae7e23bdb16dac0f3037c7abf908fb1b4552131dec072584f3d7) |
+| Vault deployed | [`85ddb4ea…bfd2`](https://stellar.expert/explorer/public/tx/85ddb4eab82faa91be5429fd2a42700ce304f11858758e6058a4350e0db1bfd2) |
+| STEQ Genesis #0 minted into the vault from the unlimited collection, ML-DSA-65 authorized | [`b82ec732…2d75`](https://stellar.expert/explorer/public/tx/b82ec7328ae8111b9c143b5456468a68a28cb7be3f3314573e680b6a01192d75) |
+| NFT sent out of the vault, signed with ML-DSA-65 | [`b263c7da…75e6`](https://stellar.expert/explorer/public/tx/b263c7da06b6b9e64dd725b8b4e25b9b06ca9f27352d3a5fc76899b75fbb75e6) |
+| No limit: one address mints its 5th STEQ Genesis (the first contract stopped at 3) | [`5c27fce6…ed09`](https://stellar.expert/explorer/public/tx/5c27fce666340cbfaf3b7b48224c6e87774036444f5c225f0be8fd20f5ceed09) |
+| Earlier run on the first contract: #0 minted into a vault, then sent out | [`e15baa42…afd1`](https://stellar.expert/explorer/public/tx/e15baa42f18814062722f33615802dc5258a3e669a589ba72b0fbb41d709afd1) · [`ad0fe9d7…4ff6`](https://stellar.expert/explorer/public/tx/ad0fe9d739215fd469aa0c10219f69a49a94debff2a53703b65defd89a254ff6) |
 
 On testnet:
 
@@ -184,7 +189,8 @@ On testnet:
 
 | Step (testnet) | Transaction |
 | --- | --- |
-| STEQ Genesis deployed (`npm run deploy:demo-nft -- testnet genesis`) | [`bdf9cfcc…562c`](https://stellar.expert/explorer/testnet/tx/bdf9cfcc3558243d2ddb0eab261c096c2b28c9f31921224312105f65c0e2562c) |
+| STEQ Genesis with no per-vault limit (`npm run deploy:demo-nft -- testnet genesis-open`) | [`18a859cd…f0da`](https://stellar.expert/explorer/testnet/tx/18a859cde48f47e0e0b86daec5919111e132d41fdb4580b7dd58d530fe35f0da) |
+| First STEQ Genesis deployed, 3 per vault (`npm run deploy:demo-nft -- testnet genesis`) | [`bdf9cfcc…562c`](https://stellar.expert/explorer/testnet/tx/bdf9cfcc3558243d2ddb0eab261c096c2b28c9f31921224312105f65c0e2562c) |
 | Vault deployed | [`aded73a5…034b`](https://stellar.expert/explorer/testnet/tx/aded73a5d7aa0eae24a076c30207980359d0d5c6af57bea56be06488f308034b) |
 | Free STEQ Genesis NFT minted into the vault, mint authorized with ML-DSA-65 | [`260b7b6b…30d6`](https://stellar.expert/explorer/testnet/tx/260b7b6b41aafbcc08027aa4fa4f95214d2142cde8f2e212b45c2116fc8c30d6) |
 | NFT sent out of the vault, signed with ML-DSA-65 | [`8f92a588…6527`](https://stellar.expert/explorer/testnet/tx/8f92a588c3bb328fc435c0022284b4b09b84061c82f3639dae5e8f31f06e6527) |
@@ -287,7 +293,7 @@ Measured on mainnet from the transactions above (`npm run measure:costs`, record
 | Swap on Aquarius (vault signs, XLM → USDC → ETH) | 0.0428 | 24,338,868 | [`3357fea3…`](https://stellar.expert/explorer/public/tx/3357fea3d6eb0ee5b8464699bc2a486fa551cdff855d8fe36a6c38532a32ab0d) |
 | Swap on SushiSwap v3 (vault signs) | 0.0408 | 16,556,430 | [`fb0634e8…`](https://stellar.expert/explorer/public/tx/fb0634e82836cf5237726059068aa7e4f376771783198443d040319edd701516) |
 | Swap on Curve (vault signs) | 0.0402 | 7,828,325 | [`45dc92ba…`](https://stellar.expert/explorer/public/tx/45dc92ba35ca8cd4ec47a8b319b4035f1ba8d2aad86f0d262b160be7588a3e5a) |
-| NFT transfer out of the vault (ML-DSA-65 signed) | 0.0274 | 4,071,683 | [`ad0fe9d7…`](https://stellar.expert/explorer/public/tx/ad0fe9d739215fd469aa0c10219f69a49a94debff2a53703b65defd89a254ff6) |
+| NFT transfer out of the vault (ML-DSA-65 signed) | 0.0274 | 4,067,939 | [`b263c7da…`](https://stellar.expert/explorer/public/tx/b263c7da06b6b9e64dd725b8b4e25b9b06ca9f27352d3a5fc76899b75fbb75e6) |
 | *Same XLM transfer from a plain Ed25519 account (simulated)* | *0.0012* | *198,848* | |
 
 What this means:

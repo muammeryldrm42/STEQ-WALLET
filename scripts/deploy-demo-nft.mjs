@@ -3,6 +3,8 @@
 //
 //   npm run deploy:demo-nft -- testnet lattice    STEQ Lattice (generated lattice art), 10 per address
 //   npm run deploy:demo-nft -- testnet genesis    STEQ Genesis (STEQ logo), the free mint, 3 per address
+//   npm run deploy:demo-nft -- mainnet genesis-open  STEQ Genesis with no per-address limit: the free mint
+//                                                 in the wallet and on the dApp demo page
 //   npm run deploy:demo-nft -- mainnet genesis    the same on mainnet (needs SMOKE_COURIER_SECRET_MAINNET
 //                                                 or DEPLOYER_SECRET_MAINNET in .env, a few XLM)
 //
@@ -21,9 +23,11 @@ const style = process.argv[3] ?? 'genesis';
 const STYLES = {
   lattice: { name: 'STEQ Lattice', symbol: 'LATTICE', style: 0, max: 10 },
   genesis: { name: 'STEQ Genesis', symbol: 'STEQ', style: 1, max: 3 },
+  // the same art with no per-address limit (u32::MAX) and no supply cap: the current free mint
+  'genesis-open': { name: 'STEQ Genesis', symbol: 'STEQ', style: 1, max: 4294967295 },
 };
 if (!['testnet', 'mainnet'].includes(network) || !STYLES[style]) {
-  console.error('usage: node scripts/deploy-demo-nft.mjs <testnet|mainnet> <lattice|genesis>');
+  console.error('usage: node scripts/deploy-demo-nft.mjs <testnet|mainnet> <lattice|genesis|genesis-open>');
   process.exit(1);
 }
 

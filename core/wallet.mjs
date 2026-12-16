@@ -1035,10 +1035,16 @@ function simulationError(sim) {
 
 /**
  * STEQ Genesis (contracts/demo-nft, STEQ logo artwork drawn on chain): the free
- * mint offered in every wallet's NFTs tab. Up to 3 per address; the mint costs
- * only the network fee. Deployed with scripts/deploy-demo-nft.mjs.
+ * mint offered in every wallet's NFTs tab and on the dApp demo page. No limit per
+ * address and no supply cap; the mint costs only the network fee. Deployed with
+ * `npm run deploy:demo-nft -- <network> genesis-open` from the same wasm as before.
  */
 export const DEMO_NFT = {
+  testnet: 'CAIH47QJYXYQLMCD2WHRGWFKWZU3T22S5MKT2XUB54KJUQXPGJJSJCYM',
+  mainnet: 'CBIF63BHMDGSNSITOIZD6WFE6CBX7HM72GFH7ID6AMDGU3D7C5SGXQLU',
+};
+/** The first STEQ Genesis contracts (3 per address, which cannot be changed: no admin), still shown if you hold one. */
+export const GENESIS_V1_NFT = {
   testnet: 'CB4VWOKL4ELSRAHQLQAGR74QDNTDXWGE3LZJKPVIZ4GKG363ETORWTP3',
   mainnet: 'CANH5ON22E4RPJ2RT5MEL7B2KCDJQ5YAURPRSDURZGNJXSTL5XMQNHWR',
 };

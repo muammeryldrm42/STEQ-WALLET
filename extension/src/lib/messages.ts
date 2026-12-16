@@ -12,6 +12,8 @@ export interface AssetBalance {
   amount: string; // decimal string
   usd: number | null;
   price: number | null;
+  /** 'oracle': Reflector; 'market': last day's trades on the Stellar network (Horizon) */
+  priceSource?: 'oracle' | 'market';
   /** token contract address */
   sac?: string;
   /** classic asset issuer (G...), if the token is a classic asset */

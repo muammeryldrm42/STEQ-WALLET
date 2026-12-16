@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { call, type HistoryItem, type Overview, type WalletState } from '../../lib/messages';
 import { MoveFunds, type Direction } from './MoveFunds';
-import { AddressText, amountText, Button, Card, short, TxLink, usd, WarnNote } from '../components';
+import { AddressText, amountText, Button, Card, priceText, short, TxLink, usd, WarnNote } from '../components';
 
 const TOKEN_COLOR: Record<string, string> = {
   XLM: 'bg-ink text-bg',
@@ -92,7 +92,12 @@ export function Assets({
           </div>
           <div className="flex flex-col items-end">
             <span className="font-semibold">{a.usd !== null ? usd(a.usd) : network === 'testnet' ? 'test asset' : 'no price'}</span>
-            {a.price !== null && <span className="text-xs text-mute">{usd(a.price)}</span>}
+            {a.price !== null && (
+              <span className="text-xs text-mute" title={a.priceSource === 'market' ? 'From the last day of trades on the Stellar network' : 'From the Reflector oracle'}>
+                {a.priceSource === 'market' ? '≈ ' : ''}
+                {priceText(a.price)}
+              </span>
+            )}
           </div>
         </button>
       ))}

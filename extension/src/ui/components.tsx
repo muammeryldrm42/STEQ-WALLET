@@ -196,6 +196,13 @@ export function usd(n: number | null | undefined) {
   return n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 2 });
 }
 
+/** Unit price: two decimals above $1, otherwise enough significant digits to mean something. */
+export function priceText(n: number | null | undefined) {
+  if (n === null || n === undefined) return null;
+  if (n >= 1) return usd(n);
+  return '$' + n.toLocaleString('en-US', { maximumSignificantDigits: 3 });
+}
+
 /** Display amount: thousands separators, at most 4 decimals. Exact values stay in send forms. */
 export function amountText(amount: string) {
   const n = Number(amount);

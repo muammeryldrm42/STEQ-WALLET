@@ -142,3 +142,35 @@ export async function priceSeries(network: string, asset: AssetRef, usdc: AssetR
     volumeUsd,
   };
 }
+
+const SPOT_TTL_MS = 10 * 60_000;
+const spotCache = new Map<string, { at: number; usd: number | null }>();
+
+/**
+ * Last-day USD price of a classic asset from Horizon trades, for tokens the Reflector
+ * oracle does not carry. Uses the token/USDC pair if it traded in the last 24 hours,
+ * otherwise token/XLM x `xlmUsd`. null when nothing traded. Cached for ten minutes.
+ */
+export async function spotUsd(network: string, asset: AssetRef, usdc: AssetRef, xlmUsd: number | null): Promise<number | null> {
+  if (network !== 'mainnet' || !asset.issuer) return null;
+  const key = `${asset.code}-${asset.issuer}`;
+  const hit = spotCache.get(key);
+  if (hit && Date.now() - hit.at < SPOT_TTL_MS) return hit.usd;
+  const last = (cs: Candle[]) => {
+    const ps = toPoints(cs);
+    return ps.length ? ps[ps.length - 1].price : null;
+  };
+  let value: number | null = null;
+  try {
+    const direct = await candles(network, asset, usdc, '24H');
+    value = last(direct);
+    if (value === null && xlmUsd !== null) {
+      const viaXlm = last(await candles(network, asset, { code: 'XLM' }, '24H'));
+      value = viaXlm === null ? null : viaXlm * xlmUsd;
+    }
+  } catch {
+    return null; // a network hiccup: try again next time, do not cache
+  }
+  spotCache.set(key, { at: Date.now(), usd: value });
+  return value;
+}

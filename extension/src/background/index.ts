@@ -16,6 +16,7 @@ import { connect, friendbot, networkConfig } from '../../../core/network.mjs';
 // @ts-expect-error JS module without types
 import * as w from '../../../core/wallet.mjs';
 import { bytesToHex } from '@noble/hashes/utils.js';
+import { spotUsd } from '../lib/market';
 import type { DappApproval, HistoryItem, NetworkName, Overview, Reply, Request, SendPreview, SwapPreview, WalletState } from '../lib/messages';
 import { COURIER_MIN_XLM, FACTORY } from '../lib/config';
 import { Address, StrKey, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
@@ -720,11 +721,34 @@ async function handle(req: Request): Promise<unknown> {
         w.balances(server, cfg, courier.publicKey()),
         w.usdPrices(server, cfg, (w.knownAssets(cfg) as { code: string }[]).map((a) => a.code)).catch(() => ({})),
       ]);
+      // Tokens the Reflector oracle does not carry get a market price from the last day's
+      // Horizon trades (marked so the UI can say where it came from).
+      const marketPriced = new Set<string>();
+      if (network === 'mainnet') {
+        const oracle = prices as Record<string, { usd: number }>;
+        const usdcRef = (w.knownAssets(cfg) as { code: string; asset?: { issuer?: string } }[]).find((k) => k.code === 'USDC');
+        // only tokens the user holds (vault or courier): the rest are hidden until "show all"
+        const held = new Set(
+          [...(vaultBalances as { code: string; units: bigint }[]), ...(courierBalances as { code: string; units: bigint }[])].filter((b) => b.units > 0n).map((b) => b.code),
+        );
+        const missing = (w.knownAssets(cfg) as { code: string; asset?: { issuer?: string } }[]).filter((k) => held.has(k.code) && !oracle[k.code] && k.asset?.issuer);
+        const xlmUsd = oracle.XLM?.usd ?? null;
+        for (let i = 0; i < missing.length; i += 4) {
+          const batch = missing.slice(i, i + 4);
+          const got = await Promise.all(batch.map((k) => spotUsd('mainnet', { code: k.code, issuer: k.asset!.issuer }, { code: 'USDC', issuer: usdcRef?.asset?.issuer }, xlmUsd)));
+          batch.forEach((k, j) => {
+            if (got[j] !== null) {
+              oracle[k.code] = { usd: got[j]! };
+              marketPriced.add(k.code);
+            }
+          });
+        }
+      }
       const assets = (vaultBalances as { code: string; name: string; decimals: number; units: bigint; sac: string }[]).map((b) => {
         const price = (prices as Record<string, { usd: number }>)[b.code]?.usd ?? null;
         const amount = fmt(b.units, b.decimals);
         const known = (w.knownAssets(cfg) as { code: string; asset?: { issuer?: string } }[]).find((k) => k.code === b.code);
-        return { code: b.code, name: b.name, decimals: b.decimals, amount, price, usd: price === null ? null : Number(amount) * price, sac: b.sac, issuer: known?.asset?.issuer };
+        return { code: b.code, name: b.name, decimals: b.decimals, amount, price, priceSource: price === null ? undefined : marketPriced.has(b.code) ? ('market' as const) : ('oracle' as const), usd: price === null ? null : Number(amount) * price, sac: b.sac, issuer: known?.asset?.issuer };
       });
       const priced = assets.filter((a) => a.usd !== null);
       const cb = courierBalances as { code: string; units: bigint; decimals: number }[];

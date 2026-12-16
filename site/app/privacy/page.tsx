@@ -61,7 +61,7 @@ export default function Privacy() {
       <p className={p}>Each of these operators has its own privacy policy.</p>
       <p className={p}>
         When you open a token&apos;s page, the extension asks Stellar&apos;s public Horizon servers (<code>horizon.stellar.org</code>,{' '}
-        <code>horizon-testnet.stellar.org</code>) for that token&apos;s trade history; the request names the token, not your address. When you open the NFTs
+        <code>horizon-testnet.stellar.org</code>) for that token&apos;s trade history; the request names the token, not your address. On mainnet the same servers are also asked for the recent trade price of tokens you hold that the Reflector oracle does not cover, again naming only the token. When you open the NFTs
         tab, metadata stored on chain is read from the network; for NFTs whose metadata lives elsewhere, it is loaded from the address the NFT contract
         publishes (for example IPFS through <code>ipfs.io</code>), and those servers see your IP address.
       </p>

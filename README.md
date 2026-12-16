@@ -1,5 +1,7 @@
 # STEQ Wallet
 
+[![build](https://github.com/muammeryldrm42/STEQ-WALLET/actions/workflows/build.yml/badge.svg)](https://github.com/muammeryldrm42/STEQ-WALLET/actions/workflows/build.yml) ![contract tests](https://img.shields.io/badge/contract_tests-30_passing-2ea44f) ![js tests](https://img.shields.io/badge/js_tests-11_passing-2ea44f) ![license](https://img.shields.io/badge/license-MIT-blue)
+
 **A post-quantum Stellar wallet for Chrome.** Your funds live in a Soroban smart account (the *vault*) that only moves when it sees an **ML-DSA-65** signature (NIST FIPS 204), verified on chain with the `verify_sig_ml_dsa_65` host function that Protocol 30 added.
 
 🏆 Built for Stellar Hacks: Full Orbit.
@@ -273,6 +275,28 @@ ETH and BTC from a vault on the best venue, as the extension picks it (`npm run 
 | BTC swapped back to XLM (`BTC → USDC → XLM`) | [`e1a9025a…b2b2`](https://stellar.expert/explorer/public/tx/e1a9025aad6cab51106c158dc55d087a0a08c077328c078e6edbcc911416b2b2) |
 | Test vault emptied back to its courier | [`e5b10336…84c3`](https://stellar.expert/explorer/public/tx/e5b1033621c922bc72a2f235759fa16151ff807101584a67754d86e2e01384c3) |
 
+## 💸 What post-quantum costs
+
+Measured on mainnet from the transactions above (`npm run measure:costs`, record in `deployments/mainnet-costs.json`). The fee is what the network actually charged; instructions are the CPU budget each transaction declared from simulation.
+
+| Action | Fee charged (XLM) | CPU instructions | Transaction |
+|---|---|---|---|
+| Deploy a vault (factory call, 1,952-byte ML-DSA-65 key stored) | 0.3510 | 1,372,222 | [`06580262…`](https://stellar.expert/explorer/public/tx/0658026212b699a7426efc46a7f71efaed3144bdd63d497a16d36591e4157710) |
+| XLM transfer out of the vault (ML-DSA-65 signed) | 0.0018 | 3,532,081 | [`354b001f…`](https://stellar.expert/explorer/public/tx/354b001f5fba4b9af7e331a4e518c02a105c3c769b791257a05034b5d961b5f8) |
+| Swap on Soroswap (vault signs, 1 hop) | 0.0402 | 5,981,615 | [`a5eb267d…`](https://stellar.expert/explorer/public/tx/a5eb267de2459c2d903e9d586e9680c0cca1c7225cccdea0119c93f32be2f8ab) |
+| Swap on Aquarius (vault signs, XLM → USDC → ETH) | 0.0428 | 24,338,868 | [`3357fea3…`](https://stellar.expert/explorer/public/tx/3357fea3d6eb0ee5b8464699bc2a486fa551cdff855d8fe36a6c38532a32ab0d) |
+| Swap on SushiSwap v3 (vault signs) | 0.0408 | 16,556,430 | [`fb0634e8…`](https://stellar.expert/explorer/public/tx/fb0634e82836cf5237726059068aa7e4f376771783198443d040319edd701516) |
+| Swap on Curve (vault signs) | 0.0402 | 7,828,325 | [`45dc92ba…`](https://stellar.expert/explorer/public/tx/45dc92ba35ca8cd4ec47a8b319b4035f1ba8d2aad86f0d262b160be7588a3e5a) |
+| NFT transfer out of the vault (ML-DSA-65 signed) | 0.0274 | 4,071,683 | [`ad0fe9d7…`](https://stellar.expert/explorer/public/tx/ad0fe9d739215fd469aa0c10219f69a49a94debff2a53703b65defd89a254ff6) |
+| *Same XLM transfer from a plain Ed25519 account (simulated)* | *0.0012* | *198,848* | |
+
+What this means:
+
+- 🔐 **Verifying ML-DSA-65 on chain adds about 3.3 million instructions** to a transfer (3,532,081 against 198,848). Most of it is the vault's `__check_auth`: reading the 1,952-byte public key and running `verify_sig_ml_dsa_65` over a 3,309-byte signature.
+- 💰 **In fees that is about 0.0006 XLM more per transfer** (0.0018 against 0.0012 XLM), a tiny fraction of a cent. Protocol 30 made post-quantum signatures cheap enough to use for every spend.
+- 🔄 **Swaps cost about 0.04 XLM.** The vault's signature check costs the same in any call (it verifies one signature over the call, whatever the call does), so it adds the same small amount as on a transfer; the rest is the swap itself: the pools' ledger writes and rent, and the bigger the route, the more instructions (Aquarius through two pools is the most).
+- 🏗️ **Creating a vault is a one-time 0.35 XLM**, mostly rent for the contract instance and the stored public key.
+
 ## 🛠 How to run
 
 Requirements: Node.js 22.12+ and Chrome 116+. Rust is only needed to rebuild the contracts.
@@ -313,7 +337,7 @@ stellar contract build
 cargo test
 ```
 
-The committed `wasm/` files are byte-identical to a fresh build: CI rebuilds them on every push and fails if the hashes differ.
+The committed `wasm/` files are byte-identical to a fresh build: CI rebuilds them on every push and fails if the hashes differ. The same workflow runs the 30 contract tests, the 11 JavaScript tests, a check that the ML-DSA-65 test vectors regenerate unchanged, the extension and site builds, and `npm audit`.
 
 ### 📦 Deploy your own
 
@@ -326,6 +350,7 @@ npm run smoke:sushi       # the same for SushiSwap v3
 npm run smoke:curve       # USDC <-> USDT0 on a Curve StableSwap pool
 npm run smoke:crypto      # XLM <-> ETH and XLM <-> BTC on the best venue
 npm run smoke:nft         # free STEQ Genesis mint into a fresh vault, then sent out of it
+npm run measure:costs     # fees and CPU instructions of the recorded mainnet transactions
 npm run smoke:migrate     # a plain G account (like a Freighter wallet) gets a vault and moves everything into it
 ```
 
@@ -349,7 +374,7 @@ On Vercel: import the repository, set **Root Directory** to `site`, keep the Nex
 - **Side panel and full page.** Manifest V3; one React app with a narrow and a wide layout.
 - **Keys never reach the UI.** Signing happens only in the background service worker. UI pages send requests ("prepare this transfer", "confirm it") and get results back. Web pages can only send the dApp methods (through the content script); every other message from anything but STEQ's own pages is refused.
 - **Seed phrase:** 24 BIP39 words. The vault key is ML-DSA-65 derived with HKDF-SHA256; courier keys follow SEP-0005 (`m/44'/148'/n'`), so a courier also opens in any SEP-0005 Stellar wallet.
-- **Accounts:** like Phantom or OKX, one wallet holds several accounts. **Create a new account** derives it from the same 24 words: ML-DSA-65 key `n` (HKDF info `steq/ml-dsa-65/n`), its own vault, and couriers starting at SEP-0005 index `n × 1000`, so accounts are not linked on chain through a shared fee payer. **Import a seed phrase** adds another 24-word wallet, encrypted with the same password. A new account's courier can be funded from another account in one step. Restoring the 24 words brings back Account 1; adding accounts again brings back the same vaults in order.
+- **Accounts:** like Phantom or OKX, one wallet holds several accounts. **Create a new account** derives it from the same 24 words: ML-DSA-65 key `n` (HKDF info `steq/ml-dsa-65/n`), its own vault, and couriers starting at SEP-0005 index `n × 1000`, so accounts are not linked on chain through a shared fee payer. **Import a seed phrase** adds another wallet (24 STEQ words, or the 12 or 24 words of Freighter or another SEP-0005 wallet), encrypted with the same password. A new account's courier can be funded from another account in one step. Restoring the 24 words brings back Account 1; adding accounts again brings back the same vaults in order.
 - **Total or vault view:** the balance card and asset list show vault + courier by default. The **Vault** button switches to the vault only, the part protected by ML-DSA-65.
 - **At rest:** the phrase is encrypted with AES-256-GCM under an Argon2id key (19 MiB, t=2). While unlocked it sits only in `chrome.storage.session` (memory). Auto-lock after 15 minutes by default; growing delays after 5 wrong passwords.
 - **What you see is what you sign:** the review screen is generated from the simulated authorization tree, not from the form.
@@ -370,11 +395,11 @@ On Vercel: import the repository, set **Root Directory** to `site`, keep the Nex
   - **Tokens and routes:** mainnet XLM, USDC, EURC, AQUA, USTRY, BLND, BLNT, DAWG, XTAR, CARBON, LIBRE, USDT0, PYUSD, USDY, USDGLO, USDx, yUSDC, yXLM, CETES, BTC, ETH, XRP, VELO, SHX, XRF and SolvBTC; testnet XLM, USDC and Soroswap's test tokens EURC, XTAR and XRP. The mainnet tokens come from Soroswap's official token list (v1.6.3, 57 tokens). Each one was checked on mainnet with a 50 XLM round trip (XLM to the token and back) through the best of Soroswap and Aquarius, and only tokens that gave back at least 85% were added. SolvBTC (a Soroban-only token with 8 decimals) comes from Sushi's Stellar token list and passed the same check; SUSHI and xSolvBTC from that list have no XLM or USDC route and are left out. Tokens such as USDT0, PYUSD, BTC and ETH have no usable Soroswap pool and trade through Aquarius only. BTC, ETH and XRP here are wrapped classic assets from their named issuers, priced against the real asset by the oracles, so a depeg shows up as a warning. SODAX stock tokens use a separate cross-chain system and are out of scope. The review shows the route (for example `XLM → USDC → USDT0` on Aquarius). The token picker has search and accepts a pasted contract address; the asset list hides tokens with no balance until you ask for all of them.
 - **Strict CSP:** no remote code (scripts only from the package), fonts bundled locally. Host permissions are limited to the Stellar RPC servers, Horizon and friendbot; images and NFT metadata may load from any https host, because NFT contracts point to their own. The content script and `inpage.js` are about 1 KB each and only pass messages.
 - **RPC load:** balances for all tokens come from one `getLedgerEntries` request per address (account entry, trustlines and token balance entries) instead of one simulation per token. Public RPCs answer bursts with HTTP 429, so requests run at most four at a time, a 429 or 5xx is retried with backoff, and mainnet falls back across six public endpoints that need no API key (sorobanrpc.com, Lightsail, OnFinality, Gateway.fm, Creit Tech, Ankr), each checked with balance reads, simulations, oracle reads and event queries.
-- **Prices:** USD values come from the Reflector oracle on mainnet. Testnet tokens are labelled "test asset" instead of showing a made-up price.
+- **Prices:** USD values come from the Reflector oracle on mainnet. Tokens Reflector does not carry (AQUA, USTRY, BLND and others) get the last day's average trade price from Horizon, against USDC or through XLM, shown with "≈" so you know it is a market price and not an oracle feed; this runs only for tokens you hold and is cached for ten minutes. Testnet tokens are labelled "test asset" instead of showing a made-up price.
 
 ## ✅ Tests
 
-`npm test` runs 10 JavaScript tests: BIP39 phrases, SEP-0005 courier keys against the official test vectors, deterministic ML-DSA-65 vault keys, the `steq/v1` context, and the encrypted key store (wrong password, tampering, short passwords).
+`npm test` runs 11 JavaScript tests: BIP39 phrases, SEP-0005 courier keys against the official test vectors (including a 12-word phrase from another Stellar wallet landing on the same G address), deterministic ML-DSA-65 vault keys, the `steq/v1` context, and the encrypted key store (wrong password, tampering, short passwords).
 
 `cargo test` runs 30 tests (5 of them for the NFT contract):
 
@@ -417,6 +442,23 @@ Honest list of what exists today and what does not:
 - [ ] Chrome Web Store listing: package, listing text, permission justifications, screenshots and a privacy policy (`site/app/privacy`) are ready in `store/`; not published yet
 - [x] Incoming transfers in the Activity tab, read from token transfer events (Protocol 23 makes classic payments emit them too, so exchange deposits to the courier appear). Public RPCs keep about 7 days of events and refuse large ranges, so the wallet scans in small chunks, starts about a day back on first use and caches what it found per vault.
 - [x] Address-poisoning warnings: an incoming transfer from an address that starts and ends like one you have used (same first and last 4 characters) is flagged, and so is dust from unknown senders. Sending to such a lookalike shows a red warning on the review screen. This was found on our own mainnet courier: seconds after the deployer funded it, a 0.0001 XLM transfer arrived from `GDEQMF2Q…F6Y4`, imitating the deployer `GDEQDBAW…F6Y4` ([tx](https://stellar.expert/explorer/public/tx/e6b8661247c2413f7761c64732e01724c6e5eae50840b47e87a593ee13d1980a)).
+
+## 🛡️ Threat model
+
+What STEQ protects against, and what it does not. ✅ protected · ⚠️ partly · ❌ not protected
+
+| Threat | | Why |
+|---|---|---|
+| A quantum computer breaks Ed25519 and derives the courier's key from its public key | ✅ | The attacker gets the courier: the fee money on it (the wallet keeps about 4 XLM there) and the power to pay fees. Every unit in the vault still needs an ML-DSA-65 signature, which a quantum computer is not known to forge. Rotate the courier and carry on. |
+| "Harvest now, break later": public keys recorded on chain today | ✅ | The vault's public key is ML-DSA-65, so recording it gains nothing. Only the courier's Ed25519 key is exposed, with the limits above. |
+| Someone replays a vault signature | ✅ | The signed payload includes the network id, a single-use nonce, an expiration ledger and the full call tree, so a signature is good for one call, once, on one network. |
+| A malicious site asks the wallet to sign | ⚠️ | Every request opens an approval window that decodes the calls (amounts, recipients, swap minimums) from the transaction itself. Calls into the vault contract (`rotate_key`, `upgrade`), calls that need the courier's own authorization and calls that need other signers are refused before signing. A user can still approve a harmful but clearly described transfer. |
+| A malicious or broken RPC node | ⚠️ | The wallet builds the call itself and the signature covers that exact call, so a node cannot change what is signed. Swap minimums are enforced by the pool contracts and, on mainnet, the pool price is checked against three oracles. A node could still show wrong balances or refuse to relay. |
+| Address poisoning (lookalike addresses in history) | ⚠️ | Lookalike senders and tiny transfers from unknown addresses are flagged, and the address book warns on near matches. The user still decides what to paste. |
+| A stolen laptop, wallet locked | ⚠️ | The seed phrase is encrypted with AES-256-GCM under an Argon2id key, with growing delays after wrong passwords. A weak password can still be brute-forced offline. |
+| A malicious contract upgrade | ✅ | There is no admin. `upgrade` and `rotate_key` need the vault's own ML-DSA-65 signature. |
+| Malware on the computer, or a phished seed phrase | ❌ | The seed phrase derives the ML-DSA-65 key. Whoever has them owns the vault, as with any wallet. |
+| A bug in the contracts | ❌ | The contracts are not audited. Keep amounts small on mainnet. |
 
 ## 🔒 Security notes
 

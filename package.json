@@ -17,6 +17,7 @@
     "smoke:curve": "node scripts/smoke-dex.mjs curve",
     "smoke:crypto": "node scripts/smoke-dex.mjs crypto",
     "smoke:migrate": "node scripts/smoke-migrate.mjs",
+    "measure:costs": "node scripts/measure-costs.mjs",
     "smoke:nft": "node scripts/smoke-nft.mjs",
     "e2e:testnet": "node scripts/e2e.mjs testnet",
     "e2e:dapp": "node scripts/e2e-dapp.mjs",

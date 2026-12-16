@@ -1,0 +1,14 @@
+{
+  "network": "testnet",
+  "collection": "STEQ Genesis",
+  "symbol": "STEQ",
+  "style": 1,
+  "max_per_owner": 3,
+  "at": "2026-12-16T11:35:30.220Z",
+  "wasm_hash": "cc3f804542a5c759883ee9baa47927adeca4f81ad988b131058c74c4843295f4",
+  "tx": {
+    "upload": "41ee17ce2b817d731730b455093c6f8a9cdb4913624ab4876233223a7e269bbe",
+    "create": "bdf9cfcc3558243d2ddb0eab261c096c2b28c9f31921224312105f65c0e2562c"
+  },
+  "contract": "CB4VWOKL4ELSRAHQLQAGR74QDNTDXWGE3LZJKPVIZ4GKG363ETORWTP3"
+}

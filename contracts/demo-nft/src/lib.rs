@@ -1,11 +1,13 @@
-//! A small NFT collection for testnet, so the STEQ wallet's NFT gallery can be
-//! tried without any outside project. It follows the SEP-50 / OpenZeppelin
+//! A small NFT collection, so the STEQ wallet's NFT gallery can be tried
+//! without any outside project. One wasm serves two collections: style 0 draws
+//! a lattice from the token id (STEQ Lattice, testnet), style 1 draws the STEQ
+//! logo (STEQ Genesis, the free mint on testnet and mainnet). It follows the SEP-50 / OpenZeppelin
 //! `NonFungibleToken` function names the wallet reads: `name`, `symbol`,
 //! `balance`, `owner_of`, `token_uri`, `transfer` and the enumerable
 //! `get_owner_token_id`, and emits `transfer` / `mint` events.
 //!
-//! Anyone can mint to themselves (the recipient authorizes the mint), at most
-//! `MAX_PER_OWNER` tokens per address.
+//! Anyone can mint to themselves for free (the recipient authorizes the mint;
+//! only the network fee is paid), up to the per-address limit set at deploy.
 //!
 //! Fully on chain: `token_uri` builds the metadata and the artwork itself, a
 //! lattice drawn from the token id, and returns them as a `data:` URI
@@ -14,7 +16,6 @@
 
 use soroban_sdk::{contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error, Address, Env, String, Vec};
 
-const MAX_PER_OWNER: u32 = 10;
 const TTL_THRESHOLD: u32 = 17_280; // about a day
 const TTL_EXTEND: u32 = 535_680; // about 31 days
 
@@ -32,6 +33,8 @@ pub enum Error {
 enum Key {
     Name,
     Symbol,
+    Style,
+    MaxPerOwner,
     Supply,
     Owner(u32),
     Tokens(Address),
@@ -178,6 +181,33 @@ mod art {
         big + small * 3 / 8
     }
 
+    /// The STEQ logo on a dark card, with the edition number.
+    pub fn logo<const N: usize>(o: &mut Buf<N>, id: u32) {
+        o.str("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 600'><defs><radialGradient id='g' cx='50%' cy='42%' r='65%'><stop offset='0' stop-color='#14b8a6' stop-opacity='.38'/><stop offset='1' stop-color='#07090c' stop-opacity='0'/></radialGradient></defs><rect width='600' height='600' fill='#07090c'/><rect width='600' height='600' fill='url(#g)'/>");
+        // faint lattice dots behind the mark
+        o.str("<g fill='#5eead4' fill-opacity='.12'>");
+        let mut y = 60;
+        while y < 560 {
+            let mut x = 60;
+            while x < 560 {
+                o.str("<circle cx='");
+                o.num(x);
+                o.str("' cy='");
+                o.num(y);
+                o.str("' r='2'/>");
+                x += 40;
+            }
+            y += 40;
+        }
+        o.str("</g>");
+        // the logo tile (48x48 artwork scaled 5x, centred)
+        o.str("<g transform='translate(180 130) scale(5)'><rect width='48' height='48' rx='11' fill='#5EEAD4'/><path d='M36 11H18Q12 11 12 17V18Q12 24 18 24H30Q36 24 36 30V31Q36 37 30 37H12' fill='none' stroke='#0A0C0F' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/></g>");
+        o.str("<text x='300' y='440' text-anchor='middle' font-family='Helvetica,Arial,sans-serif' font-size='44' font-weight='700' fill='#e8eef2' letter-spacing='6'>STEQ</text>");
+        o.str("<text x='300' y='480' text-anchor='middle' font-family='monospace' font-size='16' fill='#5eead4' fill-opacity='.85'>GENESIS #");
+        o.num(id as i32);
+        o.str(" · ML-DSA-65</text></svg>");
+    }
+
     pub fn draw<const N: usize>(o: &mut Buf<N>, id: u32) {
         let (name, bg, hi, mid) = palette(id);
         let _ = name;
@@ -300,9 +330,12 @@ fn bump_instance(env: &Env) {
 
 #[contractimpl]
 impl DemoNft {
-    pub fn __constructor(env: Env, name: String, symbol: String) {
+    /// `style`: 0 lattice, 1 STEQ logo. `max_per_owner`: free mints per address.
+    pub fn __constructor(env: Env, name: String, symbol: String, style: u32, max_per_owner: u32) {
         env.storage().instance().set(&Key::Name, &name);
         env.storage().instance().set(&Key::Symbol, &symbol);
+        env.storage().instance().set(&Key::Style, &style);
+        env.storage().instance().set(&Key::MaxPerOwner, &max_per_owner);
         env.storage().instance().set(&Key::Supply, &0u32);
         bump_instance(&env);
     }
@@ -313,6 +346,10 @@ impl DemoNft {
 
     pub fn symbol(env: Env) -> String {
         env.storage().instance().get(&Key::Symbol).unwrap()
+    }
+
+    pub fn max_per_owner(env: Env) -> u32 {
+        env.storage().instance().get(&Key::MaxPerOwner).unwrap_or(10)
     }
 
     pub fn total_supply(env: Env) -> u32 {
@@ -339,19 +376,29 @@ impl DemoNft {
     /// `data:application/json;base64,...` with name, description, attributes and an SVG image, all built here.
     pub fn token_uri(env: Env, token_id: u32) -> String {
         Self::owner_of(env.clone(), token_id);
+        let style: u32 = env.storage().instance().get(&Key::Style).unwrap_or(0);
         let mut svg = Buf::<12288>::new();
-        art::draw(&mut svg, token_id);
-        let p = art::palette(token_id);
         let mut json = Buf::<20480>::new();
-        json.str("{\"name\":\"STEQ Lattice #");
-        json.num(token_id as i32);
-        json.str("\",\"description\":\"A fully on-chain testnet NFT from the STEQ wallet. The contract draws a 2D lattice, the structure ML-DSA's security rests on, from the token id.\",\"image\":\"data:image/svg+xml;base64,");
-        json.b64(svg.bytes());
-        json.str("\",\"attributes\":[{\"trait_type\":\"Palette\",\"value\":\"");
-        json.str(p.0);
-        json.str("\"},{\"trait_type\":\"Lattice points\",\"value\":");
-        json.num(art::count_points(token_id) as i32);
-        json.str("},{\"trait_type\":\"Storage\",\"value\":\"on chain\"}]}");
+        if style == 1 {
+            art::logo(&mut svg, token_id);
+            json.str("{\"name\":\"STEQ Genesis #");
+            json.num(token_id as i32);
+            json.str("\",\"description\":\"A free NFT minted from a STEQ wallet, the post-quantum Stellar wallet. The vault that minted it signs with ML-DSA-65. The artwork is drawn by the contract, fully on chain.\",\"image\":\"data:image/svg+xml;base64,");
+            json.b64(svg.bytes());
+            json.str("\",\"attributes\":[{\"trait_type\":\"Edition\",\"value\":\"Genesis\"},{\"trait_type\":\"Signature\",\"value\":\"ML-DSA-65\"},{\"trait_type\":\"Storage\",\"value\":\"on chain\"}]}");
+        } else {
+            art::draw(&mut svg, token_id);
+            let p = art::palette(token_id);
+            json.str("{\"name\":\"STEQ Lattice #");
+            json.num(token_id as i32);
+            json.str("\",\"description\":\"A fully on-chain testnet NFT from the STEQ wallet. The contract draws a 2D lattice, the structure ML-DSA's security rests on, from the token id.\",\"image\":\"data:image/svg+xml;base64,");
+            json.b64(svg.bytes());
+            json.str("\",\"attributes\":[{\"trait_type\":\"Palette\",\"value\":\"");
+            json.str(p.0);
+            json.str("\"},{\"trait_type\":\"Lattice points\",\"value\":");
+            json.num(art::count_points(token_id) as i32);
+            json.str("},{\"trait_type\":\"Storage\",\"value\":\"on chain\"}]}");
+        }
         let mut uri = Buf::<28672>::new();
         uri.str("data:application/json;base64,");
         uri.b64(json.bytes());
@@ -362,7 +409,7 @@ impl DemoNft {
     pub fn mint(env: Env, to: Address) -> u32 {
         to.require_auth();
         let mut list = tokens_of(&env, &to);
-        if list.len() >= MAX_PER_OWNER {
+        if list.len() >= Self::max_per_owner(env.clone()) {
             panic_with_error!(&env, Error::MintLimit);
         }
         let id: u32 = Self::total_supply(env.clone());
@@ -406,7 +453,7 @@ mod test {
         env.mock_all_auths();
         let id = env.register(
             DemoNft,
-            (String::from_str(&env, "STEQ Lattice"), String::from_str(&env, "LATTICE")),
+            (String::from_str(&env, "STEQ Lattice"), String::from_str(&env, "LATTICE"), 0u32, 10u32),
         );
         let client = DemoNftClient::new(&env, &id);
         (env, client)
@@ -459,6 +506,25 @@ mod test {
     }
 
     #[test]
+    fn logo_style_and_limit() {
+        let env = Env::default();
+        env.mock_all_auths();
+        let id = env.register(DemoNft, (String::from_str(&env, "STEQ Genesis"), String::from_str(&env, "STEQ"), 1u32, 3u32));
+        let c = DemoNftClient::new(&env, &id);
+        let a = Address::generate(&env);
+        for _ in 0..3 {
+            c.mint(&a);
+        }
+        assert_eq!(c.try_mint(&a), Err(Ok(soroban_sdk::Error::from_contract_error(Error::MintLimit as u32))));
+        let mut svg = Buf::<12288>::new();
+        art::logo(&mut svg, 2);
+        assert!(svg.bytes().ends_with(b"</svg>"));
+        std::println!("logo svg {} bytes", svg.n);
+        let uri = c.token_uri(&2);
+        assert!(uri.len() < 28672);
+    }
+
+    #[test]
     fn transfer_needs_owner() {
         let (env, c) = setup();
         let a = Address::generate(&env);
@@ -471,7 +537,7 @@ mod test {
     fn mint_limit() {
         let (env, c) = setup();
         let a = Address::generate(&env);
-        for _ in 0..MAX_PER_OWNER {
+        for _ in 0..10 {
             c.mint(&a);
         }
         assert_eq!(c.try_mint(&a), Err(Ok(soroban_sdk::Error::from_contract_error(Error::MintLimit as u32))));

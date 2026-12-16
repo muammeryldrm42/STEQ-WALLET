@@ -294,6 +294,8 @@ const SEND_TTL_MS = 120_000;
 const SWAP_TTL_MS = 30_000;
 const MAX_SLIPPAGE_BPS = 500;
 
+const SUSHI_ROUTERS = new Set(Object.values(w.SUSHI_V3 as Record<string, { router: string }>).map((s) => s.router));
+
 /** Human-readable lines for what the vault signs, decoded from the simulated invocation tree. */
 function prettyCalls(decoded: Decoded[], assets: { code: string; sac: string; decimals: number }[], vault: string, router: string | null, courier?: string, aquaRouter?: string, phoenixRouter?: string): string[] {
   let poolLabel: string | null = null;
@@ -336,6 +338,15 @@ function prettyCalls(decoded: Decoded[], assets: { code: string; sac: string; de
       // a Phoenix pool's own swap(sender, offer_asset, offer_amount, ...), called by the router
       const a = tok(String(c.args[1]));
       line = `${pad}Phoenix pool ${c.contract}: take ${a ? fmt(BigInt(c.args[2] as bigint), a.decimals) : String(c.args[2])} ${a?.code ?? '?'} from your vault`;
+    } else if (SUSHI_ROUTERS.has(String(c.contract)) && c.fn === 'swap_exact_input' && c.args.length === 1) {
+      // SushiSwap v3 swap_exact_input({ amount_in, amount_out_minimum, fees, path, recipient, sender, deadline })
+      const p = c.args[0] as { amount_in: bigint; amount_out_minimum: bigint; fees: number[]; path: string[]; recipient: string };
+      const path = (p.path ?? []).map(String);
+      const a = tok(path[0]);
+      const b = tok(path[path.length - 1]);
+      const via = path.slice(1, -1).map((s) => tok(s)?.code ?? short(s));
+      poolLabel = `the SushiSwap v3 ${a?.code ?? '?'}/${tok(path[1])?.code ?? '?'} pool (fee ${((p.fees?.[0] ?? 0) / 10000).toFixed(2)}%)`;
+      line = `${pad}SushiSwap v3 router: swap ${a ? fmt(BigInt(p.amount_in), a.decimals) : String(p.amount_in)} ${a?.code ?? '?'}${via.length ? ` via ${via.join(', ')}` : ''} for at least ${b ? fmt(BigInt(p.amount_out_minimum), b.decimals) : String(p.amount_out_minimum)} ${b?.code ?? '?'}, paid to ${name(String(p.recipient))}`;
     } else if (c.fn === 'transfer' && c.args.length === 3 && typeof c.args[2] === 'number') {
       // SEP-50 NFT transfer(from, to, token_id)
       line = `${pad}NFT ${c.contract}: transfer token #${c.args[2]} from ${name(String(c.args[0]))} to ${name(String(c.args[1]))}`;
@@ -932,19 +943,22 @@ async function handle(req: Request): Promise<unknown> {
       const to = assets.find((a) => a.code === req.to);
       if (!from || !to) throw new Error('unknown token');
       const units = w.parseUnits(req.amount, from.decimals) as bigint;
-      const { out, impactBps, path, venue, chain } = (await w.quoteSwap(server, cfg, { fromSac: from.sac, toSac: to.sac, units })) as {
+      const { out, impactBps, path, venue, chain, fees } = (await w.quoteSwap(server, cfg, { fromSac: from.sac, toSac: to.sac, units })) as {
         out: bigint;
         impactBps: number;
         path: string[];
-        venue: 'soroswap' | 'aquarius' | 'phoenix';
+        venue: 'soroswap' | 'aquarius' | 'phoenix' | 'sushi';
         chain?: unknown[];
+        fees?: number[];
       };
       const routerAddr =
         venue === 'aquarius'
           ? (w.AQUARIUS_ROUTER as Record<string, string>)[network]
           : venue === 'phoenix'
             ? (w.PHOENIX_MULTIHOP as Record<string, string>)[network]
-            : w.SOROSWAP_ROUTER[network];
+            : venue === 'sushi'
+              ? (w.SUSHI_V3 as Record<string, { router: string }>)[network].router
+              : w.SOROSWAP_ROUTER[network];
       const route = path.map((s) => assets.find((a) => a.sac === s)?.code ?? short(s));
       const minOut = (out * BigInt(10_000 - bps)) / 10_000n;
       const warnings: string[] = [];
@@ -1002,6 +1016,7 @@ async function handle(req: Request): Promise<unknown> {
         path,
         venue,
         chain,
+        fees,
       });
       const id = crypto.randomUUID();
       const createdAt = Date.now();
@@ -1033,7 +1048,7 @@ async function handle(req: Request): Promise<unknown> {
         impactPct,
         oracle,
         route,
-        venue: venue === 'aquarius' ? 'Aquarius' : venue === 'phoenix' ? 'Phoenix' : 'Soroswap',
+        venue: venue === 'aquarius' ? 'Aquarius' : venue === 'phoenix' ? 'Phoenix' : venue === 'sushi' ? 'SushiSwap v3' : 'Soroswap',
         calls: prettyCalls(
           prep.calls as Decoded[],
           assets,
@@ -1346,7 +1361,8 @@ async function handle(req: Request): Promise<unknown> {
       }
       const demo = (w.DEMO_NFT as Record<string, string>)[network] ?? null;
       const added = meta.nftCollections[network] ?? [];
-      const contracts = [...new Set([...(demo ? [demo] : []), ...added, ...Object.keys(cached.found)])].slice(0, 20);
+      const lattice = (w.LATTICE_NFT as Record<string, string>)[network];
+      const contracts = [...new Set([...(demo ? [demo] : []), ...(lattice ? [lattice] : []), ...added, ...Object.keys(cached.found)])].slice(0, 20);
       const results = await Promise.all(contracts.map((c) => w.nftCollection(server, cfg, c, vault, cached.found[c] ?? []).catch(() => null)));
       const collections = results
         .map((r, i) => (r ? { ...(r as object), added: added.includes(contracts[i]), demo: contracts[i] === demo } : null))
@@ -1379,13 +1395,20 @@ async function handle(req: Request): Promise<unknown> {
       const meta = await getMeta();
       const network = meta.network;
       const demo = (w.DEMO_NFT as Record<string, string>)[network];
-      if (!demo) throw new Error('the demo collection is only on testnet');
+      if (!demo) throw new Error('the free mint collection is not deployed on this network yet');
       const { courier, vk } = await keysFor(network);
       const vault = await vaultAddress(network);
       const { server, cfg } = await net(network);
+      {
+        const [held, max] = await Promise.all([
+          w.readCall(server, cfg, demo, 'balance', [new Address(vault).toScVal()]).catch(() => 0),
+          w.readCall(server, cfg, demo, 'max_per_owner').catch(() => 3),
+        ]);
+        if (Number(held) >= Number(max)) throw new Error(`this vault already has the ${max} free STEQ Genesis NFTs it can mint`);
+      }
       const prep = await w.prepareDappCall(server, cfg, { courierPub: courier.publicKey(), vault, func: w.nftCall(demo, 'mint', [new Address(vault).toScVal()]) });
       const { hash } = await w.sendPreparedVaultTx(server, cfg, { courier, vault, mlDsaSecret: vk.secretKey, hostFnXdr: prep.hostFnXdr, authXdr: prep.authXdr });
-      await pushHistory(network, { at: Date.now(), kind: 'send', hash, summary: 'Minted a STEQ Lattice demo NFT into your vault', ok: true });
+      await pushHistory(network, { at: Date.now(), kind: 'send', hash, summary: 'Minted a free STEQ Genesis NFT into your vault', ok: true });
       return hash;
     }
 

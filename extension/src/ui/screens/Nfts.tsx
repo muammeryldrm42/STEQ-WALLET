@@ -69,7 +69,8 @@ function NftImage({ src, alt }: { src: string | null; alt: string }) {
 function Tile({ col, id, uri, onOpen }: { col: NftCollection; id: number; uri: string | null; onOpen: () => void }) {
   const meta = useMeta(uri);
   return (
-    <button type="button" onClick={onOpen} className="flex flex-col gap-1.5 rounded-xl p-1 text-left hover:bg-card2/60" aria-label={`${col.name} #${id}`}>
+    <button type="button" onClick={onOpen} className="flex flex-col gap-1.5 rounded-xl p-1 text-left hover:bg-card2/60" aria-label={`${col.name} #${id}`}
+      data-collection={col.contract}>
       <NftImage src={resolve(meta?.image)} alt={meta?.name ?? `${col.name} #${id}`} />
       <span className="truncate px-1 text-[12.5px] font-semibold">{meta?.name ?? `${col.name} #${id}`}</span>
       <span className="px-1 text-[11px] text-mute">#{id}</span>
@@ -83,6 +84,7 @@ export function Nfts({ explorer, network }: { explorer: string; network: string 
   const [error, setError] = useState<string | null>(null);
   const [minting, setMinting] = useState(false);
   const [mintHash, setMintHash] = useState<string | null>(null);
+  const [mintError, setMintError] = useState<string | null>(null);
   const [adding, setAdding] = useState('');
   const [addBusy, setAddBusy] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
@@ -140,28 +142,30 @@ export function Nfts({ explorer, network }: { explorer: string; network: string 
 
       {list.demo && (
         <section className="flex flex-col gap-2 rounded-xl border border-line p-4">
-          <span className="text-[13.5px] font-semibold">Try it on testnet</span>
+          <span className="text-[13.5px] font-semibold">STEQ Genesis</span>
           <p className="text-[12.5px] text-soft">
-            Mint a free STEQ Lattice NFT into your vault. Its artwork is drawn by the contract itself, fully on chain. The vault signs the mint with ML-DSA-65; your courier pays the fee.
+            Mint a free STEQ logo NFT into your vault (a vault can hold up to 3). The artwork is drawn by the contract itself, fully on chain. The vault signs the mint with
+            ML-DSA-65; your courier pays only the network fee.
           </p>
           <Button
             variant="secondary"
             busy={minting}
             onClick={async () => {
               setMinting(true);
-              setError(null);
+              setMintError(null);
               try {
                 setMintHash(await call<string>({ type: 'mintDemoNft' }));
                 await load();
               } catch (e) {
-                setError((e as Error).message);
+                setMintError((e as Error).message);
               } finally {
                 setMinting(false);
               }
             }}
           >
-            Mint a demo NFT
+            Free test mint
           </Button>
+          <ErrorNote error={mintError} />
           {mintHash && <TxLink explorer={explorer} hash={mintHash} label="Mint transaction" />}
         </section>
       )}

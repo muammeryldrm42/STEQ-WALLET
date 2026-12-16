@@ -3,7 +3,7 @@
 //   npm run e2e:nft
 //
 //   1. deploy a vault
-//   2. mint 3 tokens of the demo collection (contracts/demo-nft) into it; each mint is
+//   2. mint 3 tokens of the free STEQ Genesis collection (contracts/demo-nft) into it; each mint is
 //      authorized by the vault's ML-DSA-65 signature
 //   3. read the collection the way the wallet does (enumerable get_owner_token_id + token_uri,
 //      whose metadata and SVG artwork come from the contract itself)
@@ -51,7 +51,7 @@ async function main() {
   for (const t of col.tokens) {
     const meta = JSON.parse(Buffer.from(t.uri.slice('data:application/json;base64,'.length), 'base64').toString('utf8'));
     const svg = Buffer.from(meta.image.slice('data:image/svg+xml;base64,'.length), 'base64').toString('utf8');
-    if (meta.name !== `STEQ Lattice #${t.id}` || !svg.startsWith('<svg') || !svg.endsWith('</svg>')) throw new Error(`bad on-chain metadata for #${t.id}`);
+    if (meta.name !== `${col.name} #${t.id}` || !svg.startsWith('<svg') || !svg.endsWith('</svg>')) throw new Error(`bad on-chain metadata for #${t.id}`);
     if (t === col.tokens[0]) writeFileSync('deployments/testnet-nft-sample.svg', svg);
   }
   report.checks.read = `${col.name} (${col.symbol}): ${col.tokens.map((t) => `#${t.id}`).join(', ')}, metadata and SVG artwork decoded from the on-chain token_uri`;

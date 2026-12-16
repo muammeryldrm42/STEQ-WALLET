@@ -604,23 +604,104 @@ async function phoenixOut(server, cfg, path, units) {
   }
 }
 
+// SushiSwap v3 on Stellar (mainnet): concentrated-liquidity pools behind a router.
+// Found from the router that swaps against Sushi's XLM/USDC pool; the pools'
+// factory() is the factory below. Fee tiers as in Uniswap v3 (hundredths of a bip).
+export const SUSHI_V3 = {
+  mainnet: { router: 'CDMIM23WOUL5CZBKX3GOA3V5R5AMVIMTCP52KCDQORWELAPLJ27WZCHL', factory: 'CD3KRKGDRVWPXVB3VXLUMQKMX6XZ6Q2H334IVZD4XXNAMKSRVQL5GLYF' },
+};
+const SUSHI_FEES = [100, 500, 3000, 10000];
+const sushiPoolCache = new Map(); // "a|b|fee" -> { at, exists }
+
+/** Fee tiers that have a Sushi v3 pool for this pair (cached for 10 minutes). */
+async function sushiFeesFor(server, cfg, a, b) {
+  const sushi = SUSHI_V3[cfg.name];
+  const out = [];
+  await Promise.all(
+    SUSHI_FEES.map(async (fee) => {
+      const key = [a, b].sort().join('|') + '|' + fee;
+      const hit = sushiPoolCache.get(key);
+      let exists = hit && Date.now() - hit.at < 600_000 ? hit.exists : null;
+      if (exists === null) {
+        try {
+          const pool = await readCall(server, cfg, sushi.factory, 'get_pool', [Address.fromString(a).toScVal(), Address.fromString(b).toScVal(), nativeToScVal(fee, { type: 'u32' })]);
+          exists = Boolean(pool);
+        } catch {
+          exists = false;
+        }
+        sushiPoolCache.set(key, { at: Date.now(), exists });
+      }
+      if (exists) out.push(fee);
+    }),
+  );
+  return out.sort((x, y) => x - y);
+}
+
+/** ExactInputParams for the Sushi v3 router (fields in the order Soroban sorts them). */
+function sushiParams({ path, fees, amountIn, minOut = 0n, deadlineSec, sender, recipient }) {
+  const e = (k, v) => new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(k), val: v });
+  return xdr.ScVal.scvMap([
+    e('amount_in', nativeToScVal(amountIn, { type: 'i128' })),
+    e('amount_out_minimum', nativeToScVal(minOut, { type: 'i128' })),
+    e('deadline', nativeToScVal(BigInt(deadlineSec), { type: 'u64' })),
+    e('fees', xdr.ScVal.scvVec(fees.map((f) => nativeToScVal(f, { type: 'u32' })))),
+    e('path', xdr.ScVal.scvVec(path.map((a) => Address.fromString(a).toScVal()))),
+    e('recipient', Address.fromString(recipient).toScVal()),
+    e('sender', Address.fromString(sender).toScVal()),
+  ]);
+}
+
+/** Output of a Sushi v3 path with given fee tiers, or null. */
+async function sushiOut(server, cfg, path, fees, units) {
+  const sushi = SUSHI_V3[cfg.name];
+  if (!sushi || units <= 0n) return null;
+  // the quote is read-only; any valid address works as sender/recipient
+  const anyone = sushi.router;
+  try {
+    const r = await readCall(server, cfg, sushi.router, 'quote_exact_input', [
+      sushiParams({ path, fees, amountIn: units, deadlineSec: Math.floor(Date.now() / 1000) + 600, sender: anyone, recipient: anyone }),
+    ]);
+    const amount = BigInt(r?.amount ?? 0);
+    return amount > 0n ? amount : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Best Sushi v3 quote along a path, trying every fee tier that has a pool on each hop. */
+async function sushiPath(server, cfg, path, units) {
+  if (!SUSHI_V3[cfg.name]) return null;
+  const tiers = await Promise.all(path.slice(0, -1).map((a, i) => sushiFeesFor(server, cfg, a, path[i + 1])));
+  if (tiers.some((t) => !t.length)) return null;
+  let combos = [[]];
+  for (const t of tiers) combos = combos.flatMap((c) => t.map((f) => [...c, f]));
+  combos = combos.slice(0, 8);
+  const outs = await Promise.all(combos.map((fees) => sushiOut(server, cfg, path, fees, units)));
+  let best = null;
+  outs.forEach((o, i) => {
+    if (o !== null && (!best || o > best.out)) best = { out: o, fees: combos[i] };
+  });
+  return best;
+}
+
 /**
  * Quote for swapping `units` of one token into another.
- * Asks Soroswap, Aquarius and Phoenix (the last two on mainnet) for the direct pair and for one hop
+ * Asks Soroswap, Aquarius, Phoenix and SushiSwap v3 (the last three on mainnet) for the direct pair and for one hop
  * through XLM or USDC, and keeps the route that pays the most. Each route stays
  * on one protocol. Price impact compares the quote with a quote for 1/1000 of
  * the amount on the same route (the pools' near-spot price).
  * Returns { out, impactBps, path, venue: 'soroswap' | 'aquarius', chain? }.
  */
-export async function quoteSwap(server, cfg, { fromSac, toSac, units, venues = ['soroswap', 'aquarius', 'phoenix'] }) {
+export async function quoteSwap(server, cfg, { fromSac, toSac, units, venues = ['soroswap', 'aquarius', 'phoenix', 'sushi'] }) {
   const [xlm, usdc] = knownAssets(cfg);
   const routes = [[fromSac, toSac]];
   for (const mid of [xlm.sac, usdc.sac]) if (mid !== fromSac && mid !== toSac) routes.push([fromSac, mid, toSac]);
   const none = Promise.resolve(routes.map(() => null));
-  const [soro, aqua, phx] = await Promise.all([
+  const [soro, aqua, phx, sus] = await Promise.all([
     venues.includes('soroswap') ? Promise.all(routes.map((r) => amountOut(server, cfg, r, units))) : none,
     AQUARIUS_ROUTER[cfg.name] && venues.includes('aquarius') ? Promise.all(routes.map((r) => aquaPath(server, cfg, r, units).catch(() => null))) : none,
     PHOENIX_MULTIHOP[cfg.name] && venues.includes('phoenix') ? Promise.all(routes.map((r) => phoenixOut(server, cfg, r, units))) : none,
+    SUSHI_V3[cfg.name] && venues.includes('sushi') ? Promise.all(routes.map((r) => sushiPath(server, cfg, r, units).catch(() => null))) : none,
   ]);
   let best = null;
   routes.forEach((path, i) => {
@@ -630,15 +711,19 @@ export async function quoteSwap(server, cfg, { fromSac, toSac, units, venues = [
     if (a && a.out > 0n && (!best || a.out > best.out)) best = { out: a.out, path, venue: 'aquarius', chain: a.chain };
     const p = phx[i];
     if (p !== null && p > 0n && (!best || p > best.out)) best = { out: p, path, venue: 'phoenix' };
+    const su = sus[i];
+    if (su && su.out > 0n && (!best || su.out > best.out)) best = { out: su.out, path, venue: 'sushi', fees: su.fees };
   });
-  if (!best) throw new Error(AQUARIUS_ROUTER[cfg.name] ? 'no liquidity for this pair on Soroswap, Aquarius or Phoenix' : 'no liquidity for this pair on Soroswap');
+  if (!best) throw new Error(AQUARIUS_ROUTER[cfg.name] ? 'no liquidity for this pair on Soroswap, Aquarius, Phoenix or SushiSwap' : 'no liquidity for this pair on Soroswap');
   const small = units / 1000n > 0n ? units / 1000n : 1n;
   const smallOut =
     best.venue === 'aquarius'
       ? await aquaChainOut(server, cfg, fromSac, best.chain, small)
       : best.venue === 'phoenix'
         ? await phoenixOut(server, cfg, best.path, small)
-        : await amountOut(server, cfg, best.path, small);
+        : best.venue === 'sushi'
+          ? await sushiOut(server, cfg, best.path, best.fees, small)
+          : await amountOut(server, cfg, best.path, small);
   let impactBps = 0;
   if (smallOut && smallOut > 0n) {
     const spotOut = (smallOut * units) / small;
@@ -648,7 +733,15 @@ export async function quoteSwap(server, cfg, { fromSac, toSac, units, venues = [
 }
 
 /** The router call for a quoted swap (Soroswap swap_exact_tokens_for_tokens, Aquarius swap_chained or Phoenix swap). */
-function swapOperation(cfg, { vault, fromSac, toSac, units, minOut, deadlineSec, path, venue, chain }) {
+function swapOperation(cfg, { vault, fromSac, toSac, units, minOut, deadlineSec, path, venue, chain, fees }) {
+  if (venue === 'sushi') {
+    if (!fees?.length) throw new Error('missing SushiSwap fee tiers');
+    return Operation.invokeContractFunction({
+      contract: SUSHI_V3[cfg.name].router,
+      function: 'swap_exact_input',
+      args: [sushiParams({ path: path ?? [fromSac, toSac], fees, amountIn: units, minOut, deadlineSec, sender: vault, recipient: vault })],
+    });
+  }
   if (venue === 'phoenix') {
     return Operation.invokeContractFunction({
       contract: PHOENIX_MULTIHOP[cfg.name],
@@ -689,8 +782,8 @@ function swapOperation(cfg, { vault, fromSac, toSac, units, minOut, deadlineSec,
 }
 
 /** Prepares a swap from the vault through the quoted router and simulates it. */
-export async function prepareVaultSwap(server, cfg, { courierPub, vault, fromSac, toSac, units, minOut, deadlineSec, path, venue = 'soroswap', chain }) {
-  const op = swapOperation(cfg, { vault, fromSac, toSac, units, minOut, deadlineSec, path, venue, chain });
+export async function prepareVaultSwap(server, cfg, { courierPub, vault, fromSac, toSac, units, minOut, deadlineSec, path, venue = 'soroswap', chain, fees }) {
+  const op = swapOperation(cfg, { vault, fromSac, toSac, units, minOut, deadlineSec, path, venue, chain, fees });
   const account = await server.getAccount(courierPub);
   const draft = newTx(account, cfg).addOperation(op).build();
   const sim = await server.simulateTransaction(draft);
@@ -885,8 +978,17 @@ function simulationError(sim) {
 
 // ---------- NFTs (SEP-50 / OpenZeppelin NonFungibleToken interface) ----------
 
-/** The testnet demo collection (contracts/demo-nft), shown to every testnet wallet. */
-export const DEMO_NFT = { testnet: 'CDMIZSNBHLDNMLFGGPZDQWY4ER2JIA2SRVEQFAPUASEQ7LO74GMKRHAK' };
+/**
+ * STEQ Genesis (contracts/demo-nft, STEQ logo artwork drawn on chain): the free
+ * mint offered in every wallet's NFTs tab. Up to 3 per address; the mint costs
+ * only the network fee. Deployed with scripts/deploy-demo-nft.mjs.
+ */
+export const DEMO_NFT = {
+  testnet: 'CB4VWOKL4ELSRAHQLQAGR74QDNTDXWGE3LZJKPVIZ4GKG363ETORWTP3',
+  mainnet: 'CANH5ON22E4RPJ2RT5MEL7B2KCDJQ5YAURPRSDURZGNJXSTL5XMQNHWR',
+};
+/** The earlier testnet STEQ Lattice collection (generated lattice art), still shown if you hold one. */
+export const LATTICE_NFT = { testnet: 'CDMIZSNBHLDNMLFGGPZDQWY4ER2JIA2SRVEQFAPUASEQ7LO74GMKRHAK' };
 const MAX_NFTS_PER_COLLECTION = 50;
 
 /**

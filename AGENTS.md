@@ -4,7 +4,7 @@ Guide for coding agents and reviewers who want to build, run and verify STEQ wit
 
 ## What this is
 
-STEQ is a post-quantum Stellar wallet (Chrome extension). Funds live in a **vault**: a Soroban custom account (`contracts/vault`) whose `__check_auth` accepts only ML-DSA-65 signatures (Protocol 30 host function `ml_dsa_65_verify`, signing context `steq/v1`). A normal Ed25519 account, the **courier**, only pays network fees. The extension sends, swaps (Soroswap, Aquarius, Phoenix), receives, and lets websites request signatures through SEP-43 (`window.steq`).
+STEQ is a post-quantum Stellar wallet (Chrome extension). Funds live in a **vault**: a Soroban custom account (`contracts/vault`) whose `__check_auth` accepts only ML-DSA-65 signatures (Protocol 30 host function `ml_dsa_65_verify`, signing context `steq/v1`). A normal Ed25519 account, the **courier**, only pays network fees. The extension sends, swaps (Soroswap, Aquarius, Phoenix, SushiSwap v3), receives, and lets websites request signatures through SEP-43 (`window.steq`).
 
 ## Requirements
 
@@ -21,7 +21,7 @@ npm ci
 npm test               # 10 JS tests: keys, SEP-0005 vectors, ML-DSA-65 derivation, encrypted key store
 npm run e2e:testnet    # live testnet: deploy a vault, ML-DSA-65 transfer, replay and forged-key refusals, Soroswap swap
 npm run e2e:dapp       # live testnet: SEP-43 signTransaction, signAuthEntry, signMessage and the refusals
-npm run e2e:nft        # live testnet: mint demo NFTs into a vault (ML-DSA-65), read, discover, send one
+npm run e2e:nft        # live testnet: free-mint STEQ Genesis NFTs into a vault (ML-DSA-65), read, discover, send one
 npm run ext:build      # builds the extension into extension/dist
 ```
 
@@ -31,7 +31,7 @@ Contracts (optional):
 
 ```bash
 stellar contract build
-cargo test             # 29 tests (vault 20, factory 5, demo NFT 4)
+cargo test             # 30 tests (vault 20, factory 5, NFT 5)
 ```
 
 The committed `wasm/` files are byte-identical to a fresh build; CI checks the hashes.
@@ -58,9 +58,9 @@ Open `/demo` (on `http://localhost` the extension injects `window.steq` too). Co
 | --- | --- |
 | `contracts/vault/src/lib.rs` | ML-DSA-65 custom account: `__check_auth`, `public_key`, `rotate_key`, `upgrade` |
 | `contracts/factory/src/lib.rs` | deterministic vault deployer (one vault per public key) |
-| `contracts/demo-nft/src/lib.rs` | testnet demo NFT collection for the gallery |
+| `contracts/demo-nft/src/lib.rs` | NFT contract with on-chain artwork (STEQ Genesis free mint, STEQ Lattice) |
 | `core/steq-core.mjs` | key derivation, auth-entry signing, SEP-53 messages, preimage signing |
-| `core/wallet.mjs` | balances, transfers, swaps (Soroswap, Aquarius, Phoenix), oracles, dApp call preparation |
+| `core/wallet.mjs` | balances, transfers, swaps (Soroswap, Aquarius, Phoenix, SushiSwap v3), oracles, dApp call preparation |
 | `extension/src/background/index.ts` | service worker: the only place that holds keys; all request handlers |
 | `extension/src/dapp/` | `content.ts` (bridge) and `inpage.ts` (`window.steq`) |
 | `extension/src/ui/` | React UI (side panel, full page, `approve.tsx` for dApp approvals) |
@@ -74,7 +74,7 @@ Open `/demo` (on `http://localhost` the extension injects `window.steq` too). Co
 | Testnet | `CB4EIOBXB2XUJ67QLRA2XDRHK36CNIAYTDWRDEXRPITGPNNDP6FZYHJR` |
 | Mainnet | `CAWBADD2BOGOIUPXXAF34ESOGBFEFRP6VP64JYUTH7DT4D3MCEHRLJC7` |
 
-Mainnet evidence (vault deploys, ML-DSA-65 transfers, swaps on all three protocols) is in `deployments/mainnet-*.json` and the README tables.
+Mainnet evidence (vault deploys, ML-DSA-65 transfers, swaps on all four protocols) is in `deployments/mainnet-*.json` and the README tables.
 
 ## Mainnet smoke tests (optional, costs a few cents)
 
@@ -82,6 +82,8 @@ Mainnet evidence (vault deploys, ML-DSA-65 transfers, swaps on all three protoco
 cp .env.example .env    # put a funded mainnet secret in SMOKE_COURIER_SECRET_MAINNET (about 10 XLM)
 npm run smoke:aquarius
 npm run smoke:phoenix
+npm run smoke:sushi
+npm run smoke:nft
 ```
 
 ## Rules for changes

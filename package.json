@@ -14,6 +14,8 @@
     "smoke:mainnet": "node scripts/smoke.mjs mainnet",
     "smoke:aquarius": "node scripts/smoke-dex.mjs aquarius",
     "smoke:phoenix": "node scripts/smoke-dex.mjs phoenix",
+    "smoke:sushi": "node scripts/smoke-dex.mjs sushi",
+    "smoke:nft": "node scripts/smoke-nft.mjs",
     "e2e:testnet": "node scripts/e2e.mjs testnet",
     "e2e:dapp": "node scripts/e2e-dapp.mjs",
     "deploy:demo-nft": "node scripts/deploy-demo-nft.mjs",

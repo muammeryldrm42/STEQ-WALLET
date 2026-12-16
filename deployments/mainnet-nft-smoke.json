@@ -1,0 +1,15 @@
+{
+  "network": "mainnet",
+  "collection": "CANH5ON22E4RPJ2RT5MEL7B2KCDJQ5YAURPRSDURZGNJXSTL5XMQNHWR",
+  "at": "2026-12-16T11:43:20.804Z",
+  "tx": {
+    "deploy_vault": "0718a92b31e93eae0ea6d906c0c7154b561a7c1c84f4940b8908032354d8391e",
+    "mint": "e15baa42f18814062722f33615802dc5258a3e669a589ba72b0fbb41d709afd1",
+    "nft_transfer": "ad0fe9d739215fd469aa0c10219f69a49a94debff2a53703b65defd89a254ff6"
+  },
+  "checks": {
+    "read": "STEQ Genesis #0: metadata and SVG decoded from the on-chain token_uri",
+    "transfer": "token #0 moved from the vault to GDW5XLKAARS4DJA6ZT323ZFWCBOZJP7YF3T7IAOQQRWLJVVCZUPC6SUJ"
+  },
+  "vault": "CBSRN672HF6XV3QHBRML3UVQL57VHOVC77DVONVDZN7VMOB3AP5ZEGJX"
+}

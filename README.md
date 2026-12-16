@@ -68,7 +68,7 @@ The courier submits the transaction, but it cannot change any of this. A differe
 
 ### Quantum-resistant swaps
 
-Swaps go through an AMM router directly from the vault, and the vault signs them with ML-DSA-65 like any other spend. STEQ talks to three protocols itself, with no aggregator API and no server in between: [Soroswap](https://soroswap.finance) (testnet and mainnet), [Aquarius](https://aqua.network) and [Phoenix](https://www.phoenix-hub.io) (mainnet). Every quote asks all of them and uses whichever pays most. A Soroswap swap looks like this:
+Swaps go through an AMM router directly from the vault, and the vault signs them with ML-DSA-65 like any other spend. STEQ talks to four protocols itself, with no aggregator API and no server in between: [Soroswap](https://soroswap.finance) (testnet and mainnet), [Aquarius](https://aqua.network), [Phoenix](https://www.phoenix-hub.io) and [SushiSwap v3](https://www.sushi.com) (mainnet). Every quote asks all of them and uses whichever pays most. A Soroswap swap looks like this:
 
 ```
  Vault signs (ML-DSA-65) ─▶ Soroswap router: swap_exact_tokens_for_tokens(
@@ -78,7 +78,7 @@ Swaps go through an AMM router directly from the vault, and the vault signs them
  Pool pays the output token ─▶ straight into the vault
 ```
 
-An Aquarius swap has the same shape, with `swap_chained(user = vault, hops, token_in, amount_in, out_min)` on the Aquarius router (`CBQDHNBF…C6QUK`) at the root. Each hop names the pair, the pool id and the token out, so the signature pins the exact pools too. A Phoenix swap is `swap(recipient = vault, operations, …)` on the Phoenix multihop contract (`CCLZRD4E…IO2G`); the minimum output sits in the last hop and the vault's authorization covers the pool's `swap` and the token transfer below it.
+An Aquarius swap has the same shape, with `swap_chained(user = vault, hops, token_in, amount_in, out_min)` on the Aquarius router (`CBQDHNBF…C6QUK`) at the root. Each hop names the pair, the pool id and the token out, so the signature pins the exact pools too. A Phoenix swap is `swap(recipient = vault, operations, …)` on the Phoenix multihop contract (`CCLZRD4E…IO2G`); the minimum output sits in the last hop and the vault's authorization covers the pool's `swap` and the token transfer below it. A SushiSwap v3 swap is `swap_exact_input({ sender = vault, recipient = vault, path, fees, amount_in, amount_out_minimum, deadline })` on the Sushi router (`CDMIM23W…ZCHL`); STEQ quotes every fee tier that has a pool (0.01%, 0.05%, 0.3%, 1%) through the router's `quote_exact_input` and signs the best one, so the signature pins the fee tiers and the minimum output.
 
 - The signature covers the router call **and** the token transfer into the pool, with the exact amount, path, minimum output, recipient and deadline. The courier cannot redirect the output, swap a different amount or loosen the slippage.
 - The output is paid to the vault itself. It never passes through the Ed25519 courier.
@@ -132,16 +132,27 @@ Honest limits: many dApps still assume a `G...` account (they load the account f
 
 ## NFTs
 
-The NFTs tab shows what the vault holds in any SEP-50 style collection and sends it with an ML-DSA-65 signature. So it can be tried without an outside project, the repository ships a small testnet collection, [`contracts/demo-nft`](contracts/demo-nft/src/lib.rs) (**STEQ Lattice**, `CDMIZSNB…KRHAK`): anyone can mint up to 10 tokens to themselves, and the recipient authorizes the mint, so a mint into a vault is itself ML-DSA-65 signed. It is fully on chain: `token_uri` draws the artwork (a lattice generated from the token id, as SVG) and builds the metadata inside the contract, and returns both as a `data:` URI, so no website or server is involved. On testnet the NFTs tab has a **Mint a demo NFT** button.
+The NFTs tab shows what the vault holds in any SEP-50 style collection and sends it with an ML-DSA-65 signature. So it can be tried without an outside project, the repository ships its own NFT contract, [`contracts/demo-nft`](contracts/demo-nft/src/lib.rs), and every wallet's NFTs tab has a **Free test mint** button for **STEQ Genesis** (mainnet `CANH5ON2…NHWR`, testnet `CB4VWOKL…TP3`): the STEQ logo as an NFT, free apart from the network fee, up to 3 per vault. The recipient authorizes each mint, so a mint into a vault is itself ML-DSA-65 signed.
+
+The collection is fully on chain: `token_uri` draws the artwork (SVG) and builds the metadata inside the contract and returns both as a `data:` URI, so no website or server is involved. The same wasm also has a second style, a lattice generated from the token id, used by the earlier testnet collection STEQ Lattice (`CDMIZSNB…KRHAK`). On mainnet, `npm run smoke:nft` deploys a fresh vault, free-mints one STEQ Genesis NFT into it with an ML-DSA-65 authorization, decodes the on-chain artwork (saved as `deployments/mainnet-nft-sample.svg`) and sends the NFT out of the vault (record: `deployments/mainnet-nft-smoke.json`):
+
+| Step (mainnet) | Transaction |
+| --- | --- |
+| STEQ Genesis deployed (`npm run deploy:demo-nft -- mainnet genesis`) | [`3b9f1207…f3d7`](https://stellar.expert/explorer/public/tx/3b9f1207af1eae7e23bdb16dac0f3037c7abf908fb1b4552131dec072584f3d7) |
+| Vault deployed | [`0718a92b…391e`](https://stellar.expert/explorer/public/tx/0718a92b31e93eae0ea6d906c0c7154b561a7c1c84f4940b8908032354d8391e) |
+| STEQ Genesis #0 minted into the vault, ML-DSA-65 authorized | [`e15baa42…afd1`](https://stellar.expert/explorer/public/tx/e15baa42f18814062722f33615802dc5258a3e669a589ba72b0fbb41d709afd1) |
+| NFT sent out of the vault, signed with ML-DSA-65 | [`ad0fe9d7…4ff6`](https://stellar.expert/explorer/public/tx/ad0fe9d739215fd469aa0c10219f69a49a94debff2a53703b65defd89a254ff6) |
+
+On testnet:
 
 `npm run e2e:nft` runs the whole flow with fresh keys (record: `deployments/testnet-nft.json`):
 
 | Step (testnet) | Transaction |
 | --- | --- |
-| Demo collection deployed (`npm run deploy:demo-nft`) | [`95a313d6…1f29`](https://stellar.expert/explorer/testnet/tx/95a313d65ecb9090e1ed14053cdaacdd3b9a0b63209006013a7083d201181f29) |
-| Vault deployed | [`67e3c509…3d64`](https://stellar.expert/explorer/testnet/tx/67e3c5094245f3723de08f9028875fc48f71e00004c16ef7af75fcbf48773d64) |
-| NFT minted into the vault, mint authorized with ML-DSA-65 | [`44a321c0…9e2b`](https://stellar.expert/explorer/testnet/tx/44a321c00349dabbf026d6afcf09b69e21dc4ab22b80c0289efdb7826f8a9e2b) |
-| NFT sent out of the vault, signed with ML-DSA-65 | [`b98ebd2e…c1cc`](https://stellar.expert/explorer/testnet/tx/b98ebd2e139bb1240bab3bc663d05464b90cdc06f5b139a26d035d8bea08c1cc) |
+| STEQ Genesis deployed (`npm run deploy:demo-nft -- testnet genesis`) | [`bdf9cfcc…562c`](https://stellar.expert/explorer/testnet/tx/bdf9cfcc3558243d2ddb0eab261c096c2b28c9f31921224312105f65c0e2562c) |
+| Vault deployed | [`aded73a5…034b`](https://stellar.expert/explorer/testnet/tx/aded73a5d7aa0eae24a076c30207980359d0d5c6af57bea56be06488f308034b) |
+| Free STEQ Genesis NFT minted into the vault, mint authorized with ML-DSA-65 | [`260b7b6b…30d6`](https://stellar.expert/explorer/testnet/tx/260b7b6b41aafbcc08027aa4fa4f95214d2142cde8f2e212b45c2116fc8c30d6) |
+| NFT sent out of the vault, signed with ML-DSA-65 | [`8f92a588…6527`](https://stellar.expert/explorer/testnet/tx/8f92a588c3bb328fc435c0022284b4b09b84061c82f3639dae5e8f31f06e6527) |
 
 The same run reads the collection through `get_owner_token_id` and `token_uri`, decodes the on-chain metadata and SVG (a sample is saved as `deployments/testnet-nft-sample.svg`), and finds the collection again from mint events alone.
 
@@ -207,6 +218,17 @@ Phoenix swaps from a vault (`npm run smoke:phoenix`, record in `deployments/main
 | EURC swapped back to XLM on Phoenix | [`90db9124…b747`](https://stellar.expert/explorer/public/tx/90db912479e26aa31cf8824a7d7764cc45ebc22fe497df21e9b36f67a6fab747) |
 | Phoenix test vault emptied back to its courier | [`6cf6f01d…38e3`](https://stellar.expert/explorer/public/tx/6cf6f01da7d32814faabf42047abb03ce5901a9370fd2de46208d1ae08d938e3) |
 
+SushiSwap v3 swaps from a vault (`npm run smoke:sushi`, record in `deployments/mainnet-sushi-smoke.json`), vault [`CAFCWKO2…YASO`](https://stellar.expert/explorer/public/contract/CAFCWKO2OOC2NY7SXI6SQOLPRN6V2Q5PNICPOSGF46V6BRQ2RWTEYASO). Every swap filled exactly at its quote, including a two-hop route:
+
+| Step | Transaction |
+|---|---|
+| Vault deployed for the SushiSwap test | [`9d35c54e…a016`](https://stellar.expert/explorer/public/tx/9d35c54ea35862e812d99ee5736d26b6128dfad6ee73b23ffd5bd137f625a016) |
+| 1 XLM swapped to USDC on SushiSwap v3 (0.3% pool), ML-DSA-65 signed | [`fb0634e8…1516`](https://stellar.expert/explorer/public/tx/fb0634e82836cf5237726059068aa7e4f376771783198443d040319edd701516) |
+| USDC swapped back to XLM on SushiSwap v3 | [`b2957f48…4845`](https://stellar.expert/explorer/public/tx/b2957f483eb119b07193f857658ad0b026d7b04cdc1afc764cf9d91155734845) |
+| 0.5 XLM swapped to BLNT on SushiSwap v3 | [`5bb555cb…f778`](https://stellar.expert/explorer/public/tx/5bb555cbfe276b5db3d2ba5e064722f6869d83ba1ab5990ca55e7c05ab99f778) |
+| BLNT swapped back to XLM through two pools (`BLNT → USDC → XLM`) | [`87a4ad02…14c5`](https://stellar.expert/explorer/public/tx/87a4ad023bed48b448eba3b3a1e8957d482e139b60cf5118b9f7010d46d814c5) |
+| SushiSwap test vault emptied back to its courier | [`b94325da…0f73`](https://stellar.expert/explorer/public/tx/b94325daf6116c290204378b06d88492fb2a39ab9940cf219b33da04f7aa0f73) |
+
 ## How to run
 
 Requirements: Node.js 22.12+ and Chrome 116+. Rust is only needed to rebuild the contracts.
@@ -257,6 +279,8 @@ npm run deploy:mainnet    # prints a deployer address and waits until you fund i
 npm run smoke:mainnet     # small-amount check with the deployer as courier: vault, ML-DSA transfer, replay, swaps
 npm run smoke:aquarius    # Aquarius swaps from a fresh vault (needs SMOKE_COURIER_SECRET_MAINNET in .env, about 10 XLM)
 npm run smoke:phoenix     # the same for Phoenix
+npm run smoke:sushi       # the same for SushiSwap v3
+npm run smoke:nft         # free STEQ Genesis mint into a fresh vault, then sent out of it
 ```
 
 The deployer secret is written to `.env`, which is git-ignored. See `.env.example`.
@@ -292,7 +316,7 @@ On Vercel: import the repository, set **Root Directory** to `site`, keep the Nex
 - **dApps:** see [Connect to dApps](#connect-to-dapps-sep-43). Approval window per request, connected sites in Settings.
 - **Token pages:** tap any asset for its own screen: price chart (24H / 7D / 30D, with a hover readout), 24h change, volume and liquidity, the token contract and issuer with explorer links, your vault and courier balances, Send / Receive / Swap already set to that token, and your activity in it. The chart is built from trades on the Stellar network itself (Horizon trade aggregations over the order books and classic liquidity pools), priced in USD through the token/USDC pair, or token/XLM x XLM/USDC when that pair trades more. No price API and no key. Tokens that exist only as contracts have no such trade history and say so; testnet shows no chart, because its trades are play money.
 - **NFTs:** a gallery of the NFTs in your vault (SEP-50 / OpenZeppelin `NonFungibleToken` contracts). Collections are found from `transfer` and `mint` events to the vault, or added by contract address; token ids come from the enumerable `get_owner_token_id`, metadata and images from `token_uri`. Sending an NFT is a vault call signed with ML-DSA-65, with the same decoded review as a payment. See [NFTs](#nfts).
-- **Swaps:** through the [Soroswap](https://soroswap.finance) router (`swap_exact_tokens_for_tokens`), the [Aquarius](https://aqua.network) router (`swap_chained`, mainnet) or the [Phoenix](https://www.phoenix-hub.io) multihop contract (`swap`, mainnet), straight from the vault. All three are called directly (no API key, no backend). The quote asks each of them for the direct pair and for one hop through XLM or USDC, and keeps the single best route; a route never mixes protocols. The vault signs one ML-DSA-65 authorization that covers the router call and the token transfer into the pool; the review screen shows the protocol, the route and both calls, decoded.
+- **Swaps:** through the [Soroswap](https://soroswap.finance) router (`swap_exact_tokens_for_tokens`), the [Aquarius](https://aqua.network) router (`swap_chained`, mainnet), the [Phoenix](https://www.phoenix-hub.io) multihop contract (`swap`, mainnet) or the [SushiSwap v3](https://www.sushi.com) router (`swap_exact_input`, concentrated liquidity, mainnet), straight from the vault. All four are called directly (no API key, no backend). The quote asks each of them for the direct pair and for one hop through XLM or USDC, and keeps the single best route; a route never mixes protocols. The vault signs one ML-DSA-65 authorization that covers the router call and the token transfer into the pool; the review screen shows the protocol, the route and both calls, decoded.
   - Max slippage: 0.1%, 0.5% (default) or 1%, or a custom value up to 5%. Above 1% the wallet warns. The last choice is remembered. The minimum output is enforced on chain by the router, so a worse price fails instead of filling.
   - A quote is valid for 30 seconds, then the button turns into **Refresh quote**. The signed authorization itself expires after about 5 minutes (60 ledgers) and the router call carries a 5 minute deadline.
   - Price impact is measured against a quote for 1/1000 of the amount. Above 1% it is flagged; above 5% you must tick a confirmation box.
@@ -306,7 +330,7 @@ On Vercel: import the repository, set **Root Directory** to `site`, keep the Nex
 
 `npm test` runs 10 JavaScript tests: BIP39 phrases, SEP-0005 courier keys against the official test vectors, deterministic ML-DSA-65 vault keys, the `steq/v1` context, and the encrypted key store (wrong password, tampering, short passwords).
 
-`cargo test` runs 29 tests (4 of them for the demo NFT collection):
+`cargo test` runs 30 tests (5 of them for the NFT contract):
 
 - **Vault (20):** valid signatures pass; signatures from another key, over another payload, without the `steq/v1` context, or all zeros are refused; a signature produced by `@noble/post-quantum` (the library the extension uses) verifies in the Soroban host; real signed authorization entries move tokens out of the vault, and replays, changed amounts, changed recipients and forged keys are refused; `rotate_key` and `upgrade` require the vault's own signature; property tests check random payloads and every single-bit flip of a signature.
 - **Factory (5):** deterministic addresses, one vault per key, no authorization needed to deploy, stored wasm hash.
@@ -318,7 +342,7 @@ Measured cost of `__check_auth`: about **2.57M CPU instructions** per signature,
 ```
 contracts/vault     ML-DSA-65 custom account (Rust, soroban-sdk 30)
 contracts/factory   vault deployer
-contracts/demo-nft  testnet demo NFT collection for the gallery (SEP-50 style)
+contracts/demo-nft  on-chain-art NFT contract (SEP-50 style): STEQ Genesis free mint, STEQ Lattice
 core/               keys, encryption, signing and wallet operations shared by scripts and the extension
 extension/          Chrome extension (Manifest V3, React, Tailwind)
 scripts/            deploy, end-to-end tests (protocol, dApp), mainnet smoke tests, test-vector generator
@@ -337,10 +361,11 @@ Honest list of what exists today and what does not:
 - [x] ML-DSA-65 authorization signing in JavaScript (`core/steq-core.mjs`), proven end to end on testnet
 - [x] Chrome extension: create or restore a wallet, lock and unlock, deploy the vault, receive, send, exchange deposits, courier rotation, seed reveal, side panel and full page. Driven end to end in Chrome against testnet.
 - [x] Swaps through Soroswap and Aquarius from the vault, with slippage control, price impact and quote expiry. Tested on testnet from the extension (including two-hop routes) and from `npm run e2e:testnet`, and on mainnet with `npm run smoke:mainnet` (XLM and USDC). The mainnet oracle reads and route quotes for EURC and AQUA were checked; a mainnet swap of those tokens has not been run yet. Aquarius quotes and `swap_chained` simulations (XLM to USDC, USDT0, AQUA, BTC and EURC) were checked on mainnet; ML-DSA-65 signed Aquarius swaps from a vault (XLM ↔ USDT0 through two hops, XLM ↔ AQUA) ran on mainnet with `npm run smoke:aquarius`.
+- [x] SushiSwap v3 as a fourth swap protocol (concentrated liquidity, every fee tier quoted), with ML-DSA-65 signed swaps from a vault on mainnet (`npm run smoke:sushi`). It holds the deepest XLM/USDC pool on Stellar and wins quotes for tokens such as BLNT.
 - [x] Phoenix as a third swap protocol: quotes for every pair, ML-DSA-65 signed Phoenix swaps from a vault on mainnet (`npm run smoke:phoenix`). Phoenix's pools cover XLM/USDC, XLM/EURC and USDx; it wins a quote only when its pool pays more.
 - [x] dApp connection (SEP-43 `window.steq`, Stellar Wallets Kit module, approval window, connected sites), tested on testnet from Node (`npm run e2e:dapp`) and in Chrome through the `/demo` page. Not yet tried against third-party dApps.
 - [x] Address book with lookalike protection.
-- [x] Token pages with price charts built from on-network trades (Horizon) and an NFT gallery with ML-DSA-65 signed NFT sends, tested on testnet (`npm run e2e:nft`). No SEP-50 collection on mainnet has been tried yet.
+- [x] Token pages with price charts built from on-network trades (Horizon) and an NFT gallery with ML-DSA-65 signed NFT sends, tested on testnet (`npm run e2e:nft`). STEQ Genesis is live on mainnet and was minted from a vault there (`npm run smoke:nft`); no third-party SEP-50 collection on mainnet has been tried yet.
 - [x] Mainnet deployment: factory live, vault deploy, ML-DSA-65 transfer, replay refusal and Soroswap swaps verified on mainnet with small amounts
 - [ ] Chrome Web Store listing: package, listing text, permission justifications, screenshots and a privacy policy (`site/app/privacy`) are ready in `store/`; not published yet
 - [x] Incoming transfers in the Activity tab, read from token transfer events (Protocol 23 makes classic payments emit them too, so exchange deposits to the courier appear). Public RPCs keep about 7 days of events and refuse large ranges, so the wallet scans in small chunks, starts about a day back on first use and caches what it found per vault.

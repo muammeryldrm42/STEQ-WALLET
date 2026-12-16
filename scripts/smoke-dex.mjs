@@ -2,6 +2,7 @@
 //
 //   npm run smoke:aquarius    (node scripts/smoke-dex.mjs aquarius)
 //   npm run smoke:phoenix     (node scripts/smoke-dex.mjs phoenix)
+//   npm run smoke:sushi       (node scripts/smoke-dex.mjs sushi)
 //
 // Needs a funded mainnet courier in .env as SMOKE_COURIER_SECRET_MAINNET (about 10 XLM).
 //   1. derive an ML-DSA-65 key from a fresh random seed and deploy its vault
@@ -9,6 +10,7 @@
 //   3. aquarius: 1 XLM to USDT0 (XLM -> USDC -> USDT0, swap_chained) and back,
 //      then 0.5 XLM to AQUA (direct pool) and back
 //      phoenix: 1 XLM to USDC and back, then 0.5 XLM to EURC and back
+//      sushi: 1 XLM to USDC and back, then 0.5 XLM to BLNT and back (swap_exact_input)
 //   4. empty the vault back to the courier
 //
 // Results go to deployments/mainnet-<venue>-smoke.json.
@@ -35,9 +37,10 @@ const venue = process.argv[2] ?? 'aquarius';
 const PLAN = {
   aquarius: [['XLM', 'USDT0', '1'], ['XLM', 'AQUA', '0.5']],
   phoenix: [['XLM', 'USDC', '1'], ['XLM', 'EURC', '0.5']],
+  sushi: [['XLM', 'USDC', '1'], ['XLM', 'BLNT', '0.5']],
 };
 if (!PLAN[venue]) {
-  console.error('usage: node scripts/smoke-dex.mjs aquarius|phoenix');
+  console.error('usage: node scripts/smoke-dex.mjs aquarius|phoenix|sushi');
   process.exit(1);
 }
 const secret = process.env.SMOKE_COURIER_SECRET_MAINNET;
@@ -83,6 +86,7 @@ async function main() {
       path: q.path,
       venue: q.venue,
       chain: q.chain,
+      fees: q.fees,
     });
     log(label, (await sendPreparedVaultTx(server, cfg, { courier, vault: d.vault, mlDsaSecret: owner.secretKey, ...p })).hash);
     const got = (await tokenBalance(server, cfg, to.sac, d.vault)) - before;
@@ -91,7 +95,7 @@ async function main() {
     return got;
   }
 
-  const name = venue === 'aquarius' ? 'Aquarius' : 'Phoenix';
+  const name = { aquarius: 'Aquarius', phoenix: 'Phoenix', sushi: 'SushiSwap v3' }[venue];
   for (const [a, b, amount] of PLAN[venue]) {
     console.log(`Swapping ${amount} ${a} to ${b} through ${name}...`);
     const got = await venueSwap(`${venue}_${a}_${b}`.toLowerCase(), T[a], T[b], parseUnits(amount));

@@ -567,43 +567,6 @@ async function aquaChainOut(server, cfg, tokenIn, chain, units) {
   return amount;
 }
 
-// Phoenix multihop router (mainnet). From github.com/soroswap/aggregator public/mainnet.json:
-// its Phoenix adapter's get_protocol_address points at this contract.
-export const PHOENIX_MULTIHOP = {
-  mainnet: 'CCLZRD4E72T7JCZCN3P7KNPYNXFYKQCL64ECLX7WP5GNVYPYJGU2IO2G',
-};
-
-const sym = (s) => xdr.ScVal.scvSymbol(s);
-const someOrVoid = (v, type) => (v === null || v === undefined ? xdr.ScVal.scvVoid() : nativeToScVal(v, { type }));
-/** Phoenix `Vec<Swap>` for a path; only the last hop carries the minimum output. */
-function phoenixOps(path, minOut = null) {
-  const ops = [];
-  for (let i = 0; i < path.length - 1; i++) {
-    const last = i === path.length - 2;
-    ops.push(
-      xdr.ScVal.scvMap([
-        new xdr.ScMapEntry({ key: sym('ask_asset'), val: Address.fromString(path[i + 1]).toScVal() }),
-        new xdr.ScMapEntry({ key: sym('ask_asset_min_amount'), val: someOrVoid(last ? minOut : null, 'i128') }),
-        new xdr.ScMapEntry({ key: sym('offer_asset'), val: Address.fromString(path[i]).toScVal() }),
-      ]),
-    );
-  }
-  return xdr.ScVal.scvVec(ops);
-}
-const PHOENIX_XYK = xdr.ScVal.scvU32(0);
-
-/** Output of a Phoenix path (constant-product pools), or null if a pool is missing. */
-async function phoenixOut(server, cfg, path, units) {
-  const router = PHOENIX_MULTIHOP[cfg.name];
-  if (!router || units <= 0n) return null;
-  try {
-    const r = await readCall(server, cfg, router, 'simulate_swap', [phoenixOps(path), nativeToScVal(units, { type: 'i128' }), PHOENIX_XYK]);
-    return r && r.ask_amount !== undefined ? BigInt(r.ask_amount) : null;
-  } catch {
-    return null;
-  }
-}
-
 // SushiSwap v3 on Stellar (mainnet): concentrated-liquidity pools behind a router.
 // Found from the router that swaps against Sushi's XLM/USDC pool; the pools'
 // factory() is the factory below. Fee tiers as in Uniswap v3 (hundredths of a bip).
@@ -684,24 +647,86 @@ async function sushiPath(server, cfg, path, units) {
   return best;
 }
 
+// Curve StableSwap on Stellar (mainnet). Every pool the factory deployed is
+// registered under a 0-based index (pool_count / pool_registration). The vault
+// calls a pool's own exchange(caller, i, j, dx, min_dy, receiver); there is no router.
+export const CURVE_STABLESWAP = {
+  mainnet: { factory: 'CC2DWZ5RDSC5BZKEDQ5BABNUATX5EFJ4GCOENDXULEDVBHH2OKXFKYS5' },
+};
+const CURVE_TTL_MS = 10 * 60 * 1000;
+const curveRegistry = new Map(); // network -> { at, pools: [{ pool, coins }] }
+
+/** Curve pools on this network ({ pool, coins }), read from the factory and cached for 10 minutes. */
+export async function curvePools(server, cfg) {
+  const c = CURVE_STABLESWAP[cfg.name];
+  if (!c) return [];
+  const hit = curveRegistry.get(cfg.name);
+  if (hit && Date.now() - hit.at < CURVE_TTL_MS) return hit.pools;
+  const count = Number((await readCall(server, cfg, c.factory, 'pool_count')) ?? 0);
+  const regs = await Promise.all(
+    Array.from({ length: count }, (_, i) => readCall(server, cfg, c.factory, 'pool_registration', [nativeToScVal(i, { type: 'u32' })]).catch(() => null)),
+  );
+  const pools = regs.filter((r) => r?.pool && Array.isArray(r.coins)).map((r) => ({ pool: String(r.pool), coins: r.coins.map(String) }));
+  curveRegistry.set(cfg.name, { at: Date.now(), pools });
+  return pools;
+}
+
+/** Coins of a Curve pool from the cache, if the registry was read already (pool addresses are unique per network). */
+export function curvePoolCoins(pool) {
+  for (const r of curveRegistry.values()) {
+    const p = r.pools.find((x) => x.pool === pool);
+    if (p) return p.coins;
+  }
+  return null;
+}
+
+/** Output of one Curve pool for i -> j, or null if the pool cannot fill it. */
+async function curveDy(server, cfg, pool, i, j, units) {
+  if (units <= 0n) return null;
+  try {
+    const v = await readCall(server, cfg, pool, 'get_dy', [nativeToScVal(i, { type: 'u32' }), nativeToScVal(j, { type: 'u32' }), nativeToScVal(units, { type: 'i128' })]);
+    const out = v === undefined ? 0n : BigInt(v);
+    return out > 0n ? out : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Best Curve pool for a direct pair (Curve pools hold stablecoins, so only one-hop routes are tried). */
+async function curvePath(server, cfg, path, units) {
+  if (path.length !== 2) return null;
+  const pools = (await curvePools(server, cfg)).filter((p) => p.coins.includes(path[0]) && p.coins.includes(path[1]));
+  const outs = await Promise.all(
+    pools.map(async (p) => {
+      const i = p.coins.indexOf(path[0]);
+      const j = p.coins.indexOf(path[1]);
+      const out = await curveDy(server, cfg, p.pool, i, j, units);
+      return out === null ? null : { out, curve: { pool: p.pool, i, j } };
+    }),
+  );
+  let best = null;
+  for (const o of outs) if (o && (!best || o.out > best.out)) best = o;
+  return best;
+}
+
 /**
  * Quote for swapping `units` of one token into another.
- * Asks Soroswap, Aquarius, Phoenix and SushiSwap v3 (the last three on mainnet) for the direct pair and for one hop
- * through XLM or USDC, and keeps the route that pays the most. Each route stays
+ * Asks Soroswap, Aquarius, SushiSwap v3 and Curve (the last three on mainnet) for the direct pair and for one hop
+ * through XLM or USDC (Curve: direct stablecoin pairs only), and keeps the route that pays the most. Each route stays
  * on one protocol. Price impact compares the quote with a quote for 1/1000 of
  * the amount on the same route (the pools' near-spot price).
- * Returns { out, impactBps, path, venue: 'soroswap' | 'aquarius', chain? }.
+ * Returns { out, impactBps, path, venue: 'soroswap' | 'aquarius' | 'sushi' | 'curve', chain?, fees?, curve? }.
  */
-export async function quoteSwap(server, cfg, { fromSac, toSac, units, venues = ['soroswap', 'aquarius', 'phoenix', 'sushi'] }) {
+export async function quoteSwap(server, cfg, { fromSac, toSac, units, venues = ['soroswap', 'aquarius', 'sushi', 'curve'] }) {
   const [xlm, usdc] = knownAssets(cfg);
   const routes = [[fromSac, toSac]];
   for (const mid of [xlm.sac, usdc.sac]) if (mid !== fromSac && mid !== toSac) routes.push([fromSac, mid, toSac]);
   const none = Promise.resolve(routes.map(() => null));
-  const [soro, aqua, phx, sus] = await Promise.all([
+  const [soro, aqua, sus, crv] = await Promise.all([
     venues.includes('soroswap') ? Promise.all(routes.map((r) => amountOut(server, cfg, r, units))) : none,
     AQUARIUS_ROUTER[cfg.name] && venues.includes('aquarius') ? Promise.all(routes.map((r) => aquaPath(server, cfg, r, units).catch(() => null))) : none,
-    PHOENIX_MULTIHOP[cfg.name] && venues.includes('phoenix') ? Promise.all(routes.map((r) => phoenixOut(server, cfg, r, units))) : none,
     SUSHI_V3[cfg.name] && venues.includes('sushi') ? Promise.all(routes.map((r) => sushiPath(server, cfg, r, units).catch(() => null))) : none,
+    CURVE_STABLESWAP[cfg.name] && venues.includes('curve') ? Promise.all(routes.map((r) => curvePath(server, cfg, r, units).catch(() => null))) : none,
   ]);
   let best = null;
   routes.forEach((path, i) => {
@@ -709,20 +734,20 @@ export async function quoteSwap(server, cfg, { fromSac, toSac, units, venues = [
     if (s !== null && s > 0n && (!best || s > best.out)) best = { out: s, path, venue: 'soroswap' };
     const a = aqua[i];
     if (a && a.out > 0n && (!best || a.out > best.out)) best = { out: a.out, path, venue: 'aquarius', chain: a.chain };
-    const p = phx[i];
-    if (p !== null && p > 0n && (!best || p > best.out)) best = { out: p, path, venue: 'phoenix' };
     const su = sus[i];
     if (su && su.out > 0n && (!best || su.out > best.out)) best = { out: su.out, path, venue: 'sushi', fees: su.fees };
+    const cv = crv[i];
+    if (cv && cv.out > 0n && (!best || cv.out > best.out)) best = { out: cv.out, path, venue: 'curve', curve: cv.curve };
   });
-  if (!best) throw new Error(AQUARIUS_ROUTER[cfg.name] ? 'no liquidity for this pair on Soroswap, Aquarius, Phoenix or SushiSwap' : 'no liquidity for this pair on Soroswap');
+  if (!best) throw new Error(AQUARIUS_ROUTER[cfg.name] ? 'no liquidity for this pair on Soroswap, Aquarius, SushiSwap or Curve' : 'no liquidity for this pair on Soroswap');
   const small = units / 1000n > 0n ? units / 1000n : 1n;
   const smallOut =
     best.venue === 'aquarius'
       ? await aquaChainOut(server, cfg, fromSac, best.chain, small)
-      : best.venue === 'phoenix'
-        ? await phoenixOut(server, cfg, best.path, small)
-        : best.venue === 'sushi'
-          ? await sushiOut(server, cfg, best.path, best.fees, small)
+      : best.venue === 'sushi'
+        ? await sushiOut(server, cfg, best.path, best.fees, small)
+        : best.venue === 'curve'
+          ? await curveDy(server, cfg, best.curve.pool, best.curve.i, best.curve.j, small)
           : await amountOut(server, cfg, best.path, small);
   let impactBps = 0;
   if (smallOut && smallOut > 0n) {
@@ -732,29 +757,23 @@ export async function quoteSwap(server, cfg, { fromSac, toSac, units, venues = [
   return { ...best, impactBps };
 }
 
-/** The router call for a quoted swap (Soroswap swap_exact_tokens_for_tokens, Aquarius swap_chained or Phoenix swap). */
-function swapOperation(cfg, { vault, fromSac, toSac, units, minOut, deadlineSec, path, venue, chain, fees }) {
+/** The router call for a quoted swap (Soroswap swap_exact_tokens_for_tokens, Aquarius swap_chained, SushiSwap v3 swap_exact_input or a Curve pool's exchange). */
+function swapOperation(cfg, { vault, fromSac, toSac, units, minOut, deadlineSec, path, venue, chain, fees, curve }) {
+  if (venue === 'curve') {
+    if (!curve?.pool) throw new Error('missing Curve pool');
+    const vaultAddr = Address.fromString(vault).toScVal();
+    return Operation.invokeContractFunction({
+      contract: curve.pool,
+      function: 'exchange',
+      args: [vaultAddr, nativeToScVal(curve.i, { type: 'u32' }), nativeToScVal(curve.j, { type: 'u32' }), nativeToScVal(units, { type: 'i128' }), nativeToScVal(minOut, { type: 'i128' }), vaultAddr],
+    });
+  }
   if (venue === 'sushi') {
     if (!fees?.length) throw new Error('missing SushiSwap fee tiers');
     return Operation.invokeContractFunction({
       contract: SUSHI_V3[cfg.name].router,
       function: 'swap_exact_input',
       args: [sushiParams({ path: path ?? [fromSac, toSac], fees, amountIn: units, minOut, deadlineSec, sender: vault, recipient: vault })],
-    });
-  }
-  if (venue === 'phoenix') {
-    return Operation.invokeContractFunction({
-      contract: PHOENIX_MULTIHOP[cfg.name],
-      function: 'swap',
-      args: [
-        Address.fromString(vault).toScVal(),
-        phoenixOps(path ?? [fromSac, toSac], minOut),
-        xdr.ScVal.scvVoid(), // max_spread_bps: the pool default; the minimum output is the real guard
-        nativeToScVal(units, { type: 'i128' }),
-        PHOENIX_XYK,
-        nativeToScVal(BigInt(deadlineSec), { type: 'u64' }),
-        xdr.ScVal.scvVoid(), // max_allowed_fee_bps
-      ],
     });
   }
   if (venue === 'aquarius') {
@@ -782,8 +801,8 @@ function swapOperation(cfg, { vault, fromSac, toSac, units, minOut, deadlineSec,
 }
 
 /** Prepares a swap from the vault through the quoted router and simulates it. */
-export async function prepareVaultSwap(server, cfg, { courierPub, vault, fromSac, toSac, units, minOut, deadlineSec, path, venue = 'soroswap', chain, fees }) {
-  const op = swapOperation(cfg, { vault, fromSac, toSac, units, minOut, deadlineSec, path, venue, chain, fees });
+export async function prepareVaultSwap(server, cfg, { courierPub, vault, fromSac, toSac, units, minOut, deadlineSec, path, venue = 'soroswap', chain, fees, curve }) {
+  const op = swapOperation(cfg, { vault, fromSac, toSac, units, minOut, deadlineSec, path, venue, chain, fees, curve });
   const account = await server.getAccount(courierPub);
   const draft = newTx(account, cfg).addOperation(op).build();
   const sim = await server.simulateTransaction(draft);

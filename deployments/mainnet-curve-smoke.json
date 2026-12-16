@@ -1,0 +1,58 @@
+{
+  "network": "mainnet",
+  "factory": "CAWBADD2BOGOIUPXXAF34ESOGBFEFRP6VP64JYUTH7DT4D3MCEHRLJC7",
+  "courier": "GDW5XLKAARS4DJA6ZT323ZFWCBOZJP7YF3T7IAOQQRWLJVVCZUPC6SUJ",
+  "at": "2026-12-16T12:21:30.327Z",
+  "tx": {
+    "deploy_vault": "3c57164f9666299ecef985dd5d58328e159096101d2671395eb894a411824ff9",
+    "deposit": "d72afdc83e77a5e34a2d1a0c4173265376a6d470dba9a68100dad56ba8cd5549",
+    "buy_usdc": "941651837664bd6c03e406d37e6086c501f49f3f2f96699d257d619c4f1d78b0",
+    "curve_usdc_usdt0": "45dc92ba35ca8cd4ec47a8b319b4035f1ba8d2aad86f0d262b160be7588a3e5a",
+    "curve_usdt0_usdc": "14cdba878b134f88afb61d2683342f4b21df0964351538ce0cbc0227bf1e20c6",
+    "sell_usdc": "9f1c5910a25f5073b07f09c3766036d1caa750d3d7d775567c2f6a1a9a475765",
+    "empty_vault": "89be21b06a68ed4e4b7b452e210a84b7c7f727495147793ffb3ce27504bd4e17"
+  },
+  "swaps": {
+    "buy_usdc": {
+      "venue": "aquarius",
+      "route": [
+        "XLM",
+        "USDC"
+      ],
+      "in": "2.5",
+      "quoted": "0.2864526",
+      "received": "0.2864526"
+    },
+    "curve_usdc_usdt0": {
+      "venue": "curve",
+      "route": [
+        "USDC",
+        "USDT0"
+      ],
+      "in": "0.2864526",
+      "quoted": "0.2867176",
+      "received": "0.2867176"
+    },
+    "curve_usdt0_usdc": {
+      "venue": "curve",
+      "route": [
+        "USDT0",
+        "USDC"
+      ],
+      "in": "0.2867176",
+      "quoted": "0.2864545",
+      "received": "0.2864545"
+    },
+    "sell_usdc": {
+      "venue": "aquarius",
+      "route": [
+        "USDC",
+        "XLM"
+      ],
+      "in": "0.2864545",
+      "quoted": "2.4950177",
+      "received": "2.4950177"
+    }
+  },
+  "vault": "CCVQB7G5XZPB4OC6LZXRFCTDN2H6GLELQPMNFBNEH7PDQUHA5O256A27"
+}

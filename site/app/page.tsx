@@ -221,7 +221,7 @@ function Swaps() {
       </div>
       <div className="order-1 flex flex-col gap-10 lg:order-2">
         <SectionHead eyebrow="Swaps" title="Quantum-resistant swaps">
-          Trade on Soroswap, Aquarius, Phoenix and SushiSwap v3 straight from your vault, at whichever pays most. Every swap is authorized by the same post-quantum signature as a transfer.
+          Trade on Soroswap, Aquarius, SushiSwap v3 and Curve straight from your vault, at whichever pays most. Every swap is authorized by the same post-quantum signature as a transfer.
         </SectionHead>
         <div className="grid gap-6 sm:grid-cols-2">
           {points.map(([t, d]) => (

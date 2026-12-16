@@ -149,7 +149,7 @@ export interface SwapPreview {
   /** token codes along the route, e.g. ["XLM", "USDC", "EURC"] */
   route?: string[];
   /** protocol that gave the best quote */
-  venue?: 'Soroswap' | 'Aquarius' | 'Phoenix' | 'SushiSwap v3';
+  venue?: 'Soroswap' | 'Aquarius' | 'SushiSwap v3' | 'Curve';
   calls: string[];
   feeXlm: string;
   warnings: string[];

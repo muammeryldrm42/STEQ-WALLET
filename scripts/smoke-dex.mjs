@@ -1,16 +1,17 @@
-// Small-amount mainnet check of swaps through Aquarius or Phoenix, signed by a vault.
+// Small-amount mainnet check of swaps through Aquarius, SushiSwap v3 or Curve, signed by a vault.
 //
 //   npm run smoke:aquarius    (node scripts/smoke-dex.mjs aquarius)
-//   npm run smoke:phoenix     (node scripts/smoke-dex.mjs phoenix)
 //   npm run smoke:sushi       (node scripts/smoke-dex.mjs sushi)
+//   npm run smoke:curve       (node scripts/smoke-dex.mjs curve)
 //
 // Needs a funded mainnet courier in .env as SMOKE_COURIER_SECRET_MAINNET (about 10 XLM).
 //   1. derive an ML-DSA-65 key from a fresh random seed and deploy its vault
 //   2. courier deposits 4 XLM into the vault
 //   3. aquarius: 1 XLM to USDT0 (XLM -> USDC -> USDT0, swap_chained) and back,
 //      then 0.5 XLM to AQUA (direct pool) and back
-//      phoenix: 1 XLM to USDC and back, then 0.5 XLM to EURC and back
 //      sushi: 1 XLM to USDC and back, then 0.5 XLM to BLNT and back (swap_exact_input)
+//      curve: 2.5 XLM to USDC on the best venue, then USDC to USDT0 and back on a Curve pool
+//      (exchange), then the USDC back to XLM
 //   4. empty the vault back to the courier
 //
 // Results go to deployments/mainnet-<venue>-smoke.json.
@@ -36,11 +37,11 @@ import {
 const venue = process.argv[2] ?? 'aquarius';
 const PLAN = {
   aquarius: [['XLM', 'USDT0', '1'], ['XLM', 'AQUA', '0.5']],
-  phoenix: [['XLM', 'USDC', '1'], ['XLM', 'EURC', '0.5']],
   sushi: [['XLM', 'USDC', '1'], ['XLM', 'BLNT', '0.5']],
+  curve: [['USDC', 'USDT0', null]],
 };
 if (!PLAN[venue]) {
-  console.error('usage: node scripts/smoke-dex.mjs aquarius|phoenix|sushi');
+  console.error('usage: node scripts/smoke-dex.mjs aquarius|sushi|curve');
   process.exit(1);
 }
 const secret = process.env.SMOKE_COURIER_SECRET_MAINNET;
@@ -72,8 +73,8 @@ async function main() {
   console.log('Courier deposits 4 XLM into the vault...');
   log('deposit', (await depositToVault(server, cfg, courier, d.vault, 'XLM', parseUnits('4'))).hash);
 
-  async function venueSwap(label, from, to, units) {
-    const q = await quoteSwap(server, cfg, { fromSac: from.sac, toSac: to.sac, units, venues: [venue] });
+  async function venueSwap(label, from, to, units, venues = [venue]) {
+    const q = await quoteSwap(server, cfg, { fromSac: from.sac, toSac: to.sac, units, venues });
     const before = await tokenBalance(server, cfg, to.sac, d.vault);
     const p = await prepareVaultSwap(server, cfg, {
       courierPub: courier.publicKey(),
@@ -87,6 +88,7 @@ async function main() {
       venue: q.venue,
       chain: q.chain,
       fees: q.fees,
+      curve: q.curve,
     });
     log(label, (await sendPreparedVaultTx(server, cfg, { courier, vault: d.vault, mlDsaSecret: owner.secretKey, ...p })).hash);
     const got = (await tokenBalance(server, cfg, to.sac, d.vault)) - before;
@@ -95,12 +97,23 @@ async function main() {
     return got;
   }
 
-  const name = { aquarius: 'Aquarius', phoenix: 'Phoenix', sushi: 'SushiSwap v3' }[venue];
+  const name = { aquarius: 'Aquarius', sushi: 'SushiSwap v3', curve: 'Curve' }[venue];
+  // Curve pools hold stablecoins only: buy USDC first on whichever venue pays most, and sell it back at the end.
+  let stable = null;
+  if (venue === 'curve') {
+    console.log('Buying USDC with 2.5 XLM on the best venue...');
+    stable = await venueSwap('buy_usdc', T.XLM, T.USDC, parseUnits('2.5'), ['soroswap', 'aquarius', 'sushi']);
+  }
   for (const [a, b, amount] of PLAN[venue]) {
-    console.log(`Swapping ${amount} ${a} to ${b} through ${name}...`);
-    const got = await venueSwap(`${venue}_${a}_${b}`.toLowerCase(), T[a], T[b], parseUnits(amount));
+    console.log(`Swapping ${amount ?? 'the'} ${a} to ${b} through ${name}...`);
+    const got = await venueSwap(`${venue}_${a}_${b}`.toLowerCase(), T[a], T[b], amount ? parseUnits(amount) : stable);
     console.log(`Swapping the ${b} back to ${a} through ${name}...`);
-    await venueSwap(`${venue}_${b}_${a}`.toLowerCase(), T[b], T[a], got);
+    const back = await venueSwap(`${venue}_${b}_${a}`.toLowerCase(), T[b], T[a], got);
+    if (venue === 'curve') stable = back;
+  }
+  if (venue === 'curve') {
+    console.log('Selling the USDC back to XLM on the best venue...');
+    await venueSwap('sell_usdc', T.USDC, T.XLM, stable, ['soroswap', 'aquarius', 'sushi']);
   }
 
   console.log('Emptying the vault back to the courier...');

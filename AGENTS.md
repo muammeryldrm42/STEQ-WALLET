@@ -4,7 +4,7 @@ Guide for coding agents and reviewers who want to build, run and verify STEQ wit
 
 ## What this is
 
-STEQ is a post-quantum Stellar wallet (Chrome extension). Funds live in a **vault**: a Soroban custom account (`contracts/vault`) whose `__check_auth` accepts only ML-DSA-65 signatures (Protocol 30 host function `ml_dsa_65_verify`, signing context `steq/v1`). A normal Ed25519 account, the **courier**, only pays network fees. The extension sends, swaps (Soroswap, Aquarius, Phoenix, SushiSwap v3), receives, and lets websites request signatures through SEP-43 (`window.steq`).
+STEQ is a post-quantum Stellar wallet (Chrome extension). Funds live in a **vault**: a Soroban custom account (`contracts/vault`) whose `__check_auth` accepts only ML-DSA-65 signatures (Protocol 30 host function `ml_dsa_65_verify`, signing context `steq/v1`). A normal Ed25519 account, the **courier**, only pays network fees. The extension sends, swaps (Soroswap, Aquarius, SushiSwap v3, Curve), receives, and lets websites request signatures through SEP-43 (`window.steq`).
 
 ## Requirements
 
@@ -60,7 +60,7 @@ Open `/demo` (on `http://localhost` the extension injects `window.steq` too). Co
 | `contracts/factory/src/lib.rs` | deterministic vault deployer (one vault per public key) |
 | `contracts/demo-nft/src/lib.rs` | NFT contract with on-chain artwork (STEQ Genesis free mint, STEQ Lattice) |
 | `core/steq-core.mjs` | key derivation, auth-entry signing, SEP-53 messages, preimage signing |
-| `core/wallet.mjs` | balances, transfers, swaps (Soroswap, Aquarius, Phoenix, SushiSwap v3), oracles, dApp call preparation |
+| `core/wallet.mjs` | balances, transfers, swaps (Soroswap, Aquarius, SushiSwap v3, Curve), oracles, dApp call preparation |
 | `extension/src/background/index.ts` | service worker: the only place that holds keys; all request handlers |
 | `extension/src/dapp/` | `content.ts` (bridge) and `inpage.ts` (`window.steq`) |
 | `extension/src/ui/` | React UI (side panel, full page, `approve.tsx` for dApp approvals) |
@@ -81,8 +81,8 @@ Mainnet evidence (vault deploys, ML-DSA-65 transfers, swaps on all four protocol
 ```bash
 cp .env.example .env    # put a funded mainnet secret in SMOKE_COURIER_SECRET_MAINNET (about 10 XLM)
 npm run smoke:aquarius
-npm run smoke:phoenix
 npm run smoke:sushi
+npm run smoke:curve
 npm run smoke:nft
 ```
 

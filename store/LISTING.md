@@ -23,7 +23,7 @@ Your funds live in a vault: a Soroban smart account that only accepts ML-DSA-65 
 WHAT YOU CAN DO
 • Create or restore a wallet from 24 words; several accounts per wallet
 • Send XLM, USDC and 20+ Stellar tokens straight from the vault
-• Swap from the vault on Soroswap, Aquarius, Phoenix and SushiSwap v3: the best quote across four AMMs, signed with ML-DSA-65
+• Swap from the vault on Soroswap, Aquarius, SushiSwap v3 and Curve: the best quote across four AMMs, signed with ML-DSA-65
 • Price guard on mainnet: the pool price is checked against the median of Reflector, RedStone and Chainlink
 • Receive from exchanges through the courier address, then move funds into the vault
 • See incoming transfers, with warnings for address-poisoning lookalikes and dust

@@ -119,7 +119,7 @@ function TokenPicker({ value, assets, exclude, label, onPick }: { value: string;
                   </button>
                 </li>
               ))}
-              {!list.length && <li className="py-4 text-center text-[13px] text-mute">No token matches. Only tokens with a working route on Soroswap, Aquarius, Phoenix or SushiSwap v3 are listed.</li>}
+              {!list.length && <li className="py-4 text-center text-[13px] text-mute">No token matches. Only tokens with a working route on Soroswap, Aquarius, SushiSwap v3 or Curve are listed.</li>}
             </ul>
           </div>
         </div>
@@ -394,7 +394,7 @@ export function Swap({
         <Button type="submit" busy={busy} disabled={!amount || from === to}>
           Get quote
         </Button>
-        <p className="text-center text-xs text-mute">{network === 'mainnet' ? 'Best quote from Soroswap, Aquarius, Phoenix and SushiSwap v3.' : 'Quotes from the Soroswap router.'} A quote is valid for 30 seconds.</p>
+        <p className="text-center text-xs text-mute">{network === 'mainnet' ? 'Best quote from Soroswap, Aquarius, SushiSwap v3 and Curve.' : 'Quotes from the Soroswap router.'} A quote is valid for 30 seconds.</p>
       </form>
     </Modal>
   );

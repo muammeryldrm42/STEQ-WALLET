@@ -70,7 +70,7 @@ The courier submits the transaction, but it cannot change any of this. A differe
 
 ### 🔄 Quantum-resistant swaps
 
-Swaps go through an AMM router directly from the vault, and the vault signs them with ML-DSA-65 like any other spend. STEQ talks to four protocols itself, with no aggregator API and no server in between: [Soroswap](https://soroswap.finance) (testnet and mainnet), [Aquarius](https://aqua.network), [Phoenix](https://www.phoenix-hub.io) and [SushiSwap v3](https://www.sushi.com) (mainnet). Every quote asks all of them and uses whichever pays most. A Soroswap swap looks like this:
+Swaps go through an AMM router directly from the vault, and the vault signs them with ML-DSA-65 like any other spend. STEQ talks to four protocols itself, with no aggregator API and no server in between: [Soroswap](https://soroswap.finance) (testnet and mainnet), [Aquarius](https://aqua.network), [SushiSwap v3](https://www.sushi.com) and [Curve](https://stellar.curve.finance) (mainnet). Every quote asks all of them and uses whichever pays most. A Soroswap swap looks like this:
 
 ```
  Vault signs (ML-DSA-65) ─▶ Soroswap router: swap_exact_tokens_for_tokens(
@@ -80,7 +80,7 @@ Swaps go through an AMM router directly from the vault, and the vault signs them
  Pool pays the output token ─▶ straight into the vault
 ```
 
-An Aquarius swap has the same shape, with `swap_chained(user = vault, hops, token_in, amount_in, out_min)` on the Aquarius router (`CBQDHNBF…C6QUK`) at the root. Each hop names the pair, the pool id and the token out, so the signature pins the exact pools too. A Phoenix swap is `swap(recipient = vault, operations, …)` on the Phoenix multihop contract (`CCLZRD4E…IO2G`); the minimum output sits in the last hop and the vault's authorization covers the pool's `swap` and the token transfer below it. A SushiSwap v3 swap is `swap_exact_input({ sender = vault, recipient = vault, path, fees, amount_in, amount_out_minimum, deadline })` on the Sushi router (`CDMIM23W…ZCHL`); STEQ quotes every fee tier that has a pool (0.01%, 0.05%, 0.3%, 1%) through the router's `quote_exact_input` and signs the best one, so the signature pins the fee tiers and the minimum output.
+An Aquarius swap has the same shape, with `swap_chained(user = vault, hops, token_in, amount_in, out_min)` on the Aquarius router (`CBQDHNBF…C6QUK`) at the root. Each hop names the pair, the pool id and the token out, so the signature pins the exact pools too. A SushiSwap v3 swap is `swap_exact_input({ sender = vault, recipient = vault, path, fees, amount_in, amount_out_minimum, deadline })` on the Sushi router (`CDMIM23W…ZCHL`); STEQ quotes every fee tier that has a pool (0.01%, 0.05%, 0.3%, 1%) through the router's `quote_exact_input` and signs the best one, so the signature pins the fee tiers and the minimum output. A Curve swap has no router: the vault calls the StableSwap pool's own `exchange(caller = vault, i, j, dx, min_dy, receiver = vault)`. STEQ reads every pool from the Curve factory (`CC2DWZ5R…KYS5`), quotes each one that holds both tokens with `get_dy`, and only for direct pairs, since Curve's Stellar pools hold stablecoins.
 
 - The signature covers the router call **and** the token transfer into the pool, with the exact amount, path, minimum output, recipient and deadline. The courier cannot redirect the output, swap a different amount or loosen the slippage.
 - The output is paid to the vault itself. It never passes through the Ed25519 courier.
@@ -217,17 +217,6 @@ Aquarius swaps from a vault (`npm run smoke:aquarius`, record in `deployments/ma
 | AQUA swapped back to XLM on Aquarius | [`469fe623…d8b9`](https://stellar.expert/explorer/public/tx/469fe623a24f2642192909eea35912a5131608f2d25cc1746284a2adc680d8b9) |
 | Aquarius test vault emptied back to its courier | [`6b5f6af5…2c68`](https://stellar.expert/explorer/public/tx/6b5f6af5f7101a50ee56006fa9e6963c60dfcf75fe7dd34c11b092adf7992c68) |
 
-Phoenix swaps from a vault (`npm run smoke:phoenix`, record in `deployments/mainnet-phoenix-smoke.json`), vault [`CD4N3WQ6…KLIL`](https://stellar.expert/explorer/public/contract/CD4N3WQ6EQHD7ATTSQW3EKJVNS5YGGXSGGBFMLQBA5WFPQFXXYYVKLIL). Every swap filled exactly at its quote:
-
-| Step | Transaction |
-|---|---|
-| Vault deployed for the Phoenix test | [`c68bf2c0…ea93`](https://stellar.expert/explorer/public/tx/c68bf2c003a768a3060c83edb348ca1e22fcf32ab951897c8389cf15403aea93) |
-| 1 XLM swapped to USDC on Phoenix, ML-DSA-65 signed | [`42c592ba…43cd`](https://stellar.expert/explorer/public/tx/42c592ba1de66320a0c21d4fb65d3a8c1c068530da08f0e9fa49fae4287d43cd) |
-| USDC swapped back to XLM on Phoenix | [`6687e1eb…16ad`](https://stellar.expert/explorer/public/tx/6687e1ebb5271336484b5e276842534eaa70efead60ba7134a55dd631ac116ad) |
-| 0.5 XLM swapped to EURC on Phoenix | [`6dc87a43…d620`](https://stellar.expert/explorer/public/tx/6dc87a4362379e9cc5ca462da99552f41005303c9a0997efcd105aee0791d620) |
-| EURC swapped back to XLM on Phoenix | [`90db9124…b747`](https://stellar.expert/explorer/public/tx/90db912479e26aa31cf8824a7d7764cc45ebc22fe497df21e9b36f67a6fab747) |
-| Phoenix test vault emptied back to its courier | [`6cf6f01d…38e3`](https://stellar.expert/explorer/public/tx/6cf6f01da7d32814faabf42047abb03ce5901a9370fd2de46208d1ae08d938e3) |
-
 SushiSwap v3 swaps from a vault (`npm run smoke:sushi`, record in `deployments/mainnet-sushi-smoke.json`), vault [`CAFCWKO2…YASO`](https://stellar.expert/explorer/public/contract/CAFCWKO2OOC2NY7SXI6SQOLPRN6V2Q5PNICPOSGF46V6BRQ2RWTEYASO). Every swap filled exactly at its quote, including a two-hop route:
 
 | Step | Transaction |
@@ -238,6 +227,17 @@ SushiSwap v3 swaps from a vault (`npm run smoke:sushi`, record in `deployments/m
 | 0.5 XLM swapped to BLNT on SushiSwap v3 | [`5bb555cb…f778`](https://stellar.expert/explorer/public/tx/5bb555cbfe276b5db3d2ba5e064722f6869d83ba1ab5990ca55e7c05ab99f778) |
 | BLNT swapped back to XLM through two pools (`BLNT → USDC → XLM`) | [`87a4ad02…14c5`](https://stellar.expert/explorer/public/tx/87a4ad023bed48b448eba3b3a1e8957d482e139b60cf5118b9f7010d46d814c5) |
 | SushiSwap test vault emptied back to its courier | [`b94325da…0f73`](https://stellar.expert/explorer/public/tx/b94325daf6116c290204378b06d88492fb2a39ab9940cf219b33da04f7aa0f73) |
+
+Curve swaps from a vault (`npm run smoke:curve`, record in `deployments/mainnet-curve-smoke.json`), vault [`CCVQB7G5…6A27`](https://stellar.expert/explorer/public/contract/CCVQB7G5XZPB4OC6LZXRFCTDN2H6GLELQPMNFBNEH7PDQUHA5O256A27). Curve pools hold stablecoins, so the test buys USDC first on whichever venue pays most. Every swap filled exactly at its quote:
+
+| Step | Transaction |
+|---|---|
+| Vault deployed for the Curve test | [`3c57164f…4ff9`](https://stellar.expert/explorer/public/tx/3c57164f9666299ecef985dd5d58328e159096101d2671395eb894a411824ff9) |
+| 2.5 XLM swapped to USDC (best venue: Aquarius) | [`94165183…78b0`](https://stellar.expert/explorer/public/tx/941651837664bd6c03e406d37e6086c501f49f3f2f96699d257d619c4f1d78b0) |
+| USDC swapped to USDT0 on a Curve StableSwap pool (`exchange`), ML-DSA-65 signed | [`45dc92ba…3e5a`](https://stellar.expert/explorer/public/tx/45dc92ba35ca8cd4ec47a8b319b4035f1ba8d2aad86f0d262b160be7588a3e5a) |
+| USDT0 swapped back to USDC on Curve | [`14cdba87…20c6`](https://stellar.expert/explorer/public/tx/14cdba878b134f88afb61d2683342f4b21df0964351538ce0cbc0227bf1e20c6) |
+| USDC swapped back to XLM | [`9f1c5910…5765`](https://stellar.expert/explorer/public/tx/9f1c5910a25f5073b07f09c3766036d1caa750d3d7d775567c2f6a1a9a475765) |
+| Curve test vault emptied back to its courier | [`89be21b0…4e17`](https://stellar.expert/explorer/public/tx/89be21b06a68ed4e4b7b452e210a84b7c7f727495147793ffb3ce27504bd4e17) |
 
 ## 🛠 How to run
 
@@ -288,8 +288,8 @@ npm run deploy:testnet    # creates and funds a deployer key, writes deployments
 npm run deploy:mainnet    # prints a deployer address and waits until you fund it
 npm run smoke:mainnet     # small-amount check with the deployer as courier: vault, ML-DSA transfer, replay, swaps
 npm run smoke:aquarius    # Aquarius swaps from a fresh vault (needs SMOKE_COURIER_SECRET_MAINNET in .env, about 10 XLM)
-npm run smoke:phoenix     # the same for Phoenix
 npm run smoke:sushi       # the same for SushiSwap v3
+npm run smoke:curve       # USDC <-> USDT0 on a Curve StableSwap pool
 npm run smoke:nft         # free STEQ Genesis mint into a fresh vault, then sent out of it
 ```
 
@@ -326,7 +326,7 @@ On Vercel: import the repository, set **Root Directory** to `site`, keep the Nex
 - **dApps:** see [Connect to dApps](#-connect-to-dapps-sep-43). Approval window per request, connected sites in Settings.
 - **Token pages:** tap any asset for its own screen: price chart (24H / 7D / 30D, with a hover readout), 24h change, volume and liquidity, the token contract and issuer with explorer links, your vault and courier balances, Send / Receive / Swap already set to that token, and your activity in it. The chart is built from trades on the Stellar network itself (Horizon trade aggregations over the order books and classic liquidity pools), priced in USD through the token/USDC pair, or token/XLM x XLM/USDC when that pair trades more. No price API and no key. Tokens that exist only as contracts have no such trade history and say so; testnet shows no chart, because its trades are play money.
 - **NFTs:** a gallery of the NFTs in your vault (SEP-50 / OpenZeppelin `NonFungibleToken` contracts). Collections are found from `transfer` and `mint` events to the vault, or added by contract address; token ids come from the enumerable `get_owner_token_id`, metadata and images from `token_uri`. Sending an NFT is a vault call signed with ML-DSA-65, with the same decoded review as a payment. See [NFTs](#-nfts).
-- **Swaps:** through the [Soroswap](https://soroswap.finance) router (`swap_exact_tokens_for_tokens`), the [Aquarius](https://aqua.network) router (`swap_chained`, mainnet), the [Phoenix](https://www.phoenix-hub.io) multihop contract (`swap`, mainnet) or the [SushiSwap v3](https://www.sushi.com) router (`swap_exact_input`, concentrated liquidity, mainnet), straight from the vault. All four are called directly (no API key, no backend). The quote asks each of them for the direct pair and for one hop through XLM or USDC, and keeps the single best route; a route never mixes protocols. The vault signs one ML-DSA-65 authorization that covers the router call and the token transfer into the pool; the review screen shows the protocol, the route and both calls, decoded.
+- **Swaps:** through the [Soroswap](https://soroswap.finance) router (`swap_exact_tokens_for_tokens`), the [Aquarius](https://aqua.network) router (`swap_chained`, mainnet), the [SushiSwap v3](https://www.sushi.com) router (`swap_exact_input`, concentrated liquidity, mainnet) or a [Curve](https://stellar.curve.finance) StableSwap pool (`exchange`, stablecoin pairs, mainnet), straight from the vault. All four are called directly (no API key, no backend). The quote asks each of them for the direct pair and for one hop through XLM or USDC, and keeps the single best route; a route never mixes protocols. The vault signs one ML-DSA-65 authorization that covers the router call and the token transfer into the pool; the review screen shows the protocol, the route and both calls, decoded.
   - Max slippage: 0.1%, 0.5% (default) or 1%, or a custom value up to 5%. Above 1% the wallet warns. The last choice is remembered. The minimum output is enforced on chain by the router, so a worse price fails instead of filling.
   - A quote is valid for 30 seconds, then the button turns into **Refresh quote**. The signed authorization itself expires after about 5 minutes (60 ledgers) and the router call carries a 5 minute deadline.
   - Price impact is measured against a quote for 1/1000 of the amount. Above 1% it is flagged; above 5% you must tick a confirmation box.
@@ -371,8 +371,8 @@ Honest list of what exists today and what does not:
 - [x] ML-DSA-65 authorization signing in JavaScript (`core/steq-core.mjs`), proven end to end on testnet
 - [x] Chrome extension: create or restore a wallet, lock and unlock, deploy the vault, receive, send, exchange deposits, courier rotation, seed reveal, side panel and full page. Driven end to end in Chrome against testnet.
 - [x] Swaps through Soroswap and Aquarius from the vault, with slippage control, price impact and quote expiry. Tested on testnet from the extension (including two-hop routes) and from `npm run e2e:testnet`, and on mainnet with `npm run smoke:mainnet` (XLM and USDC). The mainnet oracle reads and route quotes for EURC and AQUA were checked; a mainnet swap of those tokens has not been run yet. Aquarius quotes and `swap_chained` simulations (XLM to USDC, USDT0, AQUA, BTC and EURC) were checked on mainnet; ML-DSA-65 signed Aquarius swaps from a vault (XLM ↔ USDT0 through two hops, XLM ↔ AQUA) ran on mainnet with `npm run smoke:aquarius`.
-- [x] SushiSwap v3 as a fourth swap protocol (concentrated liquidity, every fee tier quoted), with ML-DSA-65 signed swaps from a vault on mainnet (`npm run smoke:sushi`). It holds the deepest XLM/USDC pool on Stellar and wins quotes for tokens such as BLNT.
-- [x] Phoenix as a third swap protocol: quotes for every pair, ML-DSA-65 signed Phoenix swaps from a vault on mainnet (`npm run smoke:phoenix`). Phoenix's pools cover XLM/USDC, XLM/EURC and USDx; it wins a quote only when its pool pays more.
+- [x] SushiSwap v3 as a third swap protocol (concentrated liquidity, every fee tier quoted), with ML-DSA-65 signed swaps from a vault on mainnet (`npm run smoke:sushi`). It holds the deepest XLM/USDC pool on Stellar and wins quotes for tokens such as BLNT.
+- [x] Curve StableSwap as a fourth swap protocol for stablecoin pairs: pools read from the Curve factory, quoted with `get_dy`, ML-DSA-65 signed USDC ↔ USDT0 swaps from a vault on mainnet (`npm run smoke:curve`). On USDT0/USDC it beats the other venues by a few hundredths of a percent up to about 10,000 USD; larger trades still go to Aquarius.
 - [x] dApp connection (SEP-43 `window.steq`, Stellar Wallets Kit module, approval window, connected sites), tested on testnet from Node (`npm run e2e:dapp`) and in Chrome through the `/demo` page. Not yet tried against third-party dApps.
 - [x] Address book with lookalike protection.
 - [x] Token pages with price charts built from on-network trades (Horizon) and an NFT gallery with ML-DSA-65 signed NFT sends, tested on testnet (`npm run e2e:nft`). STEQ Genesis is live on mainnet and was minted from a vault there (`npm run smoke:nft`); no third-party SEP-50 collection on mainnet has been tried yet.

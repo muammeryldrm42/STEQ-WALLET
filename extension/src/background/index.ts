@@ -297,7 +297,7 @@ const MAX_SLIPPAGE_BPS = 500;
 const SUSHI_ROUTERS = new Set(Object.values(w.SUSHI_V3 as Record<string, { router: string }>).map((s) => s.router));
 
 /** Human-readable lines for what the vault signs, decoded from the simulated invocation tree. */
-function prettyCalls(decoded: Decoded[], assets: { code: string; sac: string; decimals: number }[], vault: string, router: string | null, courier?: string, aquaRouter?: string, phoenixRouter?: string): string[] {
+function prettyCalls(decoded: Decoded[], assets: { code: string; sac: string; decimals: number }[], vault: string, router: string | null, courier?: string, aquaRouter?: string): string[] {
   let poolLabel: string | null = null;
   const name = (addr: string) => (addr === vault ? 'your vault' : addr === courier ? `your courier ${addr}` : poolLabel ? `${poolLabel} ${addr}` : addr);
   const tok = (sac: string) => assets.find((a) => a.sac === sac);
@@ -324,20 +324,6 @@ function prettyCalls(decoded: Decoded[], assets: { code: string; sac: string; de
       poolLabel = `the Aquarius ${firstPair.join('/')} pool`;
       const via = hops.slice(0, -1).map((h) => tok(String(h[2]))?.code ?? short(String(h[2])));
       line = `${pad}Aquarius router: swap ${a ? fmt(BigInt(c.args[3] as bigint), a.decimals) : String(c.args[3])} ${a?.code ?? String(c.args[2])}${via.length ? ` via ${via.join(', ')}` : ''} for at least ${b ? fmt(BigInt(c.args[4] as bigint), b.decimals) : String(c.args[4])} ${b?.code ?? lastOut}, for ${name(String(c.args[0]))}`;
-    } else if (phoenixRouter && c.contract === phoenixRouter && c.fn === 'swap' && c.args.length === 7) {
-      // swap(recipient, [{offer_asset, ask_asset, ask_asset_min_amount}...], max_spread_bps, amount, pool_type, deadline, max_fee_bps)
-      const ops = c.args[1] as { offer_asset: string; ask_asset: string; ask_asset_min_amount: bigint | null }[];
-      const a = tok(String(ops[0]?.offer_asset));
-      const lastOp = ops[ops.length - 1];
-      const b = tok(String(lastOp?.ask_asset));
-      const via = ops.slice(0, -1).map((o) => tok(String(o.ask_asset))?.code ?? short(String(o.ask_asset)));
-      const min = lastOp?.ask_asset_min_amount;
-      poolLabel = `the Phoenix ${a?.code ?? '?'}/${tok(String(ops[0]?.ask_asset))?.code ?? '?'} pool`;
-      line = `${pad}Phoenix router: swap ${a ? fmt(BigInt(c.args[3] as bigint), a.decimals) : String(c.args[3])} ${a?.code ?? '?'}${via.length ? ` via ${via.join(', ')}` : ''} for at least ${min !== null && min !== undefined && b ? fmt(BigInt(min), b.decimals) : '?'} ${b?.code ?? '?'}, for ${name(String(c.args[0]))}`;
-    } else if (phoenixRouter && c.fn === 'swap' && c.args.length === 7 && String(c.args[0]) === vault) {
-      // a Phoenix pool's own swap(sender, offer_asset, offer_amount, ...), called by the router
-      const a = tok(String(c.args[1]));
-      line = `${pad}Phoenix pool ${c.contract}: take ${a ? fmt(BigInt(c.args[2] as bigint), a.decimals) : String(c.args[2])} ${a?.code ?? '?'} from your vault`;
     } else if (SUSHI_ROUTERS.has(String(c.contract)) && c.fn === 'swap_exact_input' && c.args.length === 1) {
       // SushiSwap v3 swap_exact_input({ amount_in, amount_out_minimum, fees, path, recipient, sender, deadline })
       const p = c.args[0] as { amount_in: bigint; amount_out_minimum: bigint; fees: number[]; path: string[]; recipient: string };
@@ -347,6 +333,13 @@ function prettyCalls(decoded: Decoded[], assets: { code: string; sac: string; de
       const via = path.slice(1, -1).map((s) => tok(s)?.code ?? short(s));
       poolLabel = `the SushiSwap v3 ${a?.code ?? '?'}/${tok(path[1])?.code ?? '?'} pool (fee ${((p.fees?.[0] ?? 0) / 10000).toFixed(2)}%)`;
       line = `${pad}SushiSwap v3 router: swap ${a ? fmt(BigInt(p.amount_in), a.decimals) : String(p.amount_in)} ${a?.code ?? '?'}${via.length ? ` via ${via.join(', ')}` : ''} for at least ${b ? fmt(BigInt(p.amount_out_minimum), b.decimals) : String(p.amount_out_minimum)} ${b?.code ?? '?'}, paid to ${name(String(p.recipient))}`;
+    } else if (c.fn === 'exchange' && c.args.length === 6 && String(c.args[0]) === vault && w.curvePoolCoins(String(c.contract))) {
+      // Curve StableSwap pool exchange(caller, i, j, dx, min_dy, receiver)
+      const coins = w.curvePoolCoins(String(c.contract)) as string[];
+      const a = tok(coins[Number(c.args[1])]);
+      const b = tok(coins[Number(c.args[2])]);
+      poolLabel = `the Curve ${coins.map((x) => tok(x)?.code ?? short(x)).join('/')} pool`;
+      line = `${pad}Curve pool ${c.contract}: swap ${a ? fmt(BigInt(c.args[3] as bigint), a.decimals) : String(c.args[3])} ${a?.code ?? '?'} for at least ${b ? fmt(BigInt(c.args[4] as bigint), b.decimals) : String(c.args[4])} ${b?.code ?? '?'}, paid to ${name(String(c.args[5]))}`;
     } else if (c.fn === 'transfer' && c.args.length === 3 && typeof c.args[2] === 'number') {
       // SEP-50 NFT transfer(from, to, token_id)
       line = `${pad}NFT ${c.contract}: transfer token #${c.args[2]} from ${name(String(c.args[0]))} to ${name(String(c.args[1]))}`;
@@ -522,7 +515,6 @@ async function prepareDapp(r: DappRequest): Promise<DappApproval> {
       w.SOROSWAP_ROUTER[network],
       courier.publicKey(),
       (w.AQUARIUS_ROUTER as Record<string, string>)[network],
-      (w.PHOENIX_MULTIHOP as Record<string, string>)[network],
     );
   if (r.method === 'connect') {
     const exists = await w.vaultExists(server, cfg, vault);
@@ -943,21 +935,22 @@ async function handle(req: Request): Promise<unknown> {
       const to = assets.find((a) => a.code === req.to);
       if (!from || !to) throw new Error('unknown token');
       const units = w.parseUnits(req.amount, from.decimals) as bigint;
-      const { out, impactBps, path, venue, chain, fees } = (await w.quoteSwap(server, cfg, { fromSac: from.sac, toSac: to.sac, units })) as {
+      const { out, impactBps, path, venue, chain, fees, curve } = (await w.quoteSwap(server, cfg, { fromSac: from.sac, toSac: to.sac, units })) as {
         out: bigint;
         impactBps: number;
         path: string[];
-        venue: 'soroswap' | 'aquarius' | 'phoenix' | 'sushi';
+        venue: 'soroswap' | 'aquarius' | 'sushi' | 'curve';
         chain?: unknown[];
         fees?: number[];
+        curve?: { pool: string; i: number; j: number };
       };
       const routerAddr =
         venue === 'aquarius'
           ? (w.AQUARIUS_ROUTER as Record<string, string>)[network]
-          : venue === 'phoenix'
-            ? (w.PHOENIX_MULTIHOP as Record<string, string>)[network]
-            : venue === 'sushi'
-              ? (w.SUSHI_V3 as Record<string, { router: string }>)[network].router
+          : venue === 'sushi'
+            ? (w.SUSHI_V3 as Record<string, { router: string }>)[network].router
+            : venue === 'curve'
+              ? (curve?.pool ?? '')
               : w.SOROSWAP_ROUTER[network];
       const route = path.map((s) => assets.find((a) => a.sac === s)?.code ?? short(s));
       const minOut = (out * BigInt(10_000 - bps)) / 10_000n;
@@ -1017,6 +1010,7 @@ async function handle(req: Request): Promise<unknown> {
         venue,
         chain,
         fees,
+        curve,
       });
       const id = crypto.randomUUID();
       const createdAt = Date.now();
@@ -1048,7 +1042,7 @@ async function handle(req: Request): Promise<unknown> {
         impactPct,
         oracle,
         route,
-        venue: venue === 'aquarius' ? 'Aquarius' : venue === 'phoenix' ? 'Phoenix' : venue === 'sushi' ? 'SushiSwap v3' : 'Soroswap',
+        venue: venue === 'aquarius' ? 'Aquarius' : venue === 'sushi' ? 'SushiSwap v3' : venue === 'curve' ? 'Curve' : 'Soroswap',
         calls: prettyCalls(
           prep.calls as Decoded[],
           assets,
@@ -1056,7 +1050,6 @@ async function handle(req: Request): Promise<unknown> {
           w.SOROSWAP_ROUTER[network],
           undefined,
           (w.AQUARIUS_ROUTER as Record<string, string>)[network],
-          (w.PHOENIX_MULTIHOP as Record<string, string>)[network],
         ),
         feeXlm: fmt(prep.feeStroops as bigint),
         warnings,

@@ -25,7 +25,14 @@ const TOKEN_COLOR: Record<string, string> = {
   yUSDC: 'bg-[#1e40af] text-white',
 };
 
+// Logos bundled with the extension (extension/public/tokens, from web3icons, MIT): no
+// request leaves the browser to draw them. Other tokens keep the lettered badge.
+const TOKEN_LOGOS = new Set(['XLM', 'USDC', 'EURC', 'AQUA', 'BLND', 'PYUSD', 'SHX', 'BTC', 'ETH', 'XRP', 'USDT0']);
+
 export function TokenBadge({ code, size = 36 }: { code: string; size?: number }) {
+  if (TOKEN_LOGOS.has(code)) {
+    return <img src={`/tokens/${code}.svg`} alt="" width={size} height={size} style={{ width: size, height: size }} className="shrink-0 rounded-full" draggable={false} />;
+  }
   return (
     <span
       style={{ width: size, height: size }}

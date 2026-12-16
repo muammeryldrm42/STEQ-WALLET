@@ -427,3 +427,5 @@ Honest list of what exists today and what does not:
 ## 📄 License
 
 MIT
+
+Token logos in `extension/public/tokens/` come from [web3icons](https://github.com/0xa3k5/web3icons) (MIT). They ship inside the extension, so drawing them makes no network request. Tokens without a bundled logo show a lettered badge.

@@ -1,0 +1,4 @@
+Token logos in this folder come from web3icons (https://github.com/0xa3k5/web3icons),
+MIT License, Copyright (c) 0xa3k5. They are bundled so the wallet draws them without
+any network request. Each logo is cropped or placed on a round background.
+The logos are trademarks of their respective projects.

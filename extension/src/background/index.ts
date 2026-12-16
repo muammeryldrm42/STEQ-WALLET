@@ -238,6 +238,28 @@ interface IncomingCache {
 const FIRST_SCAN_LEDGERS = 17_280; // about one day
 const MAX_SCAN_LEDGERS = 34_560; // about two days per refresh, to keep public RPCs happy
 
+// Soroban-only tokens (no classic issuer, so no Horizon trades): USD from a swap quote of
+// 0.001 token into USDC on the wallet's own venues, cached for ten minutes.
+const quoteCache = new Map<string, { at: number; usd: number | null }>();
+function peekQuoteUsd(code: string): number | null | undefined {
+  const hit = quoteCache.get(code);
+  return hit && Date.now() - hit.at < 10 * 60_000 ? hit.usd : undefined;
+}
+async function quoteUsd(server: unknown, cfg: unknown, k: { code: string; decimals: number; sac: string }, usdcSac: string): Promise<number | null> {
+  const cached = peekQuoteUsd(k.code);
+  if (cached !== undefined) return cached;
+  let usd: number | null = null;
+  try {
+    const units = 10n ** BigInt(Math.max(k.decimals - 3, 0));
+    const q = (await w.quoteSwap(server, cfg, { fromSac: k.sac, toSac: usdcSac, units })) as { out: bigint };
+    usd = (Number(q.out) / 1e7) * (10 ** k.decimals / Number(units));
+  } catch {
+    usd = null;
+  }
+  quoteCache.set(k.code, { at: Date.now(), usd });
+  return usd;
+}
+
 // v2: items carry `own`; older caches are scanned again once.
 const incomingKey = (network: NetworkName, vault: string) => `incoming2:${network}:${vault}`;
 
@@ -721,21 +743,28 @@ async function handle(req: Request): Promise<unknown> {
         w.balances(server, cfg, courier.publicKey()),
         w.usdPrices(server, cfg, (w.knownAssets(cfg) as { code: string }[]).map((a) => a.code)).catch(() => ({})),
       ]);
-      // Tokens the Reflector oracle does not carry get a market price from the last day's
-      // Horizon trades (marked so the UI can say where it came from).
+      // Tokens the Reflector oracle does not carry get a market price (marked so the UI can
+      // say where it came from): classic assets from the last day's Horizon trades, Soroban-only
+      // tokens from a small swap quote into USDC. Only held tokens are listed, so only they are priced.
       const marketPriced = new Set<string>();
       if (network === 'mainnet') {
         const oracle = prices as Record<string, { usd: number }>;
-        const usdcRef = (w.knownAssets(cfg) as { code: string; asset?: { issuer?: string } }[]).find((k) => k.code === 'USDC');
-        // only tokens the user holds (vault or courier): the rest are hidden until "show all"
+        type Known = { code: string; decimals: number; sac: string; asset?: { issuer?: string } };
+        const known = w.knownAssets(cfg) as Known[];
+        const usdcIssuer = known.find((k) => k.code === 'USDC')?.asset?.issuer;
+        const usdcSac = known.find((k) => k.code === 'USDC')!.sac;
+        const xlmUsd = oracle.XLM?.usd ?? null;
         const held = new Set(
           [...(vaultBalances as { code: string; units: bigint }[]), ...(courierBalances as { code: string; units: bigint }[])].filter((b) => b.units > 0n).map((b) => b.code),
         );
-        const missing = (w.knownAssets(cfg) as { code: string; asset?: { issuer?: string } }[]).filter((k) => held.has(k.code) && !oracle[k.code] && k.asset?.issuer);
-        const xlmUsd = oracle.XLM?.usd ?? null;
+        const missing = known.filter((k) => held.has(k.code) && !oracle[k.code] && k.code !== 'XLM');
         for (let i = 0; i < missing.length; i += 4) {
           const batch = missing.slice(i, i + 4);
-          const got = await Promise.all(batch.map((k) => spotUsd('mainnet', { code: k.code, issuer: k.asset!.issuer }, { code: 'USDC', issuer: usdcRef?.asset?.issuer }, xlmUsd)));
+          const got = await Promise.all(
+            batch.map((k) =>
+              k.asset?.issuer ? spotUsd('mainnet', { code: k.code, issuer: k.asset.issuer }, { code: 'USDC', issuer: usdcIssuer }, xlmUsd) : quoteUsd(server, cfg, k, usdcSac),
+            ),
+          );
           batch.forEach((k, j) => {
             if (got[j] !== null) {
               oracle[k.code] = { usd: got[j]! };

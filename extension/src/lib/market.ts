@@ -174,3 +174,4 @@ export async function spotUsd(network: string, asset: AssetRef, usdc: AssetRef, 
   spotCache.set(key, { at: Date.now(), usd: value });
   return value;
 }
+

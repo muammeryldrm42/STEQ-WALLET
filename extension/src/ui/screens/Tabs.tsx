@@ -66,11 +66,10 @@ export function Assets({
         const t = overview.totals?.find((x) => x.code === a.code);
         return t ? { ...a, amount: t.amount, usd: t.usd } : a;
       });
-  // XLM and USDC always show; other tokens only when held, unless the user opens the full list.
-  const [showAll, setShowAll] = useState(false);
+  // XLM and USDC always show; other tokens only when held. Every token can still be
+  // picked in Swap and Receive.
   const held = (a: { code: string; amount: string }) => a.code === 'XLM' || a.code === 'USDC' || Number(a.amount) > 0;
-  const visible = showAll ? rows : rows.filter(held);
-  const hidden = rows.length - rows.filter(held).length;
+  const visible = rows.filter(held);
   return (
     <div className="flex flex-col">
       {visible.map((a) => (
@@ -101,11 +100,6 @@ export function Assets({
           </div>
         </button>
       ))}
-      {hidden > 0 && (
-        <button type="button" onClick={() => setShowAll(!showAll)} className="py-3 text-left text-[13px] font-medium text-accent">
-          {showAll ? 'Hide tokens with no balance' : `Show all ${rows.length} tokens (${hidden} with no balance)`}
-        </button>
-      )}
       {overview.pricesFrom && <p className="pt-3 text-[11.5px] text-mute">Prices from the {overview.pricesFrom} on Stellar mainnet.</p>}
     </div>
   );

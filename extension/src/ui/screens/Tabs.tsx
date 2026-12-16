@@ -23,15 +23,20 @@ const TOKEN_COLOR: Record<string, string> = {
   VELO: 'bg-[#111827] text-[#38bdf8]',
   yXLM: 'bg-[#3f3f46] text-white',
   yUSDC: 'bg-[#1e40af] text-white',
+  SolvBTC: 'bg-[#7b61ff] text-white',
 };
 
-// Logos bundled with the extension (extension/public/tokens, from web3icons, MIT): no
+// Logos bundled with the extension (extension/public/tokens, sources in its NOTICE.txt): no
 // request leaves the browser to draw them. Other tokens keep the lettered badge.
-const TOKEN_LOGOS = new Set(['XLM', 'USDC', 'EURC', 'AQUA', 'BLND', 'PYUSD', 'SHX', 'BTC', 'ETH', 'XRP', 'USDT0']);
+const TOKEN_LOGOS: Record<string, string> = Object.fromEntries(
+  ['XLM', 'USDC', 'EURC', 'AQUA', 'BLND', 'PYUSD', 'SHX', 'BTC', 'ETH', 'XRP', 'USDT0', 'USDY', 'USDGLO', 'yUSDC', 'VELO', 'SolvBTC']
+    .map((c) => [c, `${c}.svg`])
+    .concat([['CETES', 'CETES.png']]),
+);
 
 export function TokenBadge({ code, size = 36 }: { code: string; size?: number }) {
-  if (TOKEN_LOGOS.has(code)) {
-    return <img src={`/tokens/${code}.svg`} alt="" width={size} height={size} style={{ width: size, height: size }} className="shrink-0 rounded-full" draggable={false} />;
+  if (TOKEN_LOGOS[code]) {
+    return <img src={`/tokens/${TOKEN_LOGOS[code]}`} alt="" width={size} height={size} style={{ width: size, height: size }} className="shrink-0 rounded-full" draggable={false} />;
   }
   return (
     <span

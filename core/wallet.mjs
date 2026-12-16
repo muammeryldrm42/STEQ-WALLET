@@ -33,7 +33,7 @@ export function knownAssets(cfg) {
     { code: 'USDC', name: 'USD Coin', decimals: 7, asset: usdc, sac: usdc.contractId(cfg.passphrase) },
     ...EXTRA_TOKENS[cfg.name].map((x) => {
       const asset = x.issuer ? new Asset(x.code, x.issuer) : undefined;
-      return { code: x.code, name: x.name, decimals: 7, asset, sac: asset ? asset.contractId(cfg.passphrase) : x.sac };
+      return { code: x.code, name: x.name, decimals: x.decimals ?? 7, asset, sac: asset ? asset.contractId(cfg.passphrase) : x.sac };
     }),
   ];
 }
@@ -74,6 +74,11 @@ const EXTRA_TOKENS = {
     { code: 'VELO', name: 'VELO', issuer: 'GDM4RQUQQUVSKQA7S6EM7XBZP3FCGH4Q7CL6TABQ7B2BEJ5ERARM2M5M' },
     { code: 'SHX', name: 'Stronghold SHx', issuer: 'GDSTRSHXHGJ7ZIVRBXEYE5Q74XUVCUSEKEBR7UCHEUUEK72N7I7KJ6JH' },
     { code: 'XRF', name: 'Reflector xRF', issuer: 'GCHI6I3X62ND5XUMWINNNKXS2HPYZWKFQBZZYBSMHJ4MIP2XJXSZTXRF' },
+    // From Sushi's Stellar token list (github.com/sushi-labs/sushi, src/stellar/config/tokens):
+    // a plain Soroban token with 8 decimals and no classic issuer. Its pools are on Aquarius;
+    // a 50 XLM round trip gave back 99.96% on mainnet on 2026-12-16. (SUSHI and xSolvBTC
+    // from the same list have no XLM or USDC route, so they are left out.)
+    { code: 'SolvBTC', name: 'Solv BTC', sac: 'CBIJBDNZNF4X35BJ4FFZWCDBSCKOP5NB4PLG4SNENRMLAPYG4P5FM6VN', decimals: 8 },
   ],
   testnet: [
     { code: 'EURC', name: 'EURC (Soroswap test token)', sac: 'CBQDUWBOHS7P4TZIJ3KUPUZQOWMKJC6CQPPFEONSV3BH4X27YVEXWNOT' },

@@ -1,4 +1,9 @@
-Token logos in this folder come from web3icons (https://github.com/0xa3k5/web3icons),
-MIT License, Copyright (c) 0xa3k5. They are bundled so the wallet draws them without
-any network request. Each logo is cropped or placed on a round background.
+Token logos bundled with STEQ, so the wallet draws them without any network request.
+
+- XLM, USDC, EURC, BLND, PYUSD, SHX, BTC, ETH, XRP: web3icons (https://github.com/0xa3k5/web3icons),
+  MIT License, Copyright (c) 0xa3k5. Cropped or placed on a round background.
+- AQUA, USDT0, USDY, USDGLO, yUSDC, VELO, CETES: MetaMask contract-metadata
+  (https://github.com/MetaMask/contract-metadata), ISC License, Copyright (c) 2020 MetaMask.
+- SolvBTC: Solv Protocol's public brand resources (https://github.com/solv-finance/solv-resources).
+
 The logos are trademarks of their respective projects.

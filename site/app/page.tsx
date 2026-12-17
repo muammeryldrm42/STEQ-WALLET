@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { VerifierPanel } from '../components/VerifierPanel';
 
+const STORE = 'https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn';
 const GITHUB = 'https://github.com/muammeryldrm42/STEQ-WALLET';
 const EXPERT = 'https://stellar.expert/explorer/public';
 const FACTORY = 'CAWBADD2BOGOIUPXXAF34ESOGBFEFRP6VP64JYUTH7DT4D3MCEHRLJC7';
@@ -341,8 +342,8 @@ function Mainnet() {
 
 function Install() {
   const steps = [
-    ['Download', 'Clone the code from GitHub, then run npm ci and npm run ext:build.'],
-    ['Load in Chrome', 'Open chrome://extensions, turn on Developer mode, click Load unpacked and pick the extension folder.'],
+    ['Add to Chrome', 'Install STEQ Wallet from the Chrome Web Store. Prefer the source? Build it from GitHub and load it unpacked.'],
+    ['Open STEQ', 'Click the STEQ icon in the toolbar: the wallet opens in the side panel.'],
     ['Create your vault', 'Write down your 24 words, fund the courier, and create your quantum-safe vault.'],
   ];
   return (
@@ -353,7 +354,7 @@ function Install() {
             <div className="flex flex-col gap-4">
               <span className="text-sm font-semibold tracking-wide text-accent uppercase">Get STEQ</span>
               <h2 className="font-display text-4xl leading-[1.05] font-semibold tracking-tight sm:text-6xl">Install in three steps</h2>
-              <p className="text-lg text-white/70">A Chrome Web Store listing is on the way. Until then, load it from the source.</p>
+              <p className="text-lg text-white/70">STEQ Wallet is on the Chrome Web Store. The code is open on GitHub.</p>
             </div>
             <ol className="flex flex-col gap-5">
               {steps.map(([t, d], i) => (
@@ -366,8 +367,9 @@ function Install() {
                 </li>
               ))}
             </ol>
-            <div>
-              <Pill href={GITHUB}>Get it on GitHub</Pill>
+            <div className="flex flex-wrap gap-3">
+              <Pill href={STORE}>Add to Chrome</Pill>
+              <Pill href={GITHUB}>Source on GitHub</Pill>
             </div>
           </div>
           <Shot src="/shots/desktop-home.png" alt="STEQ full-page view in a browser tab" className="w-full" />

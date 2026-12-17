@@ -8,7 +8,7 @@
 
 🔐 ML-DSA-65 vault · 🔁 bring your Freighter wallet · 🔄 swaps on 4 AMMs · 🎨 NFTs with on-chain art · 🔌 SEP-43 dApp connection · 🚀 live on mainnet
 
-🌐 **Website:** [steqwallet.vercel.app](https://steqwallet.vercel.app) · 🧪 **dApp demo:** [steqwallet.vercel.app/demo](https://steqwallet.vercel.app/demo)
+🧩 **Install:** [Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn) · 🌐 **Website:** [steqwallet.vercel.app](https://steqwallet.vercel.app) · 🧪 **dApp demo:** [steqwallet.vercel.app/demo](https://steqwallet.vercel.app/demo)
 
 ## 💡 Why
 
@@ -311,6 +311,8 @@ Short version for agents and reviewers: [AGENTS.md](AGENTS.md).
 
 ### 🧩 The wallet (Chrome extension)
 
+The quickest way is the **[Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn)**. Store updates go through Google's review, so the published version can trail this repository by a few days; to run exactly what is here, build it from the source:
+
 ```bash
 npm ci
 npm run ext:build
@@ -445,7 +447,7 @@ Honest list of what exists today and what does not:
 - [x] Bring your Freighter wallet: 12 or 24 SEP-0005 words restore with the old G address as courier, and **Move everything** sweeps its tokens and spare XLM into the vault. Run on mainnet with `npm run smoke:migrate`.
 - [x] Token pages with price charts built from on-network trades (Horizon) and an NFT gallery with ML-DSA-65 signed NFT sends, tested on testnet (`npm run e2e:nft`). STEQ Genesis is live on mainnet and was minted from a vault there (`npm run smoke:nft`); no third-party SEP-50 collection on mainnet has been tried yet.
 - [x] Mainnet deployment: factory live, vault deploy, ML-DSA-65 transfer, replay refusal and Soroswap swaps verified on mainnet with small amounts
-- [ ] Chrome Web Store listing: package, listing text, permission justifications, screenshots and a privacy policy (`site/app/privacy`) are ready in `store/`; not published yet
+- [x] Published on the [Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn) after Google's review (listing text, permission justifications, screenshots and the privacy policy are in `store/` and `site/app/privacy`).
 - [x] Incoming transfers in the Activity tab, read from token transfer events (Protocol 23 makes classic payments emit them too, so exchange deposits to the courier appear). Public RPCs keep about 7 days of events and refuse large ranges, so the wallet scans in small chunks, starts about a day back on first use and caches what it found per vault.
 - [x] Address-poisoning warnings: an incoming transfer from an address that starts and ends like one you have used (same first and last 4 characters) is flagged, and so is dust from unknown senders. Sending to such a lookalike shows a red warning on the review screen. This was found on our own mainnet courier: seconds after the deployer funded it, a 0.0001 XLM transfer arrived from `GDEQMF2Q…F6Y4`, imitating the deployer `GDEQDBAW…F6Y4` ([tx](https://stellar.expert/explorer/public/tx/e6b8661247c2413f7761c64732e01724c6e5eae50840b47e87a593ee13d1980a)).
 

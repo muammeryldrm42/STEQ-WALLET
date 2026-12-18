@@ -28,7 +28,7 @@ jobs:
 
       - name: Check that committed wasm matches this build
         run: |
-          for f in steq_vault steq_factory steq_demo_nft steq_marketplace; do
+          for f in steq_vault steq_factory steq_demo_nft steq_marketplace steq_directory; do
             built=$(sha256sum target/wasm32v1-none/release/$f.wasm | cut -d' ' -f1)
             committed=$(sha256sum wasm/$f.wasm | cut -d' ' -f1)
             echo "$f built=$built committed=$committed"

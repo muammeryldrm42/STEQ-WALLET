@@ -14,6 +14,7 @@ import {
   xdr,
 } from '@stellar/stellar-sdk';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
+import { sha256 } from '@noble/hashes/sha2.js';
 import { newTx, sendAndWait } from './network.mjs';
 import { signVaultEntries, decodeInvocation, entryAddress, SIGNATURE_TTL_LEDGERS } from './steq-core.mjs';
 
@@ -1348,3 +1349,62 @@ export const marketCalls = {
   cancel: (market, { id }) => nftCall(market, 'cancel', [nativeToScVal(BigInt(id), { type: 'u64' })]),
   setPrice: (market, { id, price }) => nftCall(market, 'set_price', [nativeToScVal(BigInt(id), { type: 'u64' }), nativeToScVal(BigInt(price), { type: 'i128' })]),
 };
+
+// ---------- vault directory (contracts/directory) ----------
+
+/**
+ * Finds a vault from the ML-DSA-87 key that controls it, after a key change (the
+ * vault's address comes from the key it was created with, so new words alone do not
+ * lead to it). Entries can only be made by the vault itself, for the official vault
+ * code, and the wallet checks public_key() again before using one.
+ */
+export const DIRECTORY = {
+  testnet: 'CAPYMB2MLMCOHPZ6HJDJTIXP7D3XS6GBY67WN4UUWFVG3FRHO7AKGPLN',
+  mainnet: 'CB536RA4DTTGUKZPKZ2OJY4F2X3YPEKFMMPAPGEVL7XIBZIB7GEGTDBQ',
+};
+
+/** sha256 of an ML-DSA-87 public key, as the directory stores it. */
+export function vaultKeyHash(publicKey) {
+  return sha256(publicKey);
+}
+
+/**
+ * Vaults the directory lists for `publicKey` that are still controlled by it.
+ * Returns { vaults, restore }: when the directory entry was archived, `restore` holds
+ * the simulation to restore it with (restoreDirectoryEntry), and vaults is empty.
+ */
+export async function findVaultsByKey(server, cfg, publicKey) {
+  const dir = DIRECTORY[cfg.name];
+  if (!dir) return { vaults: [], restore: null };
+  const sim = await simulateCall(server, cfg, dir, 'vaults_of', [nativeToScVal(vaultKeyHash(publicKey), { type: 'bytes' })]);
+  if (rpc.Api.isSimulationRestore(sim)) return { vaults: [], restore: sim };
+  if (!sim.result) return { vaults: [], restore: null };
+  const listed = (scValToNative(sim.result.retval) ?? []).map(String);
+  const want = bytesToHex(publicKey);
+  const vaults = [];
+  for (const v of listed) {
+    const pk = await vaultPublicKey(server, cfg, v).catch(() => null);
+    if (pk && bytesToHex(pk) === want) vaults.push(v);
+  }
+  return { vaults, restore: null };
+}
+
+/** Brings an archived directory entry back (RestoreFootprint, paid by the courier). */
+export async function restoreDirectoryEntry(server, cfg, courier, sim) {
+  const account = await server.getAccount(courier.publicKey());
+  const fee = String(BigInt(sim.restorePreamble.minResourceFee ?? 0) + 10_000n);
+  const tx = new TransactionBuilder(account, { fee, networkPassphrase: cfg.passphrase })
+    .setSorobanData(sim.restorePreamble.transactionData.build())
+    .addOperation(Operation.restoreFootprint({}))
+    .setTimeout(60)
+    .build();
+  tx.sign(courier);
+  return sendAndWait(server, tx);
+}
+
+/** Host function for directory.register(vault); the vault authorizes it with ML-DSA-87. */
+export function directoryRegisterCall(cfg, vault) {
+  const dir = DIRECTORY[cfg.name];
+  if (!dir) return null;
+  return nftCall(dir, 'register', [Address.fromString(vault).toScVal()]);
+}

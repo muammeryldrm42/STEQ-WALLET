@@ -47,7 +47,7 @@ export function RotateKey({ explorer, onClose, onDone }: { explorer: string; onC
               <span className="mt-2 font-semibold">What changes</span>
               <span className="text-soft">The key that controls the vault (a new ML-DSA-87 key from 24 new words), and the courier: its XLM moves to a courier from the new words.</span>
             </Card>
-            <WarnNote>You will need the new words and the vault address to restore this vault later. The old words stop working for it.</WarnNote>
+            <WarnNote>Only the new words will control this vault. The old words stop working for it, so keep the new paper safe.</WarnNote>
             <ErrorNote error={error} />
             <Button
               busy={busy}
@@ -139,12 +139,18 @@ export function RotateKey({ explorer, onClose, onDone }: { explorer: string; onC
           <div className="flex flex-col gap-3">
             <p className="text-[14px] font-semibold text-good">Done. The vault now obeys your new words.</p>
             <TxLink explorer={explorer} hash={result.hash} label="Key change transaction" />
-            <Card className="flex flex-col gap-2 p-4">
-              <span className="text-[13px] font-semibold">Write this address next to your new words</span>
-              <AddressText value={result.vault} />
-              <CopyButton text={result.vault} label="Copy vault address" />
-              <p className="text-[12px] text-mute">To restore on another computer: enter the new words, then add this address under "Already have a vault?".</p>
-            </Card>
+            {result.registered ? (
+              <p className="text-[12.5px] text-soft">
+                The vault is recorded in the on-chain vault directory under your new key, so restoring the new words on any computer finds it again. Nothing else to write down.
+              </p>
+            ) : (
+              <Card className="flex flex-col gap-2 p-4">
+                <span className="text-[13px] font-semibold">Write this address next to your new words</span>
+                <AddressText value={result.vault} />
+                <CopyButton text={result.vault} label="Copy vault address" />
+                <p className="text-[12px] text-mute">The vault could not be recorded in the vault directory. To restore on another computer: enter the new words, then add this address under "Already have a vault?".</p>
+              </Card>
+            )}
             <p className="text-[12.5px] text-soft">
               {result.movedXlm !== '0' ? `${result.movedXlm} XLM moved to your new courier.` : 'Nothing moved from the old courier.'} The old words no longer control this vault.
             </p>
@@ -172,7 +178,7 @@ export function AdoptVault({ onDone }: { onDone: () => void }) {
   if (!open)
     return (
       <button type="button" className="self-start text-[12.5px] text-accent hover:underline" onClick={() => setOpen(true)}>
-        Already have a vault? (you changed its key to these words)
+        Vault not found? Add it by address
       </button>
     );
   return (

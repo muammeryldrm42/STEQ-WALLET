@@ -1,6 +1,6 @@
 # STEQ Wallet
 
-[![build](https://github.com/muammeryldrm42/STEQ-WALLET/actions/workflows/build.yml/badge.svg)](https://github.com/muammeryldrm42/STEQ-WALLET/actions/workflows/build.yml) ![contract tests](https://img.shields.io/badge/contract_tests-41_passing-2ea44f) ![js tests](https://img.shields.io/badge/js_tests-11_passing-2ea44f) ![license](https://img.shields.io/badge/license-MIT-blue)
+[![build](https://github.com/muammeryldrm42/STEQ-WALLET/actions/workflows/build.yml/badge.svg)](https://github.com/muammeryldrm42/STEQ-WALLET/actions/workflows/build.yml) ![contract tests](https://img.shields.io/badge/contract_tests-48_passing-2ea44f) ![js tests](https://img.shields.io/badge/js_tests-11_passing-2ea44f) ![license](https://img.shields.io/badge/license-MIT-blue)
 
 **A post-quantum Stellar wallet for Chrome.** Your funds live in a Soroban smart account (the *vault*) that only moves when it sees an **ML-DSA-87** signature (NIST FIPS 204), verified on chain with the ML-DSA-87 host function that Protocol 30 added (NIST security level 5).
 
@@ -135,22 +135,31 @@ Wallets that only have a secret key (`S...`) and no seed phrase cannot be import
 Seed phrase exposed? **Security → Change vault key** moves the vault to 24 new words without moving any funds. The current ML-DSA-87 key signs the vault's own `rotate_key`, and from that ledger on only the new words can move anything:
 
 - 🏠 **Same vault, nothing moves.** The address, balances, NFTs and marketplace listings stay where they are. With an ordinary wallet the only answer to a leaked seed is to move every asset to a new address, one transaction each, racing whoever has the old words.
-- 🔐 **The change itself is post-quantum.** `rotate_key` needs a signature from the current key, so a quantum computer that breaks Ed25519 still cannot hijack the vault this way. Websites can never ask for it: STEQ refuses any dApp request that calls the vault contract itself.
-- 🚚 **The courier moves too, and the old one is closed.** The courier key also comes from the words, so its XLM goes to a courier from the new words in the same flow. STEQ then removes an empty USDC trustline and closes the old courier (account merge), so its reserve moves as well and nothing is left on the old words. If the old courier still holds tokens or other trustlines it cannot be closed: the review screen warns before you sign, and the last screen says exactly what is left on the old courier.
-- 🧭 **Restoring later.** A vault keeps the address it was created with, so the new words alone do not lead to it. The last screen shows the vault address to write down next to the new words; on restore, **Already have a vault?** takes the address and STEQ checks on chain (`public_key()`) that the vault is controlled by these words before using it.
+- 🔐 **The change itself is post-quantum.** `rotate_key` needs a signature from the current key, so a quantum computer that breaks Ed25519 still cannot hijack the vault this way. The new words are written down and checked before anything is signed.
+- 🧭 **The new words alone find the vault again.** A vault's address comes from the key it was created with, so after a change the new words would not lead back to it. STEQ records the vault in an on-chain **vault directory** ([`contracts/directory`](contracts/directory/src/lib.rs), mainnet `CB536RA4…TDBQ`, testnet `CAPYMB2M…GPLN`), and a wallet restored from the new words looks it up there. Nothing to write down besides the words.
+- 🚚 **The courier moves too, and the old one is closed.** Its XLM goes to a courier from the new words; STEQ then removes an empty USDC trustline and closes the old courier (account merge), so nothing is left on the old words. If it cannot be closed (tokens or other trustlines), the review screen warns before you sign and the last screen says exactly what is left.
 - ⚠️ One network at a time: a vault on the other network keeps the old words, and the review screen says so.
 
-`npm run e2e:rotate` (testnet) and `npm run smoke:rotate` (mainnet) deploy a vault with key A, rotate it to key B, check `public_key()`, address and balance, show that a transfer signed with the old key A is refused (`Error(Auth, InvalidAction)`) and that key B can spend. On mainnet (record: `deployments/mainnet-rotate.json`):
+**Why the directory can be trusted without trusting it.** It has no admin, no fees, no upgrade and holds no funds, and it only accepts entries it can check on chain:
+- the vault itself must authorize the entry (`require_auth`, which for a STEQ vault means an ML-DSA-87 signature from its current key), so nobody can add vaults under someone else's key;
+- the address must run the official vault code: the directory reads the contract's Wasm hash with `Address::executable()` and compares it with the vault hash fixed at deployment (`7a025b2a…`), so a look-alike contract that answers `public_key()` cannot be listed (on mainnet, registering a non-vault contract fails with `NotAVault`);
+- the key is read from the vault (`public_key()`), never taken from the caller.
+
+The wallet still checks `public_key()` again before using an entry, entries are kept alive for the network maximum (about 180 days) on every registration, and an archived entry is restored by the wallet before the lookup. Websites cannot ask for `rotate_key` or a directory entry: STEQ refuses any dApp request that reaches the vault contract or the directory. If an entry is ever missing, the restore screen can still add a vault by its address (**Vault not found? Add it by address**) after the same on-chain check, and records it.
+
+`cargo test` covers the directory (7 tests: a real vault registers under its own key, look-alike contracts, accounts and token contracts are refused, nothing is recorded without the vault's signature, after a key change the vault is found from the new key and not the old one, duplicates and the per-key cap). `npm run e2e:rotate` (testnet) and `npm run smoke:rotate` (mainnet) run the whole protocol. On mainnet (record: `deployments/mainnet-rotate.json`):
 
 | Step (mainnet) | Transaction |
 | --- | --- |
-| Vault deployed with key A, 0.5 XLM deposited | [`92fe82c0…2e27`](https://stellar.expert/explorer/public/tx/92fe82c0cf7301fbfc563479f14df1be87b5d0f2fb67cfcc072e2d0b818c2e27) · [`7832b539…d3b4`](https://stellar.expert/explorer/public/tx/7832b53932c50d7990f2c0f3b6a263c1df356717deb9024879b905a1ef81d3b4) |
-| Key A signs `rotate_key`: the vault now obeys key B (same address, same balance) | [`3e5b255a…3306`](https://stellar.expert/explorer/public/tx/3e5b255a1b73d10f075233e13f7f5f5c79a975be36269c9926976b639d443306) |
+| Vault directory deployed (`npm run deploy:directory -- mainnet`) | [`832b0790…5b0f`](https://stellar.expert/explorer/public/tx/832b0790f37e6ea421d5a1ba3122f546e87ebdefe9b404e3531aa711e39c5b0f) · [`2972b6e7…a80e`](https://stellar.expert/explorer/public/tx/2972b6e7e70517e456b0932f850151125ebc5fcc258114ce233121c1fffda80e) |
+| Vault deployed with key A, 0.5 XLM deposited | [`fa565ea7…1019`](https://stellar.expert/explorer/public/tx/fa565ea71e06f5e286db99edcc731dc855d01dfe22de442a21874c33d5821019) · [`dc9be558…ad47`](https://stellar.expert/explorer/public/tx/dc9be5585896bb348d85e2ad8d6fbac2850e3fb1aa81338f5522cd9a92c5ad47) |
+| Key A signs `rotate_key`: the vault now obeys key B (same address, same balance) | [`ff7dbb79…a77d`](https://stellar.expert/explorer/public/tx/ff7dbb7947c62c17c0c7bae20bee0e8099ad4674778851028a291f942273a77d) |
 | A transfer signed with the old key A | refused: `Error(Auth, InvalidAction)` |
-| 0.1 XLM sent out, signed with key B | [`90aa69ec…7a93`](https://stellar.expert/explorer/public/tx/90aa69ec5a5262479f5dd7eef3892666cf101c3c318a934ce4f6949ca9157a93) |
-| Vault emptied with key B | [`f8e6c97b…3eb3`](https://stellar.expert/explorer/public/tx/f8e6c97b81b1a79b6886439541ddba0f1a2cec9edd39ca3ba01b0dc980863eb3) |
+| 0.1 XLM sent out, signed with key B | [`5f81cf88…b958`](https://stellar.expert/explorer/public/tx/5f81cf88aaaed894dd4d529741b85afcab9301f4adb1b3ae1d9b38733e19b958) |
+| The vault records itself in the directory, signed with key B; a lookup by key B returns it, by key A nothing | [`b3214654…2325`](https://stellar.expert/explorer/public/tx/b321465473187668dac2c9e69c527779fda27a4af80e6cba6e86c5ccb78e2325) |
+| Vault emptied with key B | [`8fdcc2ee…2eb6`](https://stellar.expert/explorer/public/tx/8fdcc2ee588b3e8157cfd7e4f9693de711b0e23c630d9d7918de35bf95562eb6) |
 
-On testnet: [`b601e8dc…1c8e`](https://stellar.expert/explorer/testnet/tx/b601e8dc2e9f7c00bb07de69bfa558af3ef2e8f9e31b129216f3cc4e9e301c8e) (rotate) and [`9add486c…59fe`](https://stellar.expert/explorer/testnet/tx/9add486cd38ca52ae6b5d6a58019a45ede3bd018e62075a999944cda25ca59fe) (spend with the new key). The extension flow was driven in Chrome on testnet: a vault holding 100 XLM changed to new words with the same address and balance, the courier's XLM moved to the new courier, the new key sent 1 XLM, and a second browser profile restored the new words and added the vault by its address (99 XLM shown).
+On testnet: [`a94cba14…bfe4`](https://stellar.expert/explorer/testnet/tx/a94cba14aa4c37a4fa36fdccd2a0b57c61d7443cd2014c8e9092651c9b3fbfe4) (rotate) and [`943e453b…52b6`](https://stellar.expert/explorer/testnet/tx/943e453b63c38a32b849c9d275f3e54380512308d60ef41afc4abce3a02952b6) (directory). The extension flow was driven in Chrome on testnet: a vault holding 100 XLM changed to new words with the same address and balance, was recorded in the directory, the old courier was closed with all its XLM moved to the new one, the new key sent 1 XLM, and a second browser profile restored **only the new words** and found the vault (99 XLM) without any address being entered.
 
 ## 🔌 Connect to dApps (SEP-43)
 
@@ -543,7 +552,7 @@ stellar contract build
 cargo test
 ```
 
-The committed `wasm/` files are byte-identical to a fresh build: CI rebuilds them on every push and fails if the hashes differ. The same workflow runs the 41 contract tests, the 11 JavaScript tests, a check that the ML-DSA-87 test vectors regenerate unchanged, the extension and site builds, and `npm audit`.
+The committed `wasm/` files are byte-identical to a fresh build: CI rebuilds them on every push and fails if the hashes differ. The same workflow runs the 48 contract tests, the 11 JavaScript tests, a check that the ML-DSA-87 test vectors regenerate unchanged, the extension and site builds, and `npm audit`.
 
 ### 📦 Deploy your own
 
@@ -608,7 +617,7 @@ On Vercel: import the repository, set **Root Directory** to `site`, keep the Nex
 
 `npm test` runs 11 JavaScript tests: BIP39 phrases, SEP-0005 courier keys against the official test vectors (including a 12-word phrase from another Stellar wallet landing on the same G address), deterministic ML-DSA-87 vault keys, the `steq/v1` context, and the encrypted key store (wrong password, tampering, short passwords).
 
-`cargo test` runs 41 tests (5 for the NFT contract, 11 for the marketplace):
+`cargo test` runs 48 tests (5 for the NFT contract, 11 for the marketplace, 7 for the vault directory):
 
 - **Vault (20):** valid signatures pass; signatures from another key, over another payload, without the `steq/v1` context, or all zeros are refused; a signature produced by `@noble/post-quantum` (the library the extension uses) verifies in the Soroban host; real signed authorization entries move tokens out of the vault, and replays, changed amounts, changed recipients and forged keys are refused; `rotate_key` and `upgrade` require the vault's own signature; property tests check random payloads and every single-bit flip of a signature.
 - **Factory (5):** deterministic addresses, one vault per key, no authorization needed to deploy, stored wasm hash.
@@ -622,6 +631,7 @@ contracts/vault     ML-DSA-87 custom account (Rust, soroban-sdk 30)
 contracts/factory   vault deployer
 contracts/demo-nft  on-chain-art NFT contract (SEP-50 style): STEQ Genesis free mint, STEQ Lattice
 contracts/marketplace  NFT marketplace: fixed-price listings in escrow, paged index with no cap, no fees, no admin
+contracts/directory    vault directory: finds a vault from its key after a key change (checks vault code, key and signature)
 core/               keys, encryption, signing and wallet operations shared by scripts and the extension
 extension/          Chrome extension (Manifest V3, React, Tailwind)
 scripts/            deploy, end-to-end tests (protocol, dApp), mainnet smoke tests, test-vector generator
@@ -646,7 +656,7 @@ Honest list of what exists today and what does not:
 - [x] Address book with lookalike protection.
 - [x] Bring your Freighter wallet: 12 or 24 SEP-0005 words restore with the old G address as courier, and **Move everything** sweeps its tokens and spare XLM into the vault. Run on mainnet with `npm run smoke:migrate`.
 - [x] Token pages with price charts built from on-network trades (Horizon) and an NFT gallery with ML-DSA-87 signed NFT sends, tested on testnet (`npm run e2e:nft`). STEQ Genesis is live on mainnet and was minted from a vault there (`npm run smoke:nft`); no third-party SEP-50 collection on mainnet has been tried yet.
-- [x] Vault key change (`rotate_key`) from the Security tab, keeping the vault address: run on testnet and mainnet (`npm run e2e:rotate`, `npm run smoke:rotate`) and driven in Chrome on testnet, including restoring the new words in another profile and adding the vault by address.
+- [x] Vault key change from the Security tab, keeping the vault address, with an on-chain vault directory so the new words alone find the vault: run on testnet and mainnet (`npm run e2e:rotate`, `npm run smoke:rotate`) and driven in Chrome on testnet, including a restore from the new words only in another browser profile.
 - [x] NFT marketplace (no fees, escrow, listings read from contract storage) in the full page view, run end to end on testnet and mainnet with two vaults (`npm run e2e:market`, `npm run smoke:market`) and driven in Chrome on testnet (buy and list). No third-party collection has been traded on it yet.
 - [x] Mainnet deployment: factory live, vault deploy, ML-DSA-87 transfer, replay refusal and Soroswap swaps verified on mainnet with small amounts
 - [x] Published on the [Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn) after Google's review (listing text, permission justifications, screenshots and the privacy policy are in `store/` and `site/app/privacy`).

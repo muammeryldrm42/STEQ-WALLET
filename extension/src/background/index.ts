@@ -235,8 +235,34 @@ async function vaultAddress(network: NetworkName): Promise<string> {
   const { server, cfg } = await net(network);
   const addr = (await w.vaultAddressOf(server, cfg, factory, vk.publicKey)) as string | undefined;
   if (!addr) throw new Error('could not compute the vault address');
+  if (!(await w.vaultExists(server, cfg, addr))) {
+    // no vault at the address these words create: maybe its key was changed to these words
+    const found = await directoryVault(network, vk.publicKey).catch(() => null);
+    if (found) {
+      await setMeta({ vault: { ...meta.vault, [network]: found } });
+      return found;
+    }
+    return addr; // not cached, so the directory is asked again until a vault exists
+  }
   await setMeta({ vault: { ...meta.vault, [network]: addr } });
   return addr;
+}
+
+/** A vault the directory lists for this key (checked on chain), restoring an archived entry if the courier can pay. */
+async function directoryVault(network: NetworkName, publicKey: Uint8Array): Promise<string | null> {
+  const { server, cfg } = await net(network);
+  let res = (await w.findVaultsByKey(server, cfg, publicKey)) as { vaults: string[]; restore: unknown };
+  if (res.restore) {
+    const { courier } = await keysFor(network);
+    await w.restoreDirectoryEntry(server, cfg, courier, res.restore);
+    res = (await w.findVaultsByKey(server, cfg, publicKey)) as { vaults: string[]; restore: unknown };
+  }
+  if (!res.vaults.length) return null;
+  if (res.vaults.length === 1) return res.vaults[0];
+  // several vaults moved to the same words: use the one holding the most XLM
+  const xlm = (w.knownAssets(cfg) as { code: string; sac: string }[]).find((a) => a.code === 'XLM')!.sac;
+  const held = await Promise.all(res.vaults.map((v) => (w.tokenBalance(server, cfg, xlm, v) as Promise<bigint>).catch(() => 0n)));
+  return res.vaults[held.indexOf(held.reduce((m, x) => (x > m ? x : m), 0n))];
 }
 
 async function pushHistory(network: NetworkName, item: HistoryItem) {
@@ -427,6 +453,12 @@ function prettyCalls(decoded: Decoded[], assets: { code: string; sac: string; de
 /** A key change in progress: the new words exist only here until the vault switches to them. */
 const rotations = new Map<string, { phrase: string; network: NetworkName; accountId: string; createdAt: number }>();
 const ROTATION_TTL_MS = 15 * 60_000;
+
+/** True when an authorized call tree reaches the vault directory (never allowed for websites). */
+function touchesDirectory(decoded: Decoded, network: string): boolean {
+  const dir = (w.DIRECTORY as Record<string, string | null>)[network];
+  return Boolean(dir) && w.touchesContract(decoded, dir);
+}
 
 // ---------- marketplace helpers ----------
 
@@ -645,6 +677,7 @@ async function prepareDapp(r: DappRequest): Promise<DappApproval> {
     const ops = 'operations' in tx ? tx.operations : [];
     if (ops.length !== 1 || ops[0].type !== 'invokeHostFunction') throw new Error('STEQ signs one Soroban contract call per transaction');
     const prep = await w.prepareDappCall(server, cfg, { courierPub: courier.publicKey(), vault, func: (ops[0] as { func: unknown }).func });
+    if ((prep.calls as Decoded[]).some((c) => touchesDirectory(c, (cfg as { name: string }).name))) throw new Error('websites cannot use the vault directory');
     const calls = decorate(prep.calls as Decoded[]);
     r.prepared = { hostFnXdr: prep.hostFnXdr, authXdr: prep.authXdr, summary: calls[0]?.trim() };
     const warnings: string[] = [];
@@ -663,6 +696,7 @@ async function prepareDapp(r: DappRequest): Promise<DappApproval> {
   if (!body) throw new Error('this is not a Soroban authorization');
   const decoded = decodeInvocation(body.invocation) as Decoded;
   if (w.touchesContract(decoded, vault)) throw new Error('websites cannot call your vault contract itself (key rotation or upgrade)');
+  if (touchesDirectory(decoded, (cfg as { name: string }).name)) throw new Error('websites cannot use the vault directory');
   const latest = (await (server as { getLatestLedger: () => Promise<{ sequence: number }> }).getLatestLedger()).sequence;
   const until = Number(body.signatureExpirationLedger);
   const warnings = ['The site will submit this authorization in its own transaction and pay the fee.'];
@@ -780,9 +814,11 @@ async function handle(req: Request): Promise<unknown> {
       const nk = vaultKeys(s2, 0) as { publicKey: Uint8Array };
       const newCourier = courierKeypair(s2, 0).publicKey() as string;
       const prep = await w.prepareVaultRotate(server, cfg, { courierPub: courier.publicKey(), vault, newPublicKey: nk.publicKey });
-      const warnings: string[] = [
-        `Write down the vault address (${vault.slice(0, 6)}…${vault.slice(-6)}, shown in full when you finish) with your new words. A vault keeps the address it was created with, so the new words alone do not lead to it. To restore later, enter the new words, then add this address under "Already have a vault?".`,
-      ];
+      const warnings: string[] = (w.DIRECTORY as Record<string, string | null>)[r.network]
+        ? []
+        : [
+            `Write down the vault address (${vault.slice(0, 6)}…${vault.slice(-6)}, shown in full when you finish) with your new words. A vault keeps the address it was created with, so the new words alone do not lead to it. To restore later, enter the new words, then add this address under "Already have a vault?".`,
+          ];
       const courierAssets = ((await w.balances(server, cfg, courier.publicKey()).catch(() => [])) as { code: string; units: bigint; decimals: number }[]).filter((a) => a.code !== 'XLM' && BigInt(a.units ?? 0) > 0n);
       let subEntries = 0;
       try {
@@ -835,13 +871,26 @@ async function handle(req: Request): Promise<unknown> {
       const vault = await vaultAddress(r.network);
       const { server, cfg } = await net(r.network);
       const s2 = seedFromMnemonic(r.phrase) as Uint8Array;
-      const nk = vaultKeys(s2, 0) as { publicKey: Uint8Array };
+      const nk = vaultKeys(s2, 0) as { publicKey: Uint8Array; secretKey: Uint8Array };
       const newCourier = courierKeypair(s2, 0);
       // 1. the current key signs rotate_key
       const prep = await w.prepareVaultRotate(server, cfg, { courierPub: courier.publicKey(), vault, newPublicKey: nk.publicKey });
       const { hash } = await w.sendPreparedVaultTx(server, cfg, { courier, vault, mlDsaSecret: vk.secretKey, hostFnXdr: prep.hostFnXdr, authXdr: prep.authXdr });
       const onChain = (await w.vaultPublicKey(server, cfg, vault)) as Uint8Array | null;
       if (!onChain || bytesToHex(onChain) !== bytesToHex(nk.publicKey)) throw new Error(`the key change was sent (${hash}) but the vault does not report the new key yet; do not close STEQ, check the transaction`);
+      // record the vault under the new key in the vault directory, so the new words alone find it
+      let registered = false;
+      try {
+        const func = w.directoryRegisterCall(cfg, vault);
+        if (func) {
+          const reg = await w.prepareDappCall(server, cfg, { courierPub: courier.publicKey(), vault, func });
+          const r2 = await w.sendPreparedVaultTx(server, cfg, { courier, vault, mlDsaSecret: nk.secretKey, hostFnXdr: reg.hostFnXdr, authXdr: reg.authXdr });
+          registered = ((await w.findVaultsByKey(server, cfg, nk.publicKey)) as { vaults: string[] }).vaults.includes(vault);
+          if (registered) await pushHistory(r.network, { at: Date.now(), kind: 'send', hash: r2.hash, summary: 'Vault recorded in the vault directory under the new key', ok: true });
+        }
+      } catch {
+        /* the key change is done; the restore screen can still add the vault by address */
+      }
       // 2. keep the new words, encrypted with the same password, and point this account at them
       const seedId = `s${Date.now().toString(36)}`;
       const extras = (extraKeystores ?? {}) as Record<string, unknown>;
@@ -884,7 +933,7 @@ async function handle(req: Request): Promise<unknown> {
       }
       const movedXlm = fmt(movedUnits);
       await pushHistory(r.network, { at: Date.now(), kind: 'send', hash, summary: 'Vault key changed to new words (same vault address)', ok: true });
-      return { vault, hash, movedXlm, courier: newCourier.publicKey(), oldCourier: courier.publicKey(), leftover };
+      return { vault, hash, movedXlm, courier: newCourier.publicKey(), oldCourier: courier.publicKey(), leftover, registered };
     }
 
     case 'adoptVault': {
@@ -898,6 +947,18 @@ async function handle(req: Request): Promise<unknown> {
       if (!onChain) throw new Error('no STEQ vault at this address on this network');
       if (bytesToHex(onChain) !== bytesToHex(vk.publicKey)) throw new Error('this vault is controlled by a different key, not by these words');
       await setMeta({ vault: { ...meta.vault, [network]: address } });
+      // record it in the vault directory, so next time these words alone find it
+      try {
+        const func = w.directoryRegisterCall(cfg, address);
+        const { courier } = await keysFor(network);
+        if (func && (await w.accountXlm(server, cfg, courier.publicKey()))) {
+          const reg = await w.prepareDappCall(server, cfg, { courierPub: courier.publicKey(), vault: address, func });
+          const r2 = await w.sendPreparedVaultTx(server, cfg, { courier, vault: address, mlDsaSecret: vk.secretKey, hostFnXdr: reg.hostFnXdr, authXdr: reg.authXdr });
+          await pushHistory(network, { at: Date.now(), kind: 'send', hash: r2.hash, summary: 'Vault recorded in the vault directory', ok: true });
+        }
+      } catch {
+        /* adding the vault worked; recording it can be done later */
+      }
       return address;
     }
 

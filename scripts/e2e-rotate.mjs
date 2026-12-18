@@ -8,7 +8,9 @@
 //   3. the vault reports key B from public_key(); its address and balance are unchanged
 //   4. a transfer signed with the old key A is refused
 //   5. a transfer signed with key B goes through
-//   6. on mainnet, the vault is emptied back to the courier (signed with key B)
+//   6. the vault registers itself in the vault directory (signed with key B), and a
+//      lookup by key B finds it: new words alone lead back to the vault
+//   7. on mainnet, the vault is emptied back to the courier (signed with key B)
 //
 // Results go to deployments/<network>-rotate.json.
 import 'dotenv/config';
@@ -20,6 +22,10 @@ import { connect, friendbot } from '../core/network.mjs';
 import { deriveVaultKeys } from '../core/steq-core.mjs';
 import { freshSmokeSeed } from './smoke-seed.mjs';
 import {
+  DIRECTORY,
+  directoryRegisterCall,
+  findVaultsByKey,
+  prepareDappCall,
   deployVault,
   depositToVault,
   formatUnits,
@@ -89,6 +95,19 @@ async function main() {
   console.log('A transfer signed with key B goes through...');
   const p = await prepareVaultTransfer(server, cfg, { courierPub: courier.publicKey(), vault, sac: XLM.sac, to: courier.publicKey(), units: one });
   log('transfer_new_key', (await sendPreparedVaultTx(server, cfg, { courier, vault, mlDsaSecret: keyB.secretKey, ...p })).hash);
+
+  if (DIRECTORY[network]) {
+    console.log('The vault registers itself in the directory (key B signs)...');
+    const reg = await prepareDappCall(server, cfg, { courierPub: courier.publicKey(), vault, func: directoryRegisterCall(cfg, vault) });
+    log('directory_register', (await sendPreparedVaultTx(server, cfg, { courier, vault, mlDsaSecret: keyB.secretKey, ...reg })).hash);
+    const found = await findVaultsByKey(server, cfg, keyB.publicKey);
+    if (!found.vaults.includes(vault)) throw new Error(`directory lookup by key B did not return the vault: ${JSON.stringify(found.vaults)}`);
+    const none = await findVaultsByKey(server, cfg, keyA.publicKey);
+    if (none.vaults.length) throw new Error('directory lists the vault for the old key');
+    report.directory = DIRECTORY[network];
+    report.checks.directory = `lookup by key B returns ${vault}; lookup by the old key A returns nothing`;
+    console.log(`  ${report.checks.directory}`);
+  }
 
   if (network === 'mainnet') {
     console.log('Emptying the vault back to the courier (key B)...');

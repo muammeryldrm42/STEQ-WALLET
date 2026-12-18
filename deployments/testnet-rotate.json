@@ -1,18 +1,21 @@
 {
   "network": "testnet",
   "factory": "CBUSH3J3KWDZ3ZT54C2X3OC2T5BPK7VLN7SKGQOTLE3W2I76VJW6Z4CP",
-  "courier": "GB6534PBOPNIZJDT5CBKST2FRW2M4S2XZT2TQ4AILZRKSIVAF2UQDLWZ",
-  "at": "2026-12-18T15:44:45.907Z",
+  "courier": "GDX5U3WKCK3SPTUMC3XFBIXRDUBBPIYVVXJX6DLGN5W36TLON4ML3W23",
+  "at": "2026-12-18T16:34:07.455Z",
   "tx": {
-    "deploy_vault": "c5bf93cbddcb5e46c19c4cfdc11915a30386717c3e3041e61cdcb8a610b838a2",
-    "deposit": "62eabe2f9e09effe95ed936a8da7df113cee100f342c455d96eb6c8f3bd86f32",
-    "rotate_key": "b601e8dc2e9f7c00bb07de69bfa558af3ef2e8f9e31b129216f3cc4e9e301c8e",
-    "transfer_new_key": "9add486cd38ca52ae6b5d6a58019a45ede3bd018e62075a999944cda25ca59fe"
+    "deploy_vault": "cb9b98c36036481ec2ed3bb7488176c0cddb6a1d4aba06ae9461aa1ac2c34810",
+    "deposit": "a9c5a290b580e1eba240dd79fd1ed95c7e25b72b5282a567fa50b60247738383",
+    "rotate_key": "a94cba14aa4c37a4fa36fdccd2a0b57c61d7443cd2014c8e9092651c9b3fbfe4",
+    "transfer_new_key": "222f8a9ef734413b5e740d61e86ef4ffe7fc5007740e9dcf5829b2417fba285e",
+    "directory_register": "943e453b63c38a32b849c9d275f3e54380512308d60ef41afc4abce3a02952b6"
   },
   "checks": {
-    "key_before": "public_key() starts 5c309a2498164920…, key A is 5c309a2498164920…",
-    "key_after": "public_key() is now key B (a1fa47259a8acd8c…); same vault address, balance still 20 XLM",
-    "old_key_refused": "refused: HostError: Error(Auth, InvalidAction)"
+    "key_before": "public_key() starts 28627c519a22e4f5…, key A is 28627c519a22e4f5…",
+    "key_after": "public_key() is now key B (423f32f885a85594…); same vault address, balance still 20 XLM",
+    "old_key_refused": "refused: HostError: Error(Auth, InvalidAction)",
+    "directory": "lookup by key B returns CCX65IQGF65UYMX4FQ3ZIGD43URTPOVJZ3KQ7ULLOIHXG4SQADHIXC73; lookup by the old key A returns nothing"
   },
-  "vault": "CBWCRVASTWHA3HE6KHC45FFBHYL7OMNL5J5C4OIQCLNKQJ4TAA2YHXJ2"
+  "vault": "CCX65IQGF65UYMX4FQ3ZIGD43URTPOVJZ3KQ7ULLOIHXG4SQADHIXC73",
+  "directory": "CAPYMB2MLMCOHPZ6HJDJTIXP7D3XS6GBY67WN4UUWFVG3FRHO7AKGPLN"
 }

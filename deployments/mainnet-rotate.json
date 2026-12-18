@@ -2,18 +2,21 @@
   "network": "mainnet",
   "factory": "CC6L5TTRBTRTW3MZ4UDE7HSGZSIER7GWZJMGMWKXUWKFGTOZOYQFIUSA",
   "courier": "GDW5XLKAARS4DJA6ZT323ZFWCBOZJP7YF3T7IAOQQRWLJVVCZUPC6SUJ",
-  "at": "2026-12-18T15:48:46.618Z",
+  "at": "2026-12-18T16:43:22.896Z",
   "tx": {
-    "deploy_vault": "92fe82c0cf7301fbfc563479f14df1be87b5d0f2fb67cfcc072e2d0b818c2e27",
-    "deposit": "7832b53932c50d7990f2c0f3b6a263c1df356717deb9024879b905a1ef81d3b4",
-    "rotate_key": "3e5b255a1b73d10f075233e13f7f5f5c79a975be36269c9926976b639d443306",
-    "transfer_new_key": "90aa69ec5a5262479f5dd7eef3892666cf101c3c318a934ce4f6949ca9157a93",
-    "empty_vault": "f8e6c97b81b1a79b6886439541ddba0f1a2cec9edd39ca3ba01b0dc980863eb3"
+    "deploy_vault": "fa565ea71e06f5e286db99edcc731dc855d01dfe22de442a21874c33d5821019",
+    "deposit": "dc9be5585896bb348d85e2ad8d6fbac2850e3fb1aa81338f5522cd9a92c5ad47",
+    "rotate_key": "ff7dbb7947c62c17c0c7bae20bee0e8099ad4674778851028a291f942273a77d",
+    "transfer_new_key": "5f81cf88aaaed894dd4d529741b85afcab9301f4adb1b3ae1d9b38733e19b958",
+    "directory_register": "b321465473187668dac2c9e69c527779fda27a4af80e6cba6e86c5ccb78e2325",
+    "empty_vault": "8fdcc2ee588b3e8157cfd7e4f9693de711b0e23c630d9d7918de35bf95562eb6"
   },
   "checks": {
-    "key_before": "public_key() starts 053002c7fb48e9cb…, key A is 053002c7fb48e9cb…",
-    "key_after": "public_key() is now key B (b64a067d022d360c…); same vault address, balance still 0.5 XLM",
-    "old_key_refused": "refused: HostError: Error(Auth, InvalidAction)"
+    "key_before": "public_key() starts a90f3bc579b239cc…, key A is a90f3bc579b239cc…",
+    "key_after": "public_key() is now key B (5ee39b5e7decb4cf…); same vault address, balance still 0.5 XLM",
+    "old_key_refused": "refused: HostError: Error(Auth, InvalidAction)",
+    "directory": "lookup by key B returns CB5UTQPDXVP6TJ6T6LHTVMFV7KLGZXRERYRJOJYWOIS3Q7ZGQPHYJK3O; lookup by the old key A returns nothing"
   },
-  "vault": "CDCH7K5J3OOBBRFII6LJBRWKZ2V3QU3N7EMHJPROSEE27LTHECBV3JG7"
+  "vault": "CB5UTQPDXVP6TJ6T6LHTVMFV7KLGZXRERYRJOJYWOIS3Q7ZGQPHYJK3O",
+  "directory": "CB536RA4DTTGUKZPKZ2OJY4F2X3YPEKFMMPAPGEVL7XIBZIB7GEGTDBQ"
 }

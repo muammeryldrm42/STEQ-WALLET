@@ -23,7 +23,7 @@ npm run e2e:testnet    # live testnet: deploy a vault, ML-DSA-87 transfer, repla
 npm run e2e:dapp       # live testnet: SEP-43 signTransaction, signAuthEntry, signMessage and the refusals
 npm run e2e:nft        # live testnet: free-mint STEQ Genesis NFTs into a vault (ML-DSA-87), read, discover, send one
 npm run e2e:market     # live testnet: two vaults list, reprice, buy and cancel on the NFT marketplace
-npm run e2e:rotate     # live testnet: rotate a vault to a new ML-DSA-87 key; the old key is refused, the new one spends
+npm run e2e:rotate     # live testnet: rotate a vault to a new ML-DSA-87 key; the old key is refused, the new one spends; directory lookup
 npm run ext:build      # builds the extension into extension/dist
 ```
 
@@ -33,7 +33,7 @@ Contracts (optional):
 
 ```bash
 stellar contract build
-cargo test             # 41 tests (vault 20, factory 5, NFT 5, marketplace 11)
+cargo test             # 48 tests (vault 20, factory 5, NFT 5, marketplace 11, directory 7)
 ```
 
 The committed `wasm/` files are byte-identical to a fresh build; CI checks the hashes.

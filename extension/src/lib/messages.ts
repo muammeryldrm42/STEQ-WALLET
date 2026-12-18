@@ -200,7 +200,8 @@ export interface RotationResult {
   courier: string;
   oldCourier: string;
   /** what is still on the old courier (controlled by the old words), or null when it was closed */
-  leftover: string | null;
+  leftover: string | null;  /** the vault was recorded in the vault directory under the new key */
+  registered: boolean;
 }
 
 export interface Contact {

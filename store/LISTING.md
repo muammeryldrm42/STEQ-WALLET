@@ -26,7 +26,7 @@ WHAT YOU CAN DO
 • Send XLM, USDC and 25+ Stellar tokens straight from the vault, with live prices
 • Swap from the vault on Soroswap, Aquarius, SushiSwap v3 and Curve: the best quote across four AMMs, signed with ML-DSA-87
 • Price guard on mainnet: the pool price is checked against the median of Reflector, RedStone and Chainlink
-• Seed phrase exposed? Change the vault's key to new words without moving any funds: same address, same balances
+• Seed phrase exposed? Change the vault's key to new words without moving any funds: same address, same balances, and the new words alone find it again
 • Receive from exchanges through the courier address, then move funds into the vault
 • NFTs: see and send what your vault holds, and mint a free STEQ Genesis NFT whose art is drawn on chain
 • NFT marketplace in the full-page view: buy and sell NFTs from your vault for XLM or USDC, with no marketplace fees

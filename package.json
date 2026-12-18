@@ -30,7 +30,8 @@
     "e2e:market": "node scripts/e2e-market.mjs",
     "smoke:market": "node scripts/e2e-market.mjs mainnet",
     "e2e:rotate": "node scripts/e2e-rotate.mjs",
-    "smoke:rotate": "node scripts/e2e-rotate.mjs mainnet"
+    "smoke:rotate": "node scripts/e2e-rotate.mjs mainnet",
+    "deploy:directory": "node scripts/deploy-directory.mjs"
   },
   "dependencies": {
     "@fontsource/inter": "5.3.2",

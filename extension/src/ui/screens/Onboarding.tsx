@@ -222,7 +222,7 @@ function Restore({ onDone, onBack }: { onDone: () => void; onBack: () => void })
   return (
     <>
       <StepHeader title="Restore from seed phrase" onBack={onBack}>
-        Your vault address is derived from the phrase, so your funds appear as soon as you restore. If you changed your vault's key to these words, add the vault by its address on the next screen.
+        Your vault address is derived from the phrase, so your funds appear as soon as you restore. If you changed your vault's key to these words, STEQ finds the vault through the on-chain vault directory.
       </StepHeader>
       <p className="text-xs leading-relaxed text-mute">
         Coming from Freighter or another Stellar wallet? Enter its 12 or 24 words. Your old G address becomes the courier, and one tap moves everything on it into your new

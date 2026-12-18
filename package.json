@@ -25,7 +25,10 @@
     "e2e:nft": "node scripts/e2e-nft.mjs",
     "ext:dev": "vite build --config extension/vite.bg.config.ts && vite build --config extension/vite.config.ts --watch",
     "ext:build": "vite build --config extension/vite.config.ts && vite build --config extension/vite.bg.config.ts && vite build --config extension/vite.dapp.config.ts --mode content && vite build --config extension/vite.dapp.config.ts --mode inpage",
-    "test": "vitest run"
+    "test": "vitest run",
+    "deploy:marketplace": "node scripts/deploy-marketplace.mjs",
+    "e2e:market": "node scripts/e2e-market.mjs",
+    "smoke:market": "node scripts/e2e-market.mjs mainnet"
   },
   "dependencies": {
     "@fontsource/inter": "5.3.2",

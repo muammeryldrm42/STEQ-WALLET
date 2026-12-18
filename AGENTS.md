@@ -22,6 +22,7 @@ npm test               # 11 JS tests: keys, SEP-0005 vectors, ML-DSA-87 derivati
 npm run e2e:testnet    # live testnet: deploy a vault, ML-DSA-87 transfer, replay and forged-key refusals, Soroswap swap
 npm run e2e:dapp       # live testnet: SEP-43 signTransaction, signAuthEntry, signMessage and the refusals
 npm run e2e:nft        # live testnet: free-mint STEQ Genesis NFTs into a vault (ML-DSA-87), read, discover, send one
+npm run e2e:market     # live testnet: two vaults list, reprice, buy and cancel on the NFT marketplace
 npm run ext:build      # builds the extension into extension/dist
 ```
 
@@ -31,7 +32,7 @@ Contracts (optional):
 
 ```bash
 stellar contract build
-cargo test             # 30 tests (vault 20, factory 5, NFT 5)
+cargo test             # 39 tests (vault 20, factory 5, NFT 5, marketplace 9)
 ```
 
 The committed `wasm/` files are byte-identical to a fresh build; CI checks the hashes.
@@ -86,6 +87,7 @@ npm run smoke:curve
 npm run smoke:crypto
 npm run smoke:nft
 npm run smoke:migrate
+npm run smoke:market
 ```
 
 Each smoke test writes its throwaway vault seed to `.smoke-seeds/` (gitignored) before any money goes in. If a run stops halfway, empty its vault with `node scripts/smoke-recover.mjs .smoke-seeds/<file>.hex <vault C...>`.

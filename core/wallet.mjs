@@ -1203,3 +1203,69 @@ export async function discoverNfts(server, cfg, owner, { startLedger, endLedger 
 export function nftCall(contract, fn, args) {
   return Operation.invokeContractFunction({ contract, function: fn, args }).body.invokeHostFunctionOp.hostFunction;
 }
+
+// ---------- NFT marketplace (contracts/marketplace) ----------
+
+/**
+ * STEQ NFT marketplace: fixed-price listings held in escrow by the contract, no
+ * fees and no admin. Listing, buying, cancelling and repricing are vault calls,
+ * so each one is authorized with the vault's ML-DSA-87 signature.
+ */
+export const MARKETPLACE = {
+  testnet: 'CAS354ZJ6QPGRLDQOGE2XDP5WARGQCMH5QRQALBEJH5A2KEQ7QP6UCN5',
+  mainnet: 'CCAUW2WXBU27PHDIBJE4C5SMODL4BJBH6NQTLQFM2YJX6UQELCEU4V43',
+};
+const MARKET_PAGE = 100;
+
+/** Every active listing: { id, seller, nft, tokenId, payToken, price (units), listedAt (unix seconds) }. */
+export async function marketListings(server, cfg, market) {
+  const count = Number((await readCall(server, cfg, market, 'count')) ?? 0);
+  const out = [];
+  for (let start = 0; start < count; start += MARKET_PAGE) {
+    const page = (await readCall(server, cfg, market, 'listings', [xdr.ScVal.scvU32(start), xdr.ScVal.scvU32(MARKET_PAGE)])) ?? [];
+    for (const l of page) {
+      out.push({
+        id: String(l.id),
+        seller: String(l.seller),
+        nft: String(l.nft),
+        tokenId: Number(l.token_id),
+        payToken: String(l.pay_token),
+        price: BigInt(l.price),
+        listedAt: Number(l.listed_at),
+      });
+    }
+  }
+  return out;
+}
+
+/** Sales count and volume per payment token (units) for one collection. */
+export async function marketStats(server, cfg, market, nft) {
+  const s = await readCall(server, cfg, market, 'stats', [Address.fromString(nft).toScVal()]);
+  const volume = {};
+  if (s?.volume) {
+    const entries = s.volume instanceof Map ? [...s.volume.entries()] : Object.entries(s.volume);
+    for (const [k, v] of entries) volume[String(k)] = BigInt(v);
+  }
+  return { sales: Number(s?.sales ?? 0), volume };
+}
+
+/** Host functions for the marketplace calls a vault makes. */
+export const marketCalls = {
+  list: (market, { vault, nft, tokenId, payToken, price }) =>
+    nftCall(market, 'list', [
+      Address.fromString(vault).toScVal(),
+      Address.fromString(nft).toScVal(),
+      xdr.ScVal.scvU32(tokenId),
+      Address.fromString(payToken).toScVal(),
+      nativeToScVal(BigInt(price), { type: 'i128' }),
+    ]),
+  buy: (market, { vault, id, payToken, price }) =>
+    nftCall(market, 'buy', [
+      Address.fromString(vault).toScVal(),
+      nativeToScVal(BigInt(id), { type: 'u64' }),
+      Address.fromString(payToken).toScVal(),
+      nativeToScVal(BigInt(price), { type: 'i128' }),
+    ]),
+  cancel: (market, { id }) => nftCall(market, 'cancel', [nativeToScVal(BigInt(id), { type: 'u64' })]),
+  setPrice: (market, { id, price }) => nftCall(market, 'set_price', [nativeToScVal(BigInt(id), { type: 'u64' }), nativeToScVal(BigInt(price), { type: 'i128' })]),
+};

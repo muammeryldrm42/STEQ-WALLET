@@ -1,12 +1,12 @@
 # STEQ Wallet
 
-[![build](https://github.com/muammeryldrm42/STEQ-WALLET/actions/workflows/build.yml/badge.svg)](https://github.com/muammeryldrm42/STEQ-WALLET/actions/workflows/build.yml) ![contract tests](https://img.shields.io/badge/contract_tests-30_passing-2ea44f) ![js tests](https://img.shields.io/badge/js_tests-11_passing-2ea44f) ![license](https://img.shields.io/badge/license-MIT-blue)
+[![build](https://github.com/muammeryldrm42/STEQ-WALLET/actions/workflows/build.yml/badge.svg)](https://github.com/muammeryldrm42/STEQ-WALLET/actions/workflows/build.yml) ![contract tests](https://img.shields.io/badge/contract_tests-39_passing-2ea44f) ![js tests](https://img.shields.io/badge/js_tests-11_passing-2ea44f) ![license](https://img.shields.io/badge/license-MIT-blue)
 
 **A post-quantum Stellar wallet for Chrome.** Your funds live in a Soroban smart account (the *vault*) that only moves when it sees an **ML-DSA-87** signature (NIST FIPS 204), verified on chain with the ML-DSA-87 host function that Protocol 30 added (NIST security level 5).
 
 🏆 Built for Stellar Hacks: Full Orbit.
 
-🔐 ML-DSA-87 vault · 🔁 bring your Freighter wallet · 🔄 swaps on 4 AMMs · 🎨 NFTs with on-chain art · 🔌 SEP-43 dApp connection · 🚀 live on mainnet
+🔐 ML-DSA-87 vault · 🔁 bring your Freighter wallet · 🔄 swaps on 4 AMMs · 🎨 NFTs with on-chain art · 🛒 NFT marketplace with no fees · 🔌 SEP-43 dApp connection · 🚀 live on mainnet
 
 🧩 **Install:** [Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn) · 🌐 **Website:** [steqwallet.vercel.app](https://steqwallet.vercel.app) · 🧪 **dApp demo:** [steqwallet.vercel.app/demo](https://steqwallet.vercel.app/demo)
 
@@ -196,6 +196,30 @@ On testnet:
 | NFT sent out of the vault, signed with ML-DSA-87 | [`dc175bcd…f14e`](https://stellar.expert/explorer/testnet/tx/dc175bcd99bdf8c71ef73152b7968acb39987c646c6d15476d3b26a07a3df14e) |
 
 The same run reads the collection through `get_owner_token_id` and `token_uri`, decodes the on-chain metadata and SVG (a sample is saved as `deployments/testnet-nft-sample.svg`), and finds the collection again from mint events alone.
+
+## 🛒 NFT marketplace
+
+The full page view has an **NFT Marketplace** tab (the side panel's NFTs tab links to it): explore collections with floor price, listings, sales and volume, buy what is listed, and list the NFTs in your vault for XLM or USDC. It runs on our own contract, [`contracts/marketplace`](contracts/marketplace/src/lib.rs) (mainnet `CCAUW2WX…4V43`, testnet `CAS354ZJ…UCN5`):
+
+- 🔐 **Every action is a vault call signed with ML-DSA-87.** Listing, buying, repricing and cancelling are authorized by the vault's post-quantum signature, so both the buyer's money and the seller's NFT stay behind ML-DSA-87 the whole way.
+- 🧾 **Fixed price, escrow, one transaction.** `list` moves the NFT from the vault into the contract and records the price; `buy` pays the seller and hands the NFT to the buyer in the same transaction; `cancel` gives it back. The buyer names the exact price and token they agreed to, so a seller cannot raise the price under a pending purchase (`PriceChanged`), and the review screen shows the decoded calls before the vault signs.
+- 🙅 **No fees, no admin.** The seller receives the full price. The contract has no owner, no fee, no upgrade and no withdraw function: nobody but the seller can move a listed NFT, except a buyer who pays the listed price.
+- 📚 **No server.** Active listings are kept in contract storage and read with `listings(start, limit)`, so the page needs no indexer (Stellar RPCs only keep events for about a week). Sales count and volume per collection are kept by the contract too (`stats`).
+- ⚠️ Works with any SEP-50 style NFT contract that has `transfer` and `owner_of`. Anyone can create an NFT contract with any name, so collections STEQ does not ship are marked and the wallet asks you to check the contract before buying. At most 300 listings are active at once, to keep every storage entry small.
+
+`cargo test` runs 9 marketplace tests (escrow and payment, the seller's single signature covering the escrow transfer, price and token mismatches, cancel and reprice by the seller only, nothing moving without a signature, bad prices, own listings, paging). `npm run e2e:market` (testnet) and `npm run smoke:market` (mainnet) run the whole flow with two vaults. On mainnet (record: `deployments/mainnet-market.json`):
+
+| Step (mainnet) | Transaction |
+| --- | --- |
+| Marketplace wasm uploaded and contract created (`npm run deploy:marketplace -- mainnet`) | [`7c5a3fa2…b9eb`](https://stellar.expert/explorer/public/tx/7c5a3fa233fd42a540951e54818c566efd58a2417a60b2bb28e4de3453b5b9eb) · [`3ddd319e…212a`](https://stellar.expert/explorer/public/tx/3ddd319e4722bbfa258835e27f36fa682ff7ae2de7bc1ee28adb9086e4ea212a) |
+| Seller vault and buyer vault deployed | [`33669790…05e4`](https://stellar.expert/explorer/public/tx/3366979096eba2da3ad7394405363ab1f07bba315c6487557220b8c68be605e4) · [`4db4eeaf…dbb6`](https://stellar.expert/explorer/public/tx/4db4eeaf2b9b257f950ee46641dfa455fa69ad8b9c6566f13d94befbe57edbb6) |
+| Seller free-mints STEQ Genesis #2 | [`8b8ea605…205d`](https://stellar.expert/explorer/public/tx/8b8ea6055ca0166c46a2ee1d4a8adfe0b24f874d312ec4a974f88b13b45d205d) |
+| Seller lists it for 0.6 XLM; the NFT moves into escrow in the same ML-DSA-87 signed call | [`4a85131e…8596`](https://stellar.expert/explorer/public/tx/4a85131e47da198e633e40db2783aaf0a02ec6a902727c2ccd8f663b24e88596) |
+| Seller lowers the price to 0.5 XLM (a purchase at 0.6 is then refused) | [`812929c1…6f81`](https://stellar.expert/explorer/public/tx/812929c1a62f8509dce3380a89a0981a2edcd495bed071d8153dd1f2ab5f6f81) |
+| Buyer buys it: the seller's vault receives exactly 0.5 XLM, the NFT lands in the buyer's vault | [`345ecaf9…1831`](https://stellar.expert/explorer/public/tx/345ecaf9cd2151ef2ed4e7919f43c094ccc510260a690d5639e83a1d84fb1831) |
+| Buyer relists it and cancels; the NFT comes back | [`aaf1483e…c536`](https://stellar.expert/explorer/public/tx/aaf1483ea2d018245b1888c9975e43a7ecb7a278869799aa817a83aa14d2c536) · [`07773f23…5db0`](https://stellar.expert/explorer/public/tx/07773f230f40976befbb89188ccd9febcab3a70c17cc42d87d4fb6e627aa5db0) |
+
+On testnet the same run is [`5ee1665b…f4ed`](https://stellar.expert/explorer/testnet/tx/5ee1665b7e9b4303d25b79a735827c0ca9a6005434b789927e899954c76ff4ed) (list), [`b9d4edde…9c1d`](https://stellar.expert/explorer/testnet/tx/b9d4edde78f311aa7c8ba8893a161405df0d497a1ac9e40a62fb4abfc6b39c1d) (buy) and [`178c2f59…e2cc`](https://stellar.expert/explorer/testnet/tx/178c2f59370647eb2e22ef1dc70c2c1fb635fe1b3cc96bc2b9dda6ae3f39e2cc) (cancel), and the extension itself was driven in Chrome: it bought a STEQ Genesis listed by another vault for 2 XLM and listed one of its own for 3 XLM from the Sell tab. A few STEQ Genesis listings are left open on the testnet marketplace so it can be tried.
 
 ## 🧪 Live on testnet
 
@@ -495,7 +519,7 @@ stellar contract build
 cargo test
 ```
 
-The committed `wasm/` files are byte-identical to a fresh build: CI rebuilds them on every push and fails if the hashes differ. The same workflow runs the 30 contract tests, the 11 JavaScript tests, a check that the ML-DSA-87 test vectors regenerate unchanged, the extension and site builds, and `npm audit`.
+The committed `wasm/` files are byte-identical to a fresh build: CI rebuilds them on every push and fails if the hashes differ. The same workflow runs the 39 contract tests, the 11 JavaScript tests, a check that the ML-DSA-87 test vectors regenerate unchanged, the extension and site builds, and `npm audit`.
 
 ### 📦 Deploy your own
 
@@ -545,6 +569,7 @@ On Vercel: import the repository, set **Root Directory** to `site`, keep the Nex
 - **dApps:** see [Connect to dApps](#-connect-to-dapps-sep-43). Approval window per request, connected sites in Settings.
 - **Token pages:** tap any asset for its own screen: price chart (24H / 7D / 30D, with a hover readout), 24h change, volume and liquidity, the token contract and issuer with explorer links, your vault and courier balances, Send / Receive / Swap already set to that token, and your activity in it. The chart is built from trades on the Stellar network itself (Horizon trade aggregations over the order books and classic liquidity pools), priced in USD through the token/USDC pair, or token/XLM x XLM/USDC when that pair trades more. No price API and no key. Tokens that exist only as contracts have no such trade history and say so; testnet shows no chart, because its trades are play money.
 - **NFTs:** a gallery of the NFTs in your vault (SEP-50 / OpenZeppelin `NonFungibleToken` contracts). Collections are found from `transfer` and `mint` events to the vault, or added by contract address; token ids come from the enumerable `get_owner_token_id`, metadata and images from `token_uri`. Sending an NFT is a vault call signed with ML-DSA-87, with the same decoded review as a payment. See [NFTs](#-nfts).
+- **NFT marketplace:** the full page view's **NFT Marketplace** tab lists collections (floor, listed, sales, volume) and active listings, and lets you buy, list for XLM or USDC, reprice and cancel. Each action shows the decoded calls and is signed by the vault with ML-DSA-87. See [NFT marketplace](#-nft-marketplace).
 - **Swaps:** through the [Soroswap](https://soroswap.finance) router (`swap_exact_tokens_for_tokens`), the [Aquarius](https://aqua.network) router (`swap_chained`, mainnet), the [SushiSwap v3](https://www.sushi.com) router (`swap_exact_input`, concentrated liquidity, mainnet) or a [Curve](https://stellar.curve.finance) StableSwap pool (`exchange`, stablecoin pairs, mainnet), straight from the vault. All four are called directly (no API key, no backend). The quote asks each of them for the direct pair and for one hop through XLM or USDC, and keeps the single best route; a route never mixes protocols. The vault signs one ML-DSA-87 authorization that covers the router call and the token transfer into the pool; the review screen shows the protocol, the route and both calls, decoded.
   - Max slippage: 0.1%, 0.5% (default) or 1%, or a custom value up to 5%. Above 1% the wallet warns. The last choice is remembered. The minimum output is enforced on chain by the router, so a worse price fails instead of filling.
   - A quote is valid for 30 seconds, then the button turns into **Refresh quote**. The signed authorization itself expires after about 5 minutes (60 ledgers) and the router call carries a 5 minute deadline.
@@ -559,12 +584,12 @@ On Vercel: import the repository, set **Root Directory** to `site`, keep the Nex
 
 `npm test` runs 11 JavaScript tests: BIP39 phrases, SEP-0005 courier keys against the official test vectors (including a 12-word phrase from another Stellar wallet landing on the same G address), deterministic ML-DSA-87 vault keys, the `steq/v1` context, and the encrypted key store (wrong password, tampering, short passwords).
 
-`cargo test` runs 30 tests (5 of them for the NFT contract):
+`cargo test` runs 39 tests (5 for the NFT contract, 9 for the marketplace):
 
 - **Vault (20):** valid signatures pass; signatures from another key, over another payload, without the `steq/v1` context, or all zeros are refused; a signature produced by `@noble/post-quantum` (the library the extension uses) verifies in the Soroban host; real signed authorization entries move tokens out of the vault, and replays, changed amounts, changed recipients and forged keys are refused; `rotate_key` and `upgrade` require the vault's own signature; property tests check random payloads and every single-bit flip of a signature.
 - **Factory (5):** deterministic addresses, one vault per key, no authorization needed to deploy, stored wasm hash.
 
-Measured cost of `__check_auth`: about **2.57M CPU instructions** per signature, a small share of a transaction's budget.
+Measured on mainnet: an ML-DSA-87 signed transfer uses about **4.8M more CPU instructions** than the same transfer from an Ed25519 account, a small share of a transaction's budget (see [What post-quantum costs](#-what-post-quantum-costs)).
 
 ## 📁 Repository layout
 
@@ -572,6 +597,7 @@ Measured cost of `__check_auth`: about **2.57M CPU instructions** per signature,
 contracts/vault     ML-DSA-87 custom account (Rust, soroban-sdk 30)
 contracts/factory   vault deployer
 contracts/demo-nft  on-chain-art NFT contract (SEP-50 style): STEQ Genesis free mint, STEQ Lattice
+contracts/marketplace  NFT marketplace: fixed-price listings in escrow, no fees, no admin
 core/               keys, encryption, signing and wallet operations shared by scripts and the extension
 extension/          Chrome extension (Manifest V3, React, Tailwind)
 scripts/            deploy, end-to-end tests (protocol, dApp), mainnet smoke tests, test-vector generator
@@ -596,6 +622,7 @@ Honest list of what exists today and what does not:
 - [x] Address book with lookalike protection.
 - [x] Bring your Freighter wallet: 12 or 24 SEP-0005 words restore with the old G address as courier, and **Move everything** sweeps its tokens and spare XLM into the vault. Run on mainnet with `npm run smoke:migrate`.
 - [x] Token pages with price charts built from on-network trades (Horizon) and an NFT gallery with ML-DSA-87 signed NFT sends, tested on testnet (`npm run e2e:nft`). STEQ Genesis is live on mainnet and was minted from a vault there (`npm run smoke:nft`); no third-party SEP-50 collection on mainnet has been tried yet.
+- [x] NFT marketplace (no fees, escrow, listings read from contract storage) in the full page view, run end to end on testnet and mainnet with two vaults (`npm run e2e:market`, `npm run smoke:market`) and driven in Chrome on testnet (buy and list). No third-party collection has been traded on it yet.
 - [x] Mainnet deployment: factory live, vault deploy, ML-DSA-87 transfer, replay refusal and Soroswap swaps verified on mainnet with small amounts
 - [x] Published on the [Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn) after Google's review (listing text, permission justifications, screenshots and the privacy policy are in `store/` and `site/app/privacy`).
 - [x] Incoming transfers in the Activity tab, read from token transfer events (Protocol 23 makes classic payments emit them too, so exchange deposits to the courier appear). Public RPCs keep about 7 days of events and refuse large ranges, so the wallet scans in small chunks, starts about a day back on first use and caches what it found per vault.

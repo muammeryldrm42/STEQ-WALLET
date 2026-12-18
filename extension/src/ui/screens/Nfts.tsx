@@ -11,7 +11,7 @@ interface Meta {
 }
 
 /** ipfs:// becomes a public gateway URL; only https, ipfs and data images are used. */
-function resolve(uri: string | null | undefined): string | null {
+export function resolve(uri: string | null | undefined): string | null {
   if (!uri) return null;
   if (uri.startsWith('ipfs://')) return `https://ipfs.io/ipfs/${uri.slice(7).replace(/^ipfs\//, '')}`;
   if (uri.startsWith('https://') || uri.startsWith('data:image/')) return uri;
@@ -47,7 +47,7 @@ function loadMeta(uri: string | null): Promise<Meta | null> {
   return metaCache.get(url)!;
 }
 
-function useMeta(uri: string | null) {
+export function useMeta(uri: string | null) {
   const [meta, setMeta] = useState<Meta | null | undefined>(undefined);
   useEffect(() => {
     let live = true;
@@ -59,7 +59,7 @@ function useMeta(uri: string | null) {
   return meta;
 }
 
-function NftImage({ src, alt }: { src: string | null; alt: string }) {
+export function NftImage({ src, alt }: { src: string | null; alt: string }) {
   const [broken, setBroken] = useState(false);
   if (!src || broken)
     return <div className="flex aspect-square w-full items-center justify-center rounded-xl bg-bg text-xs text-mute">No image</div>;

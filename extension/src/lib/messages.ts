@@ -127,6 +127,57 @@ export interface NftSendPreview {
   warnings: string[];
 }
 
+export interface MarketListing {
+  id: string;
+  seller: string;
+  nft: string;
+  collection: string;
+  tokenId: number;
+  payToken: string;
+  payCode: string;
+  /** price formatted in the payment token */
+  price: string;
+  /** price in integer units, as a decimal string */
+  priceUnits: string;
+  /** price in USD where an oracle or market price is known */
+  usd: number | null;
+  listedAt: number;
+  mine: boolean;
+  /** the collection is one STEQ ships (STEQ Genesis) */
+  known: boolean;
+}
+export interface MarketCollection {
+  contract: string;
+  name: string;
+  symbol: string;
+  listed: number;
+  /** lowest active price per payment token, formatted, e.g. "0.5 XLM" */
+  floor: string | null;
+  sales: number;
+  volume: string[];
+  known: boolean;
+}
+export interface MarketData {
+  market: string | null;
+  vault: string;
+  collections: MarketCollection[];
+  listings: MarketListing[];
+  payTokens: { code: string; sac: string }[];
+}
+export type MarketAction =
+  | { action: 'list'; contract: string; tokenId: number; payCode: string; price: string; name?: string }
+  | { action: 'buy'; id: string }
+  | { action: 'cancel'; id: string }
+  | { action: 'setPrice'; id: string; price: string };
+export interface MarketPreview {
+  id: string;
+  title: string;
+  details: { label: string; value: string }[];
+  calls: string[];
+  feeXlm: string;
+  warnings: string[];
+}
+
 export interface Contact {
   id: string;
   name: string;
@@ -203,6 +254,10 @@ export type Request =
   | { type: 'mintDemoNft' }
   | { type: 'prepareNftSend'; contract: string; tokenId: number; to: string; name?: string }
   | { type: 'confirmNftSend'; id: string }
+  | { type: 'market' }
+  | { type: 'nftTokenUri'; contract: string; tokenId: number }
+  | ({ type: 'prepareMarket' } & MarketAction)
+  | { type: 'confirmMarket'; id: string }
   | { type: 'listContacts' }
   | { type: 'saveContact'; id?: string; name: string; address: string }
   | { type: 'removeContact'; id: string }

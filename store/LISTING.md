@@ -28,6 +28,7 @@ WHAT YOU CAN DO
 • Price guard on mainnet: the pool price is checked against the median of Reflector, RedStone and Chainlink
 • Receive from exchanges through the courier address, then move funds into the vault
 • NFTs: see and send what your vault holds, and mint a free STEQ Genesis NFT whose art is drawn on chain
+• NFT marketplace in the full-page view: buy and sell NFTs from your vault for XLM or USDC, with no marketplace fees
 • See incoming transfers, with warnings for address-poisoning lookalikes and dust
 • Address book that refuses lookalike addresses
 • Connect to Stellar dApps (SEP-43, Stellar Wallets Kit); every request opens an approval window

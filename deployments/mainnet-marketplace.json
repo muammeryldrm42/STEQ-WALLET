@@ -1,0 +1,10 @@
+{
+  "network": "mainnet",
+  "at": "2026-12-18T13:37:48.712Z",
+  "wasm_hash": "846a080b28ef8d674ddf5f2712f5f984775f02a3c1f495d4f9b805ee6794c606",
+  "tx": {
+    "upload": "7c5a3fa233fd42a540951e54818c566efd58a2417a60b2bb28e4de3453b5b9eb",
+    "create": "3ddd319e4722bbfa258835e27f36fa682ff7ae2de7bc1ee28adb9086e4ea212a"
+  },
+  "contract": "CCAUW2WXBU27PHDIBJE4C5SMODL4BJBH6NQTLQFM2YJX6UQELCEU4V43"
+}

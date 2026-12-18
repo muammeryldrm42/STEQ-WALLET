@@ -11,18 +11,19 @@ import { Settings } from './Settings';
 import { Activity, Assets, Security } from './Tabs';
 import { TokenDetail } from './TokenDetail';
 import { Nfts } from './Nfts';
+import { Market, MarketTeaser } from './Market';
 
 type Tab = 'assets' | 'nfts' | 'activity' | 'security';
 
-async function openFullPage() {
+async function openFullPage(hash = '') {
   const url = chrome.runtime.getURL('desktop.html');
-  const contexts = await chrome.runtime.getContexts({ contextTypes: [chrome.runtime.ContextType.TAB], documentUrls: [url] });
+  const contexts = await chrome.runtime.getContexts({ contextTypes: [chrome.runtime.ContextType.TAB], documentUrls: [url, `${url}#market`] });
   const existing = contexts.find((c) => c.tabId !== undefined && c.tabId >= 0);
   if (existing) {
-    await chrome.tabs.update(existing.tabId, { active: true });
+    await chrome.tabs.update(existing.tabId, hash ? { active: true, url: url + hash } : { active: true });
     if (existing.windowId !== undefined && existing.windowId >= 0) await chrome.windows.update(existing.windowId, { focused: true });
   } else {
-    await chrome.tabs.create({ url });
+    await chrome.tabs.create({ url: url + hash });
   }
   window.close();
 }
@@ -169,6 +170,16 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
   const [refreshKey, setRefreshKey] = useState(0);
   const [accountsOpen, setAccountsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [page, setPageState] = useState<'wallet' | 'market'>(() => (wide && location.hash === '#market' ? 'market' : 'wallet'));
+  const setPage = (p: 'wallet' | 'market') => {
+    setPageState(p);
+    history.replaceState(null, '', p === 'market' ? '#market' : location.pathname);
+  };
+  useEffect(() => {
+    const onHash = () => wide && setPageState(location.hash === '#market' ? 'market' : 'wallet');
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, [wide]);
   const [vaultOnly, setVaultOnlyState] = useState(() => {
     try {
       return localStorage.getItem('steq.vaultOnly') === '1';
@@ -427,7 +438,12 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
       </div>
       <div className="pt-2">
         {tab === 'assets' && <Assets overview={overview} network={state.network} vaultOnly={vaultOnly} onOpen={setDetail} />}
-        {tab === 'nfts' && <Nfts explorer={state.explorer} network={state.network} />}
+        {tab === 'nfts' && (
+          <div className="flex flex-col gap-4">
+            <MarketTeaser onOpenFull={() => (wide ? setPage('market') : void openFullPage('#market'))} />
+            <Nfts explorer={state.explorer} network={state.network} />
+          </div>
+        )}
         {tab === 'activity' && <Activity explorer={state.explorer} refreshKey={refreshKey} />}
         {tab === 'security' && (
           <Security
@@ -480,10 +496,47 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
     </>
   );
 
+  const pageNav = (
+    <div className="mx-auto flex max-w-[1200px] gap-6 px-8 pt-5" role="tablist">
+      {(
+        [
+          ['wallet', 'Wallet'],
+          ['market', 'NFT Marketplace'],
+        ] as const
+      ).map(([k, label]) => (
+        <button
+          key={k}
+          type="button"
+          role="tab"
+          aria-selected={page === k}
+          onClick={() => setPage(k)}
+          className={`-mb-px border-b-2 pb-2 text-[15px] ${page === k ? 'border-accent font-semibold text-ink' : 'border-transparent text-mute hover:text-ink'}`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+
+  if (wide && page === 'market') {
+    return (
+      <div className="min-h-screen">
+        {header}
+        {pageNav}
+        <main className="mx-auto max-w-[1200px] px-8 py-7">
+          <Market explorer={state.explorer} network={state.network} />
+        </main>
+        {accountsModal}
+{settingsModal}
+      </div>
+    );
+  }
+
   if (wide) {
     return (
       <div className="min-h-screen">
         {header}
+        {pageNav}
         <main className="mx-auto flex max-w-[1200px] flex-wrap gap-6 px-8 py-7">
           <div className="flex min-w-0 flex-[999_1_560px] flex-col gap-5">
             {balanceCard}

@@ -93,7 +93,7 @@ async function getMeta(): Promise<Meta> {
     m.accounts = [{ id: 'a0', name: 'Account 1', seedId: PRIMARY, index: 0, courierIndex: m.courierIndex, vault: m.vault, history: m.history }];
     m.activeAccount = 'a0';
   }
-  if (meta && meta.vaultScheme !== VAULT_SCHEME) {
+  if (meta && (meta as Partial<Meta>).vaultScheme !== VAULT_SCHEME) {
     // Updated from STEQ 0.3 or earlier: the cached vault addresses are ML-DSA-65
     // vaults, which this version's ML-DSA-87 keys cannot sign for. Forget them so
     // the ML-DSA-87 vault is computed again, and remember the old ones.
@@ -328,7 +328,7 @@ function incomingToHistory(items: Incoming[], vault: string, known: string[]): H
 // ---------- pending sends ----------
 
 interface Pending {
-  kind: 'send' | 'swap' | 'nft';
+  kind: 'send' | 'swap' | 'nft' | 'market';
   summary: string;
   needsAck?: boolean;
   ttlMs: number;
@@ -347,6 +347,7 @@ const SEND_TTL_MS = 120_000;
 const SWAP_TTL_MS = 30_000;
 const MAX_SLIPPAGE_BPS = 500;
 
+const MARKETS = new Set(Object.values(w.MARKETPLACE as Record<string, string | null>).filter(Boolean) as string[]);
 const SUSHI_ROUTERS = new Set(Object.values(w.SUSHI_V3 as Record<string, { router: string }>).map((s) => s.router));
 
 /** Human-readable lines for what the vault signs, decoded from the simulated invocation tree. */
@@ -393,6 +394,16 @@ function prettyCalls(decoded: Decoded[], assets: { code: string; sac: string; de
       const b = tok(coins[Number(c.args[2])]);
       poolLabel = `the Curve ${coins.map((x) => tok(x)?.code ?? short(x)).join('/')} pool`;
       line = `${pad}Curve pool ${c.contract}: swap ${a ? fmt(BigInt(c.args[3] as bigint), a.decimals) : String(c.args[3])} ${a?.code ?? '?'} for at least ${b ? fmt(BigInt(c.args[4] as bigint), b.decimals) : String(c.args[4])} ${b?.code ?? '?'}, paid to ${name(String(c.args[5]))}`;
+    } else if (MARKETS.has(String(c.contract)) && c.fn === 'list' && c.args.length === 5) {
+      const t = tok(String(c.args[3]));
+      line = `${pad}STEQ marketplace: list NFT ${c.args[1]} token #${c.args[2]} for ${t ? fmt(BigInt(c.args[4] as bigint), t.decimals) : String(c.args[4])} ${t?.code ?? String(c.args[3])}, sold by ${name(String(c.args[0]))} (the NFT is held by the marketplace until it sells or you cancel)`;
+    } else if (MARKETS.has(String(c.contract)) && c.fn === 'buy' && c.args.length === 4) {
+      const t = tok(String(c.args[2]));
+      line = `${pad}STEQ marketplace: buy listing #${c.args[1]} for exactly ${t ? fmt(BigInt(c.args[3] as bigint), t.decimals) : String(c.args[3])} ${t?.code ?? String(c.args[2])}; the NFT goes to ${name(String(c.args[0]))}`;
+    } else if (MARKETS.has(String(c.contract)) && c.fn === 'cancel' && c.args.length === 1) {
+      line = `${pad}STEQ marketplace: cancel listing #${c.args[0]}; the NFT goes back to the seller`;
+    } else if (MARKETS.has(String(c.contract)) && c.fn === 'set_price' && c.args.length === 2) {
+      line = `${pad}STEQ marketplace: change the price of listing #${c.args[0]} to ${fmt(BigInt(c.args[1] as bigint), 7)} (in the listing's payment token)`;
     } else if (c.fn === 'transfer' && c.args.length === 3 && typeof c.args[2] === 'number') {
       // SEP-50 NFT transfer(from, to, token_id)
       line = `${pad}NFT ${c.contract}: transfer token #${c.args[2]} from ${name(String(c.args[0]))} to ${name(String(c.args[1]))}`;
@@ -406,6 +417,35 @@ function prettyCalls(decoded: Decoded[], assets: { code: string; sac: string; de
   return decoded.flatMap((c) => walk(c, 0));
 }
 
+
+// ---------- marketplace helpers ----------
+
+interface RawListing {
+  id: string;
+  seller: string;
+  nft: string;
+  tokenId: number;
+  payToken: string;
+  price: bigint;
+  listedAt: number;
+}
+const uriCache = new Map<string, string>();
+const collectionCache = new Map<string, { name: string; symbol: string } | null>();
+
+/** Collections STEQ ships itself (STEQ Genesis, old and new, and the testnet Lattice). */
+function knownCollections(network: NetworkName): Set<string> {
+  const pick = (m: unknown) => (m as Record<string, string | undefined>)[network];
+  return new Set([pick(w.DEMO_NFT), pick(w.GENESIS_65_NFT), pick(w.GENESIS_V1_NFT), pick(w.LATTICE_NFT)].filter(Boolean) as string[]);
+}
+
+async function collectionInfo(server: unknown, cfg: unknown, network: NetworkName, contract: string): Promise<{ name: string; symbol: string } | null> {
+  const key = `${network}:${contract}`;
+  if (!collectionCache.has(key)) {
+    const [name, symbol] = await Promise.all([w.readCall(server, cfg, contract, 'name').catch(() => undefined), w.readCall(server, cfg, contract, 'symbol').catch(() => undefined)]);
+    collectionCache.set(key, typeof name === 'string' ? { name, symbol: typeof symbol === 'string' ? symbol : '' } : null);
+  }
+  return collectionCache.get(key)!;
+}
 
 // ---------- dApps (SEP-43, window.steq) ----------
 //
@@ -1561,6 +1601,155 @@ async function handle(req: Request): Promise<unknown> {
         feeXlm: fmt(prep.feeStroops as bigint),
         warnings,
       };
+    }
+
+    case 'market': {
+      const meta = await getMeta();
+      const network = meta.network;
+      const market = (w.MARKETPLACE as Record<string, string | null>)[network] ?? null;
+      const vault = await vaultAddress(network);
+      const { server, cfg } = await net(network);
+      const assets = w.knownAssets(cfg) as { code: string; sac: string; decimals: number }[];
+      const payTokens = assets.filter((a) => a.code === 'XLM' || a.code === 'USDC').map((a) => ({ code: a.code, sac: a.sac }));
+      if (!market) return { market: null, vault, collections: [], listings: [], payTokens };
+      const raw = (await w.marketListings(server, cfg, market)) as RawListing[];
+      const prices = (network === 'mainnet' ? await w.usdPrices(server, cfg, ['XLM', 'USDC']).catch(() => ({})) : {}) as Record<string, { usd: number }>;
+      const known = knownCollections(network);
+      const demo = (w.DEMO_NFT as Record<string, string>)[network];
+      const contracts = [...new Set([...(demo ? [demo] : []), ...raw.map((l) => l.nft)])];
+      const info = await Promise.all(contracts.map((c) => collectionInfo(server, cfg, network, c)));
+      const stats = (await Promise.all(contracts.map((c) => w.marketStats(server, cfg, market, c).catch(() => ({ sales: 0, volume: {} }))))) as { sales: number; volume: Record<string, bigint> }[];
+      const tokenOf = (sac: string) => assets.find((a) => a.sac === sac);
+      const listings = raw.map((l) => {
+        const t = tokenOf(l.payToken);
+        const amount = fmt(l.price, t?.decimals ?? 7);
+        const usd = t && prices[t.code] ? prices[t.code].usd * Number(amount) : null;
+        return {
+          id: l.id,
+          seller: l.seller,
+          nft: l.nft,
+          collection: info[contracts.indexOf(l.nft)]?.name ?? short(l.nft),
+          tokenId: l.tokenId,
+          payToken: l.payToken,
+          payCode: t?.code ?? short(l.payToken),
+          price: amount,
+          priceUnits: l.price.toString(),
+          usd,
+          listedAt: l.listedAt,
+          mine: l.seller === vault,
+          known: known.has(l.nft),
+        };
+      });
+      const collections = contracts.map((c, i) => {
+        const mine = listings.filter((l) => l.nft === c);
+        const floors = new Map<string, bigint>();
+        for (const l of raw.filter((x) => x.nft === c)) floors.set(l.payToken, floors.has(l.payToken) ? (l.price < floors.get(l.payToken)! ? l.price : floors.get(l.payToken)!) : l.price);
+        const floor = [...floors.entries()].map(([sac, units]) => `${fmt(units, tokenOf(sac)?.decimals ?? 7)} ${tokenOf(sac)?.code ?? short(sac)}`).join(' · ') || null;
+        const volume = Object.entries(stats[i].volume).map(([sac, units]) => `${fmt(BigInt(units), tokenOf(sac)?.decimals ?? 7)} ${tokenOf(sac)?.code ?? short(sac)}`);
+        return { contract: c, name: info[i]?.name ?? short(c), symbol: info[i]?.symbol ?? '', listed: mine.length, floor, sales: stats[i].sales, volume, known: known.has(c) };
+      });
+      return { market, vault, collections, listings, payTokens };
+    }
+
+    case 'nftTokenUri': {
+      const meta = await getMeta();
+      const key = `${meta.network}:${req.contract}:${req.tokenId}`;
+      if (!uriCache.has(key)) {
+        const { server, cfg } = await net(meta.network);
+        const v = await w.readCall(server, cfg, req.contract, 'token_uri', [xdr.ScVal.scvU32(Number(req.tokenId))]).catch(() => undefined);
+        if (typeof v === 'string') uriCache.set(key, v);
+        return typeof v === 'string' ? v : null;
+      }
+      return uriCache.get(key)!;
+    }
+
+    case 'prepareMarket': {
+      const meta = await getMeta();
+      const network = meta.network;
+      const market = (w.MARKETPLACE as Record<string, string | null>)[network];
+      if (!market) throw new Error('the marketplace is not deployed on this network yet');
+      const { courier } = await keysFor(network);
+      const vault = await vaultAddress(network);
+      const { server, cfg } = await net(network);
+      const assets = w.knownAssets(cfg) as { code: string; sac: string; decimals: number }[];
+      const known = knownCollections(network);
+      const warnings: string[] = [];
+      const details: { label: string; value: string }[] = [];
+      let func: unknown;
+      let title: string;
+      let summary: string;
+      const findListing = async (id: string) => {
+        const l = ((await w.marketListings(server, cfg, market)) as RawListing[]).find((x) => x.id === String(id));
+        if (!l) throw new Error('this listing is no longer active (sold or cancelled)');
+        return l;
+      };
+      if (req.action === 'list') {
+        const tokenId = Number(req.tokenId);
+        if (!Number.isInteger(tokenId) || tokenId < 0) throw new Error('invalid token id');
+        const pay = assets.find((a) => a.code === req.payCode && (a.code === 'XLM' || a.code === 'USDC'));
+        if (!pay) throw new Error('choose XLM or USDC');
+        const units = w.parseUnits(req.price, pay.decimals) as bigint;
+        const holder = await w.readCall(server, cfg, req.contract, 'owner_of', [xdr.ScVal.scvU32(tokenId)]).catch(() => undefined);
+        if (String(holder) !== vault) throw new Error('this NFT is not in your vault');
+        const info = await collectionInfo(server, cfg, network, req.contract);
+        const label = `${info?.name ?? String(req.name ?? 'NFT').slice(0, 60)} #${tokenId}`;
+        func = w.marketCalls.list(market, { vault, nft: req.contract, tokenId, payToken: pay.sac, price: units });
+        title = `List ${label}`;
+        summary = `Listed ${label} for ${fmt(units, pay.decimals)} ${pay.code}`;
+        details.push({ label: 'Price', value: `${fmt(units, pay.decimals)} ${pay.code}` }, { label: 'You receive when it sells', value: `${fmt(units, pay.decimals)} ${pay.code} (no marketplace fee)` });
+        warnings.push('Your NFT moves into the marketplace contract until it sells or you cancel. Anyone who pays this price gets it.');
+      } else if (req.action === 'buy') {
+        const l = await findListing(req.id);
+        if (l.seller === vault) throw new Error('this is your own listing');
+        const pay = assets.find((a) => a.sac === l.payToken);
+        if (!pay) throw new Error('this listing is priced in a token STEQ does not know');
+        const have = (await w.tokenBalance(server, cfg, pay.sac, vault)) as bigint;
+        if (have < l.price) throw new Error(`your vault has ${fmt(have, pay.decimals)} ${pay.code}; this NFT costs ${fmt(l.price, pay.decimals)} ${pay.code}`);
+        const info = await collectionInfo(server, cfg, network, l.nft);
+        const label = `${info?.name ?? short(l.nft)} #${l.tokenId}`;
+        func = w.marketCalls.buy(market, { vault, id: l.id, payToken: l.payToken, price: l.price });
+        title = `Buy ${label}`;
+        summary = `Bought ${label} for ${fmt(l.price, pay.decimals)} ${pay.code}`;
+        details.push({ label: 'You pay', value: `${fmt(l.price, pay.decimals)} ${pay.code}` }, { label: 'Seller', value: l.seller }, { label: 'Collection contract', value: l.nft });
+        if (!known.has(l.nft)) warnings.push('STEQ does not know this collection. Anyone can create an NFT contract with any name: check the collection contract before you buy.');
+      } else if (req.action === 'cancel' || req.action === 'setPrice') {
+        const l = await findListing(req.id);
+        if (l.seller !== vault) throw new Error('only the seller can change this listing');
+        const pay = assets.find((a) => a.sac === l.payToken);
+        const info = await collectionInfo(server, cfg, network, l.nft);
+        const label = `${info?.name ?? short(l.nft)} #${l.tokenId}`;
+        if (req.action === 'cancel') {
+          func = w.marketCalls.cancel(market, { id: l.id });
+          title = `Cancel listing: ${label}`;
+          summary = `Cancelled the listing of ${label}`;
+          details.push({ label: 'The NFT returns to', value: 'your vault' });
+        } else {
+          const units = w.parseUnits(req.price, pay?.decimals ?? 7) as bigint;
+          func = w.marketCalls.setPrice(market, { id: l.id, price: units });
+          title = `Change price: ${label}`;
+          summary = `Repriced ${label} to ${fmt(units, pay?.decimals ?? 7)} ${pay?.code ?? ''}`;
+          details.push({ label: 'Old price', value: `${fmt(l.price, pay?.decimals ?? 7)} ${pay?.code ?? ''}` }, { label: 'New price', value: `${fmt(units, pay?.decimals ?? 7)} ${pay?.code ?? ''}` });
+        }
+      } else {
+        throw new Error('unknown marketplace action');
+      }
+      const prep = await w.prepareDappCall(server, cfg, { courierPub: courier.publicKey(), vault, func });
+      const id = crypto.randomUUID();
+      pending.set(id, { kind: 'market', summary, ttlMs: SEND_TTL_MS, network, vault, to: market, code: 'NFT', amount: '1', hostFnXdr: prep.hostFnXdr, authXdr: prep.authXdr, createdAt: Date.now() });
+      return { id, title, details, calls: prettyCalls(prep.calls as Decoded[], assets, vault, null, courier.publicKey()), feeXlm: fmt(prep.feeStroops as bigint), warnings };
+    }
+
+    case 'confirmMarket': {
+      const p = pending.get(req.id);
+      pending.delete(req.id);
+      if (!p || p.kind !== 'market' || Date.now() - p.createdAt > p.ttlMs) throw new Error('this preview expired, review it again');
+      const meta = await getMeta();
+      if (meta.network !== p.network) throw new Error('the network changed, review it again');
+      const { courier, vk } = await keysFor(p.network);
+      const { server, cfg } = await net(p.network);
+      const { hash } = await w.sendPreparedVaultTx(server, cfg, { courier, vault: p.vault, mlDsaSecret: vk.secretKey, hostFnXdr: p.hostFnXdr, authXdr: p.authXdr });
+      await pushHistory(p.network, { at: Date.now(), kind: 'send', hash, summary: p.summary, ok: true });
+      return hash;
     }
 
     case 'confirmNftSend': {

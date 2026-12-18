@@ -453,6 +453,12 @@ function prettyCalls(decoded: Decoded[], assets: { code: string; sac: string; de
 /** A key change in progress: the new words exist only here until the vault switches to them. */
 const rotations = new Map<string, { phrase: string; network: NetworkName; accountId: string; createdAt: number }>();
 const ROTATION_TTL_MS = 15 * 60_000;
+/** Forgets key changes that were started but never finished once they expire. */
+function pruneRotations() {
+  const now = Date.now();
+  for (const [id, r] of rotations) if (now - r.createdAt > ROTATION_TTL_MS) rotations.delete(id);
+}
+setInterval(pruneRotations, 60_000);
 
 /** True when an authorized call tree reaches the vault directory (never allowed for websites). */
 function touchesDirectory(decoded: Decoded, network: string): boolean {
@@ -796,6 +802,7 @@ async function handle(req: Request): Promise<unknown> {
       const vault = await vaultAddress(network);
       const { server, cfg } = await net(network);
       if (!(await w.vaultExists(server, cfg, vault))) throw new Error('create your vault on this network first');
+      pruneRotations();
       const id = crypto.randomUUID();
       const phrase = generateMnemonic() as string;
       rotations.set(id, { phrase, network, accountId: meta.activeAccount, createdAt: Date.now() });
@@ -815,7 +822,7 @@ async function handle(req: Request): Promise<unknown> {
       const newCourier = courierKeypair(s2, 0).publicKey() as string;
       const prep = await w.prepareVaultRotate(server, cfg, { courierPub: courier.publicKey(), vault, newPublicKey: nk.publicKey });
       const warnings: string[] = (w.DIRECTORY as Record<string, string | null>)[r.network]
-        ? []
+        ? ['At the end, the vault is also registered in the vault directory with the new key (signed with the new key, fee paid by the old courier). This only records which vault the new key controls, so restoring with the new words alone finds it.']
         : [
             `Write down the vault address (${vault.slice(0, 6)}…${vault.slice(-6)}, shown in full when you finish) with your new words. A vault keeps the address it was created with, so the new words alone do not lead to it. To restore later, enter the new words, then add this address under "Already have a vault?".`,
           ];

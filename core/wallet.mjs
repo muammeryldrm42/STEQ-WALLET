@@ -1298,13 +1298,27 @@ const toListing = (l) => ({
  */
 export async function marketListingsPage(server, cfg, market, { nft, max = 500 } = {}) {
   const scope = nft ? [Address.fromString(nft).toScVal()] : [];
-  const total = Number((await readCall(server, cfg, market, nft ? 'count_of' : 'count', scope)) ?? 0);
+  // A simulation still returns the value of an archived (expired) entry, together with
+  // what it would take to restore it, so expired listings and pages are read as usual.
+  // A page that cannot be read at all is skipped and reported through `partial`.
+  const read = async (fn, args) => {
+    const sim = await simulateCall(server, cfg, market, fn, args);
+    return sim?.result ? scValToNative(sim.result.retval) : undefined;
+  };
+  const count = await read(nft ? 'count_of' : 'count', scope);
+  if (count === undefined) throw new Error('could not read the marketplace, try again');
+  const total = Number(count);
   const items = [];
+  let partial = false;
   for (let start = 0; start < Math.min(total, max); start += MARKET_PAGE) {
-    const page = (await readCall(server, cfg, market, nft ? 'listings_of' : 'listings', [...scope, xdr.ScVal.scvU32(start), xdr.ScVal.scvU32(MARKET_PAGE)])) ?? [];
+    const page = await read(nft ? 'listings_of' : 'listings', [...scope, xdr.ScVal.scvU32(start), xdr.ScVal.scvU32(MARKET_PAGE)]);
+    if (page === undefined) {
+      partial = true;
+      continue;
+    }
     for (const l of page) items.push(toListing(l));
   }
-  return { items, total };
+  return { items, total, partial };
 }
 
 /** Every active listing (up to 500). */
@@ -1314,7 +1328,9 @@ export async function marketListings(server, cfg, market) {
 
 /** One listing by id, or null when it is sold or cancelled. */
 export async function marketListing(server, cfg, market, id) {
-  const l = await readCall(server, cfg, market, 'get_listing', [nativeToScVal(BigInt(id), { type: 'u64' })]);
+  const sim = await simulateCall(server, cfg, market, 'get_listing', [nativeToScVal(BigInt(id), { type: 'u64' })]);
+  if (!sim?.result) throw new Error('could not read this listing, try again');
+  const l = scValToNative(sim.result.retval);
   return l ? toListing(l) : null;
 }
 

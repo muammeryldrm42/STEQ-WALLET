@@ -1,5 +1,6 @@
 // Network configuration and transaction helpers shared by scripts and extension.
-import { rpc, Networks, TransactionBuilder, BASE_FEE } from '@stellar/stellar-sdk';
+import { rpc, Networks, TransactionBuilder } from '@stellar/stellar-sdk';
+import { INCLUSION_FEE_STROOPS } from './fees.mjs';
 
 export const NETWORKS = {
   testnet: {
@@ -122,12 +123,12 @@ export async function connect(name, override) {
 
 /** Starts a transaction from `account` with a generous fee ceiling and 5 minute timeout. */
 export function newTx(account, cfg) {
-  return new TransactionBuilder(account, { fee: (Number(BASE_FEE) * 100).toString(), networkPassphrase: cfg.passphrase }).setTimeout(300);
+  return new TransactionBuilder(account, { fee: INCLUSION_FEE_STROOPS.toString(), networkPassphrase: cfg.passphrase }).setTimeout(300);
 }
 
 /**
  * Sends a signed transaction and waits for the result.
- * @returns {Promise<{hash: string, result: any}>}
+ * @returns {Promise<{hash: string, result: any, feeCharged: bigint | null}>}
  */
 export async function sendAndWait(server, tx) {
   const sent = await server.sendTransaction(tx);
@@ -138,7 +139,28 @@ export async function sendAndWait(server, tx) {
   if (result.status !== 'SUCCESS') {
     throw new Error(`transaction ${sent.hash} ${result.status}`);
   }
-  return { hash: sent.hash, result };
+  let feeCharged = null;
+  try {
+    const x = result.resultXdr;
+    // older SDK builds expose an accessor, newer ones a plain field
+    const raw = typeof x.feeCharged === 'function' ? x.feeCharged() : x.feeCharged;
+    feeCharged = BigInt(raw.toString());
+    rememberFee(sent.hash, feeCharged);
+  } catch {
+    /* older RPC answers without the result: fee stays unknown */
+  }
+  return { hash: sent.hash, result, feeCharged };
+}
+
+// What the network actually charged for recent transactions (stroops), by hash.
+const charged = new Map();
+function rememberFee(hash, fee) {
+  charged.set(hash, fee);
+  if (charged.size > 200) charged.delete(charged.keys().next().value);
+}
+/** The fee the network charged for a transaction sent in this session, or null. */
+export function chargedFee(hash) {
+  return charged.get(hash) ?? null;
 }
 
 /** Funds a testnet account with friendbot. No-op error if already funded. */

@@ -30,6 +30,8 @@ export interface HistoryItem {
   to?: 'vault' | 'courier';
   /** incoming transfers that look like spam or address poisoning */
   warning?: string;
+  /** network fee actually charged, in XLM */
+  fee?: string;
 }
 
 export interface WalletState {
@@ -112,6 +114,8 @@ export interface NftCollection {
   tokens: NftToken[];
   added: boolean;
   demo: boolean;
+  /** why the collection looks like spam or a scam, or null */
+  spam?: string | null;
 }
 export interface NftList {
   collections: NftCollection[];
@@ -145,6 +149,8 @@ export interface MarketListing {
   mine: boolean;
   /** the collection is one STEQ ships (STEQ Genesis) */
   known: boolean;
+  /** why the collection looks like spam or a scam, or null */
+  spam?: string | null;
 }
 export interface MarketCollection {
   contract: string;
@@ -156,6 +162,8 @@ export interface MarketCollection {
   sales: number;
   volume: string[];
   known: boolean;
+  /** why the collection looks like spam or a scam, or null */
+  spam?: string | null;
 }
 export interface MarketData {
   market: string | null;
@@ -241,7 +249,7 @@ export type Request =
   | { type: 'newMnemonic' }
   | { type: 'rotationStart' }
   | { type: 'rotationPreview'; id: string }
-  | { type: 'rotationConfirm'; id: string; password: string }
+  | { type: 'rotationConfirm'; id: string; password: string; acceptFee?: string }
   | { type: 'adoptVault'; address: string }
   | { type: 'importWallet'; mnemonic: string; password: string }
   | { type: 'unlock'; password: string }
@@ -249,9 +257,9 @@ export type Request =
   | { type: 'setNetwork'; network: NetworkName }
   | { type: 'overview' }
   | { type: 'fundTestnet' }
-  | { type: 'createVault' }
+  | { type: 'createVault'; acceptFee?: string }
   | { type: 'prepareSend'; code: string; to: string; amount: string }
-  | { type: 'confirmSend'; id: string }
+  | { type: 'confirmSend'; id: string; acceptFee?: string }
   | { type: 'sweep' }
   | { type: 'addTrustline' }
   | { type: 'rotateCourier' }
@@ -259,45 +267,156 @@ export type Request =
   | { type: 'depositLimits' }
   | { type: 'listAccounts' }
   | { type: 'scanIncoming' }
-  | { type: 'selectAccount'; id: string }
-  | { type: 'addAccount'; name?: string }
+  | { type: 'selectAccount'; id: string; password?: string }
+  | { type: 'addAccount'; name?: string; password?: string }
   | { type: 'importAccount'; mnemonic: string; password: string; name?: string }
   | { type: 'renameAccount'; id: string; name: string }
-  | { type: 'removeAccount'; id: string }
-  | { type: 'fundFromAccount'; fromId: string; amount: string }
+  | { type: 'removeAccount'; id: string; password?: string }
+  | { type: 'fundFromAccount'; fromId: string; amount: string; password?: string }
   | { type: 'deposit'; code: string; amount: string }
   | { type: 'revealSeed'; password: string }
   | { type: 'setAutoLock'; minutes: number }
   | { type: 'history' }
   | { type: 'quoteSwap'; from: string; to: string; amount: string; slippageBps: number }
-  | { type: 'confirmSwap'; id: string; acknowledged: boolean }
+  | { type: 'confirmSwap'; id: string; acknowledged: boolean; acceptFee?: string }
   | { type: 'getSlippage' }
   | { type: 'setSlippage'; bps: number }
   | { type: 'dappGet'; id: string }
   | { type: 'dappPrepare'; id: string }
-  | { type: 'dappDecide'; id: string; approve: boolean }
+  | { type: 'dappDecide'; id: string; approve: boolean; acceptFee?: string }
   | { type: 'listSites' }
   | { type: 'removeSite'; origin: string }
   | { type: 'nfts' }
   | { type: 'addNftCollection'; contract: string }
   | { type: 'removeNftCollection'; contract: string }
-  | { type: 'mintDemoNft' }
+  | { type: 'mintDemoNft'; acceptFee?: string }
+  | { type: 'txFee'; hash: string }
   | { type: 'prepareNftSend'; contract: string; tokenId: number; to: string; name?: string }
-  | { type: 'confirmNftSend'; id: string }
+  | { type: 'confirmNftSend'; id: string; acceptFee?: string }
   | { type: 'market' }
   | { type: 'nftTokenUri'; contract: string; tokenId: number }
   | ({ type: 'prepareMarket' } & MarketAction)
-  | { type: 'confirmMarket'; id: string }
+  | { type: 'confirmMarket'; id: string; acceptFee?: string }
   | { type: 'listContacts' }
   | { type: 'saveContact'; id?: string; name: string; address: string }
   | { type: 'removeContact'; id: string }
   | { type: 'resetWallet'; password: string };
 
-export type Reply<T = unknown> = { ok: true; data: T } | { ok: false; error: string };
+export type Reply<T = unknown> = { ok: true; data: T } | { ok: false; error: string; feeUp?: { fee: string; limit: string }; needPassword?: boolean };
 
-export async function call<T>(req: Request): Promise<T> {
-  const res = (await chrome.runtime.sendMessage(req)) as Reply<T> | undefined;
+/**
+ * Sends a request to the wallet. `passive` marks automatic refreshes (balances every
+ * 20 s): they do not count as activity, so they never keep the wallet unlocked.
+ */
+export async function call<T>(req: Request, opts: { passive?: boolean } = {}): Promise<T> {
+  const res = (await chrome.runtime.sendMessage(opts.passive ? { ...req, passive: true } : req)) as Reply<T> | undefined;
   if (!res) throw new Error('the wallet service did not answer, try again');
-  if (!res.ok) throw new Error(res.error);
+  if (!res.ok) {
+    // The network fee went above what was approved, and nothing was signed. Tell the
+    // user what it would cost now; if they still want to go ahead, send it with that fee.
+    if (res.feeUp && FEE_UP_TYPES.has(req.type)) {
+      if (await askFeeUp(res.feeUp.fee, res.feeUp.limit)) return call<T>({ ...req, acceptFee: res.feeUp.fee } as Request);
+      throw new Error('cancelled: the network fee went up and you chose not to pay it');
+    }
+    // The action needs a seed that is still sealed (another seed's account): ask for the password once.
+    if (res.needPassword && !('password' in req && (req as { password?: string }).password)) {
+      const password = await askPassword();
+      if (password) return call<T>({ ...req, password } as Request, opts);
+      throw new Error('cancelled');
+    }
+    throw new Error(res.error);
+  }
   return res.data;
+}
+
+const FEE_UP_TYPES = new Set<Request['type']>(['confirmSend', 'confirmSwap', 'confirmMarket', 'confirmNftSend', 'createVault', 'rotationConfirm', 'dappDecide', 'mintDemoNft']);
+
+const xlm = (stroops: string) => {
+  const s = BigInt(stroops);
+  return `${s / 10_000_000n}.${(s % 10_000_000n).toString().padStart(7, '0')}`;
+};
+
+/** A small password dialog over the page. Resolves the password, or null when cancelled. */
+function askPassword(): Promise<string | null> {
+  return new Promise((resolve) => {
+    const wrap = document.createElement('div');
+    wrap.setAttribute('role', 'dialog');
+    wrap.setAttribute('aria-modal', 'true');
+    wrap.className = 'fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4';
+    const form = document.createElement('form');
+    form.className = 'flex w-full max-w-sm flex-col gap-3 rounded-2xl border border-line bg-card p-5 text-ink';
+    const title = document.createElement('p');
+    title.className = 'text-[15px] font-semibold';
+    title.textContent = 'Enter your wallet password';
+    const body = document.createElement('p');
+    body.className = 'text-[13px] text-soft';
+    body.textContent = 'Only the account in use stays open while STEQ is unlocked. To use this account, STEQ opens its seed with your password.';
+    const input = document.createElement('input');
+    input.type = 'password';
+    input.autocomplete = 'current-password';
+    input.setAttribute('aria-label', 'Wallet password');
+    input.className = 'min-h-10 w-full rounded-xl border border-line bg-bg px-3 text-[14px] text-ink outline-none focus:border-accent';
+    const row = document.createElement('div');
+    row.className = 'flex gap-2 pt-1';
+    const done = (v: string | null) => {
+      wrap.remove();
+      resolve(v);
+    };
+    const cancel = document.createElement('button');
+    cancel.type = 'button';
+    cancel.textContent = 'Cancel';
+    cancel.className = 'min-h-10 flex-1 rounded-xl border border-line px-3 text-sm text-ink';
+    cancel.onclick = () => done(null);
+    const ok = document.createElement('button');
+    ok.type = 'submit';
+    ok.textContent = 'Unlock account';
+    ok.className = 'min-h-10 flex-1 rounded-xl bg-accent px-3 text-sm font-semibold text-bg';
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      if (input.value) done(input.value);
+    };
+    row.append(cancel, ok);
+    form.append(title, body, input, row);
+    wrap.append(form);
+    document.body.append(wrap);
+    input.focus();
+  });
+}
+
+/** A small dialog over the page: the fee went up, pay it or cancel. Resolves true to pay. */
+function askFeeUp(fee: string, limit: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const wrap = document.createElement('div');
+    wrap.setAttribute('role', 'dialog');
+    wrap.setAttribute('aria-modal', 'true');
+    wrap.className = 'fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4';
+    const box = document.createElement('div');
+    box.className = 'flex w-full max-w-sm flex-col gap-3 rounded-2xl border border-line bg-card p-5 text-ink';
+    const title = document.createElement('p');
+    title.className = 'text-[15px] font-semibold';
+    title.textContent = 'The network fee went up';
+    const body = document.createElement('p');
+    body.className = 'text-[13px] text-soft';
+    body.textContent = `Nothing was sent. You approved a network fee of up to ${xlm(limit)} XLM; the network now needs up to ${xlm(fee)} XLM. Your courier pays it, and the actual fee is usually lower. Send anyway?`;
+    const row = document.createElement('div');
+    row.className = 'flex gap-2 pt-1';
+    const mk = (label: string, primary: boolean, value: boolean) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = label;
+      b.className = primary
+        ? 'min-h-10 flex-1 rounded-xl bg-accent px-3 text-sm font-semibold text-bg'
+        : 'min-h-10 flex-1 rounded-xl border border-line px-3 text-sm text-ink';
+      b.onclick = () => {
+        wrap.remove();
+        resolve(value);
+      };
+      return b;
+    };
+    row.append(mk('Cancel', false, false), mk(`Pay up to ${xlm(fee)} XLM`, true, true));
+    box.append(title, body, row);
+    wrap.append(box);
+    document.body.append(wrap);
+    (row.lastChild as HTMLButtonElement).focus();
+  });
 }

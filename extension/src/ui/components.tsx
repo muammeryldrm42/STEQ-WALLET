@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import QRCode from 'qrcode';
+import { call } from '../lib/messages';
 
 export function Logo({ size = 28 }: { size?: number }) {
   return (
@@ -183,11 +184,19 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   );
 }
 
-export function TxLink({ explorer, hash, label = 'View on explorer' }: { explorer: string; hash: string; label?: string }) {
+export function TxLink({ explorer, hash, label = 'View on explorer', noFee = false }: { explorer: string; hash: string; label?: string; noFee?: boolean }) {
+  const [fee, setFee] = useState<string | null>(null);
+  useEffect(() => {
+    if (noFee) return;
+    call<string | null>({ type: 'txFee', hash }).then(setFee, () => setFee(null));
+  }, [hash, noFee]);
   return (
-    <a href={`${explorer}/tx/${hash}`} target="_blank" rel="noreferrer" className="text-[12.5px] font-semibold text-accent hover:underline">
-      {label}
-    </a>
+    <span className="inline-flex flex-col items-center gap-0.5">
+      <a href={`${explorer}/tx/${hash}`} target="_blank" rel="noreferrer" className="text-[12.5px] font-semibold text-accent hover:underline">
+        {label}
+      </a>
+      {fee && <span className="text-[11.5px] text-mute">Network fee paid: {fee} XLM</span>}
+    </span>
   );
 }
 

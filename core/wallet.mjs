@@ -16,6 +16,7 @@ import {
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { newTx, sendAndWait } from './network.mjs';
+import { marginResourceFee, maxNetworkFee, FeeTooHighError, DEFAULT_FEE_CAP_STROOPS } from './fees.mjs';
 import { signVaultEntries, decodeInvocation, entryAddress, SIGNATURE_TTL_LEDGERS } from './steq-core.mjs';
 
 /** XLM kept on the courier: base reserve, a trustline reserve, fees, and enough to fund a new courier on rotation. */
@@ -231,24 +232,37 @@ async function withResourceMargin(server, tx) {
     Math.ceil(r.diskReadBytes * 1.2) + 256,
     Math.ceil(r.writeBytes * 1.3) + 256,
   );
-  const fee = (BigInt(sim.minResourceFee ?? 0) * 14n) / 10n + 10000n;
+  const fee = marginResourceFee(sim.minResourceFee);
   sim.transactionData.setResourceFee(fee);
   sim.minResourceFee = fee.toString();
   return rpc.assembleTransaction(tx, sim).build();
 }
 
-export async function courierSubmit(server, cfg, courier, op, { classic = false } = {}) {
+/** Refuses a transaction whose fee ceiling is above `maxFee` (or the default cap). */
+function checkFee(tx, maxFee) {
+  const fee = BigInt(tx.fee);
+  const limit = maxFee === undefined || maxFee === null ? DEFAULT_FEE_CAP_STROOPS : BigInt(maxFee);
+  if (fee > limit) throw new FeeTooHighError(fee, limit);
+}
+
+/**
+ * Builds, signs and sends a courier transaction. `maxFee` (stroops) is the most the
+ * user approved; without it a 10 XLM ceiling applies. If the transaction would allow
+ * a higher fee, nothing is signed and FeeTooHighError says what it would cost now.
+ */
+export async function courierSubmit(server, cfg, courier, op, { classic = false, maxFee } = {}) {
   const account = await server.getAccount(courier.publicKey());
   const tx = newTx(account, cfg).addOperation(op).build();
   // Soroban operations need simulation for footprint and resource fees;
   // classic operations (trustlines) are sent as they are.
   const ready = classic ? tx : await withResourceMargin(server, tx);
+  checkFee(ready, maxFee);
   ready.sign(courier);
   return sendAndWait(server, ready);
 }
 
 /** Deploys the vault for `publicKey` through the factory, paid by the courier. */
-export async function deployVault(server, cfg, courier, factory, publicKey) {
+export async function deployVault(server, cfg, courier, factory, publicKey, { maxFee } = {}) {
   const { hash, result } = await courierSubmit(
     server,
     cfg,
@@ -258,6 +272,7 @@ export async function deployVault(server, cfg, courier, factory, publicKey) {
       function: 'deploy',
       args: [nativeToScVal(publicKey, { type: 'bytes' })],
     }),
+    { maxFee },
   );
   return { hash, vault: scValToNative(result.returnValue) };
 }
@@ -302,7 +317,7 @@ export async function prepareVaultRotate(server, cfg, { courierPub, vault, newPu
     hostFnXdr: draft.operations[0].func.toXdr('base64'),
     authXdr: sim.result.auth.map((e) => e.toXdr('base64')),
     calls: vaultEntries.map((e) => decodeInvocation(e.rootInvocation)),
-    feeStroops: BigInt(sim.minResourceFee ?? 0) + 100n,
+    feeStroops: maxNetworkFee(sim.minResourceFee),
   };
 }
 
@@ -331,7 +346,7 @@ export async function prepareVaultTransfer(server, cfg, { courierPub, vault, sac
     hostFnXdr: draft.operations[0].func.toXdr('base64'),
     authXdr: sim.result.auth.map((e) => e.toXdr('base64')),
     calls: vaultEntries.map((e) => decodeInvocation(e.rootInvocation)),
-    feeStroops: BigInt(sim.minResourceFee ?? 0) + 100n,
+    feeStroops: maxNetworkFee(sim.minResourceFee),
   };
 }
 
@@ -371,13 +386,13 @@ async function refreshMinuteBoundAuth(server, cfg, courierPub, hostFnXdr, entrie
 }
 
 /** Signs the vault's authorization with ML-DSA-87 and submits through the courier. */
-export async function sendPreparedVaultTx(server, cfg, { courier, vault, mlDsaSecret, hostFnXdr, authXdr }) {
+export async function sendPreparedVaultTx(server, cfg, { courier, vault, mlDsaSecret, hostFnXdr, authXdr, maxFee }) {
   let entries = authXdr.map((b) => xdr.SorobanAuthorizationEntry.fromXdr(b, 'base64'));
   entries = await refreshMinuteBoundAuth(server, cfg, courier.publicKey(), hostFnXdr, entries);
   const latest = await server.getLatestLedger();
   const signed = await signVaultEntries(entries, vault, mlDsaSecret, latest.sequence + SIGNATURE_TTL_LEDGERS, cfg.passphrase);
   const func = xdr.HostFunction.fromXdr(hostFnXdr, 'base64');
-  return courierSubmit(server, cfg, courier, Operation.invokeHostFunction({ func, auth: signed }));
+  return courierSubmit(server, cfg, courier, Operation.invokeHostFunction({ func, auth: signed }), { maxFee });
 }
 
 /**
@@ -411,7 +426,7 @@ export async function prepareDappCall(server, cfg, { courierPub, vault, func }) 
     hostFnXdr: func.toXdr('base64'),
     authXdr: entries.map((e) => e.toXdr('base64')),
     calls,
-    feeStroops: BigInt(sim.minResourceFee ?? 0) + 100n,
+    feeStroops: maxNetworkFee(sim.minResourceFee),
   };
 }
 
@@ -421,14 +436,16 @@ export function touchesContract(decoded, contract) {
 }
 
 /** Signs the vault entries and returns the courier-signed transaction XDR without sending it. */
-export async function signVaultTxXdr(server, cfg, { courier, vault, mlDsaSecret, hostFnXdr, authXdr }) {
+export async function signVaultTxXdr(server, cfg, { courier, vault, mlDsaSecret, hostFnXdr, authXdr, maxFee }) {
   const entries = authXdr.map((b) => xdr.SorobanAuthorizationEntry.fromXdr(b, 'base64'));
   const latest = await server.getLatestLedger();
   const signed = await signVaultEntries(entries, vault, mlDsaSecret, latest.sequence + SIGNATURE_TTL_LEDGERS, cfg.passphrase);
   const func = xdr.HostFunction.fromXdr(hostFnXdr, 'base64');
   const account = await server.getAccount(courier.publicKey());
   const tx = newTx(account, cfg).addOperation(Operation.invokeHostFunction({ func, auth: signed })).build();
-  const ready = await server.prepareTransaction(tx);
+  // same fee policy as the wallet's own transactions, and the same ceiling check
+  const ready = await withResourceMargin(server, tx);
+  checkFee(ready, maxFee);
   ready.sign(courier);
   return ready.toXDR();
 }
@@ -955,7 +972,7 @@ export async function prepareVaultSwap(server, cfg, { courierPub, vault, fromSac
     hostFnXdr: draft.operations[0].func.toXdr('base64'),
     authXdr: sim.result.auth.map((e) => e.toXdr('base64')),
     calls: vaultEntries.map((e) => decodeInvocation(e.rootInvocation)),
-    feeStroops: BigInt(sim.minResourceFee ?? 0) + 100n,
+    feeStroops: maxNetworkFee(sim.minResourceFee),
   };
 }
 
@@ -1206,7 +1223,10 @@ export async function nftCollection(server, cfg, contract, owner, hintIds = []) 
   let enumerable = want > 0;
   for (let i = 0; i < want && enumerable; i++) {
     try {
-      ids.push(Number(await readCall(server, cfg, contract, 'get_owner_token_id', [ownerVal, nativeToScVal(i, { type: 'u32' })])));
+      const id = await readCall(server, cfg, contract, 'get_owner_token_id', [ownerVal, nativeToScVal(i, { type: 'u32' })]);
+      // readCall gives undefined when the contract has no such function
+      if (id === undefined || !Number.isInteger(Number(id))) enumerable = false;
+      else ids.push(Number(id));
     } catch {
       enumerable = false;
     }

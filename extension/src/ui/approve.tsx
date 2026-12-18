@@ -92,7 +92,7 @@ function Approve({ id }: { id: string }) {
               ) : (
                 <span className="text-[13px] text-soft">Nothing (no vault authorization needed).</span>
               )}
-              {preview.feeXlm && <span className="text-xs text-mute">Network fee, paid by your courier: {preview.feeXlm} XLM</span>}
+              {preview.feeXlm && <span className="text-xs text-mute">Maximum network fee, paid by your courier: {preview.feeXlm} XLM (the actual fee is usually lower)</span>}
               {preview.validForMin !== undefined && <span className="text-xs text-mute">Valid for about {preview.validForMin} minutes</span>}
             </div>
           )}

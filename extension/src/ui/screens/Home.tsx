@@ -196,9 +196,9 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
     }
   };
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (passive = false) => {
     try {
-      setOverview(await call<Overview>({ type: 'overview' }));
+      setOverview(await call<Overview>({ type: 'overview' }, { passive }));
       setError(null);
     } catch (e) {
       const msg = (e as Error).message;
@@ -209,7 +209,8 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
 
   useEffect(() => {
     void load();
-    const t = setInterval(() => document.visibilityState === 'visible' && void load(), 20_000);
+    // automatic refresh: passive, so it does not count as activity for auto-lock
+    const t = setInterval(() => document.visibilityState === 'visible' && void load(true), 20_000);
     return () => clearInterval(t);
   }, [load, state.network, state.accountId, refreshKey]);
 

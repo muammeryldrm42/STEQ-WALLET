@@ -198,7 +198,7 @@ export function TokenDetail({
                     </span>
                     <span className="text-[11.5px] text-mute">{new Date(it.at).toLocaleString()}</span>
                   </div>
-                  <TxLink explorer={explorer} hash={it.hash} label="View" />
+                  <TxLink explorer={explorer} hash={it.hash} label="View" noFee />
                 </li>
               ))}
             </ul>

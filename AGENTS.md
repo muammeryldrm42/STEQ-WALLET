@@ -18,7 +18,7 @@ No API keys, secrets or environment variables are needed for anything below exce
 
 ```bash
 npm ci
-npm test               # 11 JS tests: keys, SEP-0005 vectors, ML-DSA-87 derivation, encrypted key store
+npm test               # 23 JS tests: keys, SEP-0005 vectors, ML-DSA-87 derivation, encrypted key store, marketplace auth check, fee policy
 npm run e2e:testnet    # live testnet: deploy a vault, ML-DSA-87 transfer, replay and forged-key refusals, Soroswap swap
 npm run e2e:dapp       # live testnet: SEP-43 signTransaction, signAuthEntry, signMessage and the refusals
 npm run e2e:nft        # live testnet: free-mint STEQ Genesis NFTs into a vault (ML-DSA-87), read, discover, send one

@@ -271,7 +271,7 @@ export function Swap({
             <Row label="Route">
               {preview.venue ?? 'Soroswap'}{preview.route && preview.route.length ? `: ${preview.route.join(' → ')}` : ''} ({network})
             </Row>
-            <Row label="Network fee (courier)">{preview.feeXlm} XLM</Row>
+            <Row label="Max network fee (courier)">{preview.feeXlm} XLM · usually lower</Row>
           </div>
           {preview.oracle?.feeds && (
             <details className="rounded-xl border border-line p-3 text-[13px]">

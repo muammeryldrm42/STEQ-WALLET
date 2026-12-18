@@ -151,6 +151,32 @@ export function signVaultMessage(message, secretKey) {
   return ml_dsa87.sign(sha256(buf), secretKey, { context: SIGNING_CONTEXT });
 }
 
+/**
+ * True when the decoded authorization trees are exactly the expected ones: same
+ * contracts, functions and arguments, and no extra calls at any depth. A sub-call
+ * marked `optional` may be missing (some NFT contracts ask the owner to authorize
+ * a transfer, others do not). Used where STEQ itself builds the call, so a
+ * malicious contract reached during simulation (for example a fake NFT) cannot
+ * slip an extra transfer out of the vault into what gets signed.
+ */
+export function matchesExpectedCalls(actual, expected) {
+  const same = (a, e) =>
+    a.contract === e.contract &&
+    a.fn === e.fn &&
+    a.args.length === e.args.length &&
+    a.args.every((x, i) => String(x) === String(e.args[i])) &&
+    subsMatch(a.subs, e.subs ?? []);
+  const subsMatch = (subs, exp) => {
+    let j = 0;
+    for (const e of exp) {
+      if (j < subs.length && same(subs[j], e)) j++;
+      else if (!e.optional) return false;
+    }
+    return j === subs.length;
+  };
+  return actual.length === expected.length && actual.every((a, i) => same(a, expected[i]));
+}
+
 /** Verifies a signature made by signVaultMessage. */
 export function verifyVaultMessage(message, signature, publicKey) {
   const bytes = typeof message === 'string' ? utf8ToBytes(message) : message;

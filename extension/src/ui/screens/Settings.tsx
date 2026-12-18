@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { call, type NetworkName, type Overview, type WalletState } from '../../lib/messages';
 import { FACTORY } from '../../lib/config';
 import { AddressText, Button, CopyButton, ErrorNote, Field, inputClass, Modal, short, WarnNote } from '../components';
@@ -6,6 +6,8 @@ import { AddressBook } from './AddressBook';
 import { ConnectedSites } from './ConnectedSites';
 
 const REPO_URL = 'https://github.com/muammeryldrm42/STEQ-WALLET';
+/** How long revealed recovery words stay on screen. */
+const SEED_SHOW_S = 30;
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -34,6 +36,52 @@ export function Settings({
   const [note, setNote] = useState<string | null>(null);
   const [revealPw, setRevealPw] = useState('');
   const [seed, setSeed] = useState<string | null>(null);
+  const [seedLeft, setSeedLeft] = useState(0);
+  // Bumped whenever the words are hidden, so a reveal still in flight is thrown away.
+  const revealRun = useRef(0);
+
+  // Shown words hide by themselves: after 30 s, when the window loses focus or is
+  // hidden, when the wallet locks, or when the account or network changes. Closing
+  // Settings drops them too. Seeing them again needs the password again.
+  useEffect(() => {
+    if (!seed) return;
+    const hide = () => {
+      revealRun.current++;
+      setSeed(null);
+      setRevealPw('');
+    };
+    const started = Date.now();
+    setSeedLeft(SEED_SHOW_S);
+    const tick = window.setInterval(() => {
+      const left = SEED_SHOW_S - Math.floor((Date.now() - started) / 1000);
+      if (left <= 0) hide();
+      else setSeedLeft(left);
+    }, 500);
+    const onVisibility = () => document.hidden && hide();
+    const onStorage = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (area === 'session') return hide(); // locked
+      const m = changes.meta;
+      const was = m?.oldValue as { activeAccount?: string; network?: string } | undefined;
+      const now = m?.newValue as { activeAccount?: string; network?: string } | undefined;
+      if (m && (was?.activeAccount !== now?.activeAccount || was?.network !== now?.network)) hide();
+    };
+    // The side panel stays visible when the user switches tabs or windows, so listen for those too.
+    const onTab = () => hide();
+    const onWindow = (id: number) => id !== chrome.windows?.WINDOW_ID_NONE && hide();
+    window.addEventListener('blur', hide);
+    document.addEventListener('visibilitychange', onVisibility);
+    chrome.storage.onChanged.addListener(onStorage);
+    chrome.tabs?.onActivated?.addListener(onTab);
+    chrome.windows?.onFocusChanged?.addListener(onWindow);
+    return () => {
+      window.clearInterval(tick);
+      window.removeEventListener('blur', hide);
+      document.removeEventListener('visibilitychange', onVisibility);
+      chrome.storage.onChanged.removeListener(onStorage);
+      chrome.tabs?.onActivated?.removeListener(onTab);
+      chrome.windows?.onFocusChanged?.removeListener(onWindow);
+    };
+  }, [seed]);
   const [resetPw, setResetPw] = useState('');
   const [resetWord, setResetWord] = useState('');
   const [autoLock, setAutoLock] = useState(state.autoLockMin);
@@ -75,7 +123,14 @@ export function Settings({
               <>
                 <p className="rounded-xl bg-bg p-3 text-[13px] leading-relaxed break-words">{seed}</p>
                 <p className="text-xs text-mute">Anyone with these words controls the vault and the courier. Never type them into a website.</p>
-                <Button variant="secondary" onClick={() => setSeed(null)}>
+                <p className="text-xs text-mute">Hides in {seedLeft} s, or as soon as you leave this window.</p>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    revealRun.current++;
+                    setSeed(null);
+                  }}
+                >
                   Hide
                 </Button>
               </>
@@ -85,10 +140,13 @@ export function Settings({
                 onSubmit={async (e) => {
                   e.preventDefault();
                   setError(null);
+                  const run = ++revealRun.current;
                   try {
-                    setSeed(await call<string>({ type: 'revealSeed', password: revealPw }));
-                  } catch {
-                    setError('Wrong password.');
+                    const words = await call<string>({ type: 'revealSeed', password: revealPw });
+                    if (run === revealRun.current) setSeed(words);
+                  } catch (err) {
+                    const m = (err as Error).message;
+                    setError(m === 'wrong password' ? 'Wrong password.' : m);
                   } finally {
                     setRevealPw('');
                   }

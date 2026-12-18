@@ -40,6 +40,7 @@ export function Market({ explorer, network }: { explorer: string; network: strin
   const [open, setOpen] = useState<MarketListing | null>(null);
   const [pay, setPay] = useState<'all' | string>('all');
   const [scope, setScope] = useState<'steq' | 'all'>('steq');
+  const [showSpam, setShowSpam] = useState(false);
 
   const load = () =>
     call<MarketData>({ type: 'market' }).then(
@@ -72,9 +73,10 @@ export function Market({ explorer, network }: { explorer: string; network: strin
     );
   if (!data.market) return <p className="py-16 text-center text-mute">The marketplace is not deployed on {network} yet.</p>;
 
-  const inScope = <T extends { known: boolean }>(x: T) => scope === 'all' || x.known;
+  const inScope = <T extends { known: boolean; spam?: string | null }>(x: T) => !x.spam && (scope === 'all' || x.known);
   const listings = data.listings.filter((l) => inScope(l) && (pay === 'all' || l.payCode === pay));
   const collections = data.collections.filter(inScope);
+  const spamListings = data.listings.filter((l) => l.spam);
   const featured = [...collections].sort((a, b) => b.listed + b.sales - (a.listed + a.sales)).slice(0, 4);
 
   return (
@@ -176,6 +178,18 @@ export function Market({ explorer, network }: { explorer: string; network: strin
             <ListingGrid listings={listings} onOpen={setOpen} empty="Nothing is listed yet. List one of your NFTs from the Sell tab." />
             {data.total > data.shown && <p className="text-xs text-mute">Showing {data.shown} of {data.total} active listings. STEQ collections are loaded from their own index (up to 1,000 listings each).</p>}
           </section>
+          {spamListings.length > 0 && (
+            <section className="flex flex-col gap-3 rounded-2xl border border-bad/30 p-4">
+              <button type="button" className="flex items-center justify-between text-left" onClick={() => setShowSpam((v) => !v)}>
+                <span className="font-display text-lg font-semibold text-bad">Spam listings ({spamListings.length})</span>
+                <span className="text-xs text-mute">{showSpam ? 'Hide' : 'Show'}</span>
+              </button>
+              <p className="text-[12px] text-mute">
+                These collections look like scams: fakes that use the STEQ name, or NFTs that try to take a hidden payment when they are delivered. STEQ refuses to sign a purchase that asks for more than the price.
+              </p>
+              {showSpam && <ListingGrid listings={spamListings} onOpen={setOpen} empty="" />}
+            </section>
+          )}
         </>
       )}
 
@@ -325,7 +339,7 @@ function Review({ act, explorer, done }: { act: ReturnType<typeof useMarketActio
             <span className="text-right break-all text-soft">{d.value}</span>
           </div>
         ))}
-        <span className="mt-1 text-xs text-mute">Network fee (paid by courier): {p.feeXlm} XLM</span>
+        <span className="mt-1 text-xs text-mute">Maximum network fee (paid by courier): {p.feeXlm} XLM · usually lower</span>
       </div>
       <div className="flex flex-col gap-2 rounded-xl border border-line p-3">
         <div className="flex items-center justify-between">
@@ -394,7 +408,11 @@ function ListingModal({ listing, explorer, onClose, onDone }: { listing: MarketL
               <span className="text-mute">Seller</span>
               <span className="font-mono text-soft">{listing.mine ? 'your vault' : short(listing.seller, 6, 6)}</span>
             </div>
-            {!listing.known && <WarnNote>STEQ does not know this collection. Check the contract address before you buy.</WarnNote>}
+            {listing.spam ? (
+              <WarnNote>Likely a scam: {listing.spam} Do not buy it.</WarnNote>
+            ) : (
+              !listing.known && <WarnNote>STEQ does not know this collection. Check the contract address before you buy.</WarnNote>
+            )}
             <ErrorNote error={act.error} />
             {listing.mine ? (
               repricing ? (
@@ -517,7 +535,7 @@ function SellPanel({
   useEffect(() => {
     void load();
   }, [network]);
-  const owned = useMemo(() => (list ? list.collections.flatMap((c) => c.tokens.map((t) => ({ contract: c.contract, name: c.name, tokenId: t.id }))) : []), [list]);
+  const owned = useMemo(() => (list ? list.collections.filter((c) => !c.spam).flatMap((c) => c.tokens.map((t) => ({ contract: c.contract, name: c.name, tokenId: t.id }))) : []), [list]);
 
   return (
     <div className="flex flex-col gap-7">

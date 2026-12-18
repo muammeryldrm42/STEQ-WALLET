@@ -89,6 +89,7 @@ export function Nfts({ explorer, network }: { explorer: string; network: string 
   const [addBusy, setAddBusy] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
   const [open, setOpen] = useState<{ col: NftCollection; id: number; uri: string | null } | null>(null);
+  const [showSpam, setShowSpam] = useState(false);
 
   const load = () =>
     call<NftList>({ type: 'nfts' }).then(
@@ -104,14 +105,17 @@ export function Nfts({ explorer, network }: { explorer: string; network: string 
 
   if (error) return <ErrorNote error={error} />;
   if (!list) return <p className="py-6 text-center text-mute">Loading NFTs…</p>;
-  const total = list.collections.reduce((s, c) => s + c.tokens.length, 0);
+  const clean = list.collections.filter((c) => !c.spam);
+  const spam = list.collections.filter((c) => c.spam && c.tokens.length > 0);
+  const total = clean.reduce((s, c) => s + c.tokens.length, 0);
+  const spamTotal = spam.reduce((s, c) => s + c.tokens.length, 0);
 
   return (
     <div className="flex flex-col gap-5 pt-1">
       {list.scanError && <p className="text-xs text-mute">Could not search the network for new NFTs right now; known collections are shown.</p>}
       {total === 0 && <p className="py-4 text-center text-[13px] text-mute">No NFTs in your vault yet.</p>}
 
-      {list.collections
+      {clean
         .filter((c) => c.tokens.length > 0)
         .map((c) => (
           <section key={c.contract} className="flex flex-col gap-2">
@@ -167,6 +171,35 @@ export function Nfts({ explorer, network }: { explorer: string; network: string 
           </Button>
           <ErrorNote error={mintError} />
           {mintHash && <TxLink explorer={explorer} hash={mintHash} label="Mint transaction" />}
+        </section>
+      )}
+
+      {spamTotal > 0 && (
+        <section className="flex flex-col gap-2 rounded-xl border border-bad/30 p-3">
+          <button type="button" className="flex items-center justify-between text-left" onClick={() => setShowSpam((v) => !v)}>
+            <span className="text-[13px] font-semibold text-bad">Spam NFTs ({spamTotal})</span>
+            <span className="text-xs text-mute">{showSpam ? 'Hide' : 'Show'}</span>
+          </button>
+          <p className="text-[11.5px] text-mute">
+            Anyone can send an NFT to your vault. These look like spam or scams: do not visit links in them, and do not try to sell or send them. STEQ will not sign a transfer that asks for anything more than the NFT itself.
+          </p>
+          {showSpam &&
+            spam.map((c) => (
+              <div key={c.contract} className="flex flex-col gap-2 pt-2">
+                <div className="flex flex-col">
+                  <span className="text-[13px] font-semibold">{c.name}</span>
+                  <a className="font-mono text-[11px] text-mute hover:underline" href={`${explorer}/contract/${c.contract}`} target="_blank" rel="noreferrer">
+                    {short(c.contract, 6, 6)}
+                  </a>
+                  <span className="text-[11.5px] text-bad">{c.spam}</span>
+                </div>
+                <div className="grid grid-cols-3 gap-2">
+                  {c.tokens.map((t) => (
+                    <Tile key={t.id} col={c} id={t.id} uri={t.uri} onOpen={() => setOpen({ col: c, id: t.id, uri: t.uri })} />
+                  ))}
+                </div>
+              </div>
+            ))}
         </section>
       )}
 
@@ -253,6 +286,7 @@ function NftDetail({
   return (
     <Modal title={title} onClose={onClose}>
       <div className="flex flex-col gap-4">
+        {col.spam && <WarnNote>Likely spam or a scam: {col.spam} Do not follow any link or instruction in it.</WarnNote>}
         <NftImage src={resolve(meta?.image)} alt={title} />
         {hash ? (
           <div className="flex flex-col items-center gap-2 py-2 text-center">
@@ -268,7 +302,7 @@ function NftDetail({
               <span className="text-xs text-mute">To</span>
               {preview.contactName && <span className="font-medium text-good">{preview.contactName} (saved contact)</span>}
               <AddressText value={preview.to} />
-              <span className="mt-1 text-xs text-mute">Network fee (paid by courier): {preview.feeXlm} XLM</span>
+              <span className="mt-1 text-xs text-mute">Maximum network fee (paid by courier): {preview.feeXlm} XLM · usually lower</span>
             </div>
             <div className="flex flex-col gap-2 rounded-xl border border-line p-3">
               <div className="flex items-center justify-between">

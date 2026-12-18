@@ -109,7 +109,7 @@ export function RotateKey({ explorer, onClose, onDone }: { explorer: string; onC
                   {preview.oldCourier.slice(0, 5)}…{preview.oldCourier.slice(-4)} → {preview.newCourier.slice(0, 5)}…{preview.newCourier.slice(-4)}
                 </span>
               </div>
-              <span className="mt-1 text-xs text-mute">Network fee (paid by courier): {preview.feeXlm} XLM</span>
+              <span className="mt-1 text-xs text-mute">Maximum network fee (paid by courier): {preview.feeXlm} XLM · usually lower</span>
             </div>
             <div className="flex flex-col gap-2 rounded-xl border border-line p-3">
               <div className="flex items-center justify-between">

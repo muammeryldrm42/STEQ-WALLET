@@ -111,8 +111,10 @@ export function MoveFunds({
             <span className="font-display text-2xl font-semibold">
               {preview.amount} {preview.code}
             </span>
-            <span className="mt-2 text-xs text-mute">Network fee (paid by courier)</span>
-            <span className="text-[13px]">{preview.feeXlm} XLM</span>
+            <span className="mt-2 text-xs text-mute">Maximum network fee (paid by courier)</span>
+            <span className="text-[13px]">
+              {preview.feeXlm} XLM <span className="text-xs text-mute">· the actual fee is usually lower</span>
+            </span>
           </div>
           <div className="flex flex-col gap-2 rounded-xl border border-line p-3">
             <div className="flex items-center justify-between">

@@ -5,23 +5,25 @@
 //
 // Storage:
 //   chrome.storage.local    encrypted seed (Argon2id + AES-GCM), public settings
-//   chrome.storage.session  the seed phrase while unlocked (memory only, never on disk)
+//   chrome.storage.session  the active account's seed phrase while unlocked, encrypted
+//                           with a non-exportable session key kept in IndexedDB (memory only)
 
 // @ts-expect-error JS module without types
 import { generateMnemonic, isValidMnemonic, normalizeMnemonic, seedFromMnemonic, courierKeypair, vaultKeys } from '../../../core/keys.mjs';
 // @ts-expect-error JS module without types
 import { seal, open, MIN_PASSWORD_LENGTH } from '../../../core/crypto-box.mjs';
+import { FeeTooHighError, HIGH_FEE_STROOPS } from '../../../core/fees.mjs';
 // @ts-expect-error JS module without types
-import { connect, friendbot, networkConfig } from '../../../core/network.mjs';
+import { chargedFee, connect, friendbot, networkConfig } from '../../../core/network.mjs';
 // @ts-expect-error JS module without types
 import * as w from '../../../core/wallet.mjs';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { spotUsd } from '../lib/market';
 import type { DappApproval, HistoryItem, NetworkName, Overview, Reply, Request, SendPreview, SwapPreview, WalletState } from '../lib/messages';
 import { COURIER_MIN_XLM, FACTORY } from '../lib/config';
-import { Address, StrKey, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
+import { Address, Keypair, StrKey, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
 // @ts-expect-error JS module without types
-import { decodeInvocation, preimageBody, signVaultMessage, signVaultPreimage } from '../../../core/steq-core.mjs';
+import { decodeInvocation, matchesExpectedCalls, preimageBody, signVaultMessage, signVaultPreimage } from '../../../core/steq-core.mjs';
 
 interface Meta {
   network: NetworkName;
@@ -44,6 +46,8 @@ interface Meta {
   vaultScheme?: string;
   /** ML-DSA-65 vaults remembered from before the switch to ML-DSA-87 (STEQ 0.4), for reference. */
   legacyVaults?: { account: string; network: NetworkName; vault: string }[];
+  /** Public courier addresses last used by each account, so locked seeds can still show balances. */
+  courierOf?: Record<string, Partial<Record<NetworkName, string>>>;
 }
 
 interface Contact {
@@ -134,26 +138,143 @@ async function hasWallet(): Promise<boolean> {
   return Boolean(keystore);
 }
 
-// The unlocked phrase lives in session storage (RAM only) so the service
-// worker can restart without forcing a new unlock. A cached copy of the
-// derived seed is kept in this worker's memory.
+// The unlocked session survives service worker restarts without a new unlock (see
+// below). A cached copy of the derived seed is kept in this worker's memory and is
+// overwritten with zeros when it is no longer needed.
 const cachedSeeds = new Map<string, Uint8Array>();
 
-async function unlockedPhrase(): Promise<string | null> {
-  const { phrase } = await chrome.storage.session.get('phrase');
-  return phrase ?? null;
+// ---------- the unlocked session ----------
+//
+// While the wallet is unlocked, the recovery words of the account in use stay in
+// chrome.storage.session (memory only, extension pages only), but never as plain
+// text: they are encrypted with AES-256-GCM under a key that is made at unlock,
+// cannot be exported, and is kept in IndexedDB. Only the seed of the active account
+// is decrypted; other imported seeds stay in their password-sealed key stores until
+// the password is entered again. Locking deletes the key, the session and the
+// derived seeds (overwritten with zeros first). This shortens how long recovery
+// words exist in usable form; code running inside the extension could still use
+// the session, so it is an extra layer, not a wall.
+
+const SESSION_DB = 'steq-session';
+let sessionKeyMemo: CryptoKey | null = null;
+
+function sessionDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const r = indexedDB.open(SESSION_DB, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore('k');
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+}
+
+async function idb<T>(mode: IDBTransactionMode, op: (s: IDBObjectStore) => IDBRequest): Promise<T> {
+  const db = await sessionDb();
+  try {
+    return await new Promise<T>((resolve, reject) => {
+      const req = op(db.transaction('k', mode).objectStore('k'));
+      req.onsuccess = () => resolve(req.result as T);
+      req.onerror = () => reject(req.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+/** The session key, or a fresh one with `fresh` (made at unlock, replacing any old one). */
+async function sessionKey(fresh = false): Promise<CryptoKey | null> {
+  if (fresh) {
+    const key = await crypto.subtle.generateKey({ name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+    await idb('readwrite', (s) => s.put(key, 'session'));
+    sessionKeyMemo = key;
+    return key;
+  }
+  if (!sessionKeyMemo) sessionKeyMemo = (await idb<CryptoKey | undefined>('readonly', (s) => s.get('session'))) ?? null;
+  return sessionKeyMemo;
+}
+
+type Sealed = Record<string, { iv: string; ct: string }>;
+const toB64 = (u: Uint8Array) => btoa(String.fromCharCode(...u));
+const fromB64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+
+async function sealedPhrases(): Promise<Sealed> {
+  return (((await chrome.storage.session.get('sealed')).sealed as Sealed | undefined) ?? {}) as Sealed;
+}
+
+/** Keeps `phrase` for this session, encrypted with the session key. */
+async function storePhrase(seedId: string, phrase: string) {
+  const key = await sessionKey();
+  if (!key) throw new Error('wallet is locked');
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(phrase)));
+  await chrome.storage.session.set({ sealed: { ...(await sealedPhrases()), [seedId]: { iv: toB64(iv), ct: toB64(ct) } } });
+}
+
+/** The phrase of `seedId` if it is open in this session, else null. */
+async function readPhrase(seedId: string): Promise<string | null> {
+  const box = (await sealedPhrases())[seedId];
+  const key = box && (await sessionKey());
+  if (!box || !key) return null;
+  try {
+    return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64(box.iv) }, key, fromB64(box.ct)));
+  } catch {
+    return null;
+  }
+}
+
+async function isUnlocked(): Promise<boolean> {
+  return Boolean((await chrome.storage.session.get('unlocked')).unlocked) && Boolean(await sessionKey());
+}
+
+/** Starts an unlocked session holding only `seedId`'s phrase. */
+async function startSession(seedId: string, phrase: string) {
+  forgetSeeds();
+  await chrome.storage.session.clear();
+  await sessionKey(true);
+  await storePhrase(seedId, phrase);
+  await chrome.storage.session.set({ unlocked: true });
+}
+
+/** Overwrites derived seeds with zeros and forgets them (all, or all but `keep`). */
+function forgetSeeds(keep: string[] = []) {
+  for (const [id, s] of cachedSeeds) {
+    if (keep.includes(id)) continue;
+    s.fill(0);
+    cachedSeeds.delete(id);
+  }
+}
+
+/** Keeps only these seeds open: the rest go back to their sealed key stores. */
+async function keepOnlySeeds(seedIds: string[]) {
+  const sealed = await sealedPhrases();
+  const kept: Sealed = {};
+  for (const id of seedIds) if (sealed[id]) kept[id] = sealed[id];
+  await chrome.storage.session.set({ sealed: kept });
+  forgetSeeds(seedIds);
+}
+
+/** Thrown when an action needs a seed that is not open: the UI asks for the password and retries. */
+class PasswordNeededError extends Error {
+  constructor() {
+    super('enter your wallet password to use this account');
+    this.name = 'PasswordNeededError';
+  }
+}
+
+/** Opens one seed with the wallet password (attempt-limited like the lock screen). */
+async function unlockSeed(seedId: string, password: string): Promise<string> {
+  const { keystore, extraKeystores } = await chrome.storage.local.get(['keystore', 'extraKeystores']);
+  const primary = await checkPassword(keystore, password);
+  if (seedId === PRIMARY) return primary;
+  const box = ((extraKeystores ?? {}) as Record<string, unknown>)[seedId];
+  if (!box) throw new Error('this account\'s seed is missing');
+  return (await open(box, password)) as string;
 }
 
 async function phraseFor(seedId: string): Promise<string> {
-  if (seedId === PRIMARY) {
-    const phrase = await unlockedPhrase();
-    if (!phrase) throw new Error('wallet is locked');
-    return phrase;
-  }
-  const { phrases } = await chrome.storage.session.get('phrases');
-  const phrase = (phrases as Record<string, string> | undefined)?.[seedId];
-  if (!phrase) throw new Error('wallet is locked');
-  return phrase;
+  const phrase = await readPhrase(seedId);
+  if (phrase) return phrase;
+  if (await isUnlocked()) throw new PasswordNeededError();
+  throw new Error('wallet is locked');
 }
 
 async function seedFor(seedId: string): Promise<Uint8Array> {
@@ -175,27 +296,19 @@ async function courierAt(i: number) {
   return courierKeypair(await seedFor(acct.seedId), acct.index * COURIER_STRIDE + i);
 }
 
-/** Decrypts imported seeds into session storage after the main password check. */
-async function unlockExtras(password: string) {
-  const { extraKeystores } = await chrome.storage.local.get('extraKeystores');
-  const phrases: Record<string, string> = {};
-  for (const [id, box] of Object.entries((extraKeystores ?? {}) as Record<string, unknown>)) {
-    phrases[id] = await open(box, password);
-  }
-  await chrome.storage.session.set({ phrases });
-}
-
 async function lock() {
-  cachedSeeds.clear();
+  forgetSeeds();
   pending.clear();
   rotations.clear();
+  sessionKeyMemo = null;
   await chrome.storage.session.clear();
+  await idb('readwrite', (s) => s.delete('session')).catch(() => undefined);
   await chrome.alarms.clear('autolock');
 }
 
 async function touch() {
   const meta = await getMeta();
-  if (await unlockedPhrase()) {
+  if (await isUnlocked()) {
     await chrome.alarms.create('autolock', { delayInMinutes: meta.autoLockMin });
   }
 }
@@ -220,6 +333,11 @@ async function keysFor(network: NetworkName) {
   const s = await seedFor(acct.seedId);
   const courier = courierKeypair(s, acct.index * COURIER_STRIDE + meta.courierIndex[network]);
   const vk = vaultKeys(s, acct.index) as { publicKey: Uint8Array; secretKey: Uint8Array };
+  // remember the public courier address, so the account list can show it while this seed is sealed
+  const pub = courier.publicKey() as string;
+  if (meta.courierOf?.[acct.id]?.[network] !== pub) {
+    await setMeta({ courierOf: { ...(meta.courierOf ?? {}), [acct.id]: { ...(meta.courierOf?.[acct.id] ?? {}), [network]: pub } } });
+  }
   return { meta, courier, vk };
 }
 
@@ -266,6 +384,8 @@ async function directoryVault(network: NetworkName, publicKey: Uint8Array): Prom
 }
 
 async function pushHistory(network: NetworkName, item: HistoryItem) {
+  const charged = item.fee === undefined && item.hash ? chargedFee(item.hash) : null;
+  if (charged !== null) item = { ...item, fee: fmt(charged) };
   const meta = await getMeta();
   const list = [item, ...meta.history[network]].slice(0, 200);
   await setMeta({ history: { ...meta.history, [network]: list } });
@@ -367,6 +487,8 @@ interface Pending {
   hostFnXdr: string;
   authXdr: string[];
   createdAt: number;
+  /** the maximum network fee shown in the preview and approved by the user (stroops) */
+  maxFee: bigint;
 }
 const pending = new Map<string, Pending>();
 const short = (s: string) => `${s.slice(0, 4)}…${s.slice(-4)}`;
@@ -526,7 +648,7 @@ interface DappRequest {
   resolve: (v: unknown) => void;
   reject: (e: DappError) => void;
   /** set by dappPrepare, used by dappDecide */
-  prepared?: { hostFnXdr?: string; authXdr?: string[]; preimageXdr?: string; message?: string; summary?: string };
+  prepared?: { hostFnXdr?: string; authXdr?: string[]; preimageXdr?: string; message?: string; summary?: string; maxFee?: bigint };
 }
 const dappRequests = new Map<string, DappRequest>();
 const DAPP_TTL_MS = 5 * 60_000;
@@ -558,6 +680,137 @@ chrome.windows.onRemoved.addListener((windowId) => {
     }
   }
 });
+
+/**
+ * Checks the wallet password with the same attempt limit as unlocking, so a
+ * screen that asks for the password (show words, key change, reset...) cannot be
+ * used to guess it faster than the lock screen.
+ */
+async function checkPassword(box: unknown, password: string): Promise<string> {
+  const meta = await getMeta();
+  if (meta.failed.until > Date.now()) {
+    throw new Error(`too many attempts, try again in ${Math.ceil((meta.failed.until - Date.now()) / 1000)} s`);
+  }
+  try {
+    const plain = (await open(box, password)) as string;
+    if (meta.failed.count) await setMeta({ failed: { count: 0, until: 0 } });
+    return plain;
+  } catch (e) {
+    const count = meta.failed.count + 1;
+    const until = count >= 5 ? Date.now() + 30_000 * 2 ** Math.min(count - 5, 6) : 0;
+    await setMeta({ failed: { count, until } });
+    throw e;
+  }
+}
+
+/**
+ * Why an NFT collection that is not one of STEQ's own looks like spam, or null.
+ * Anyone can send an NFT to any address, so the wallet checks what arrives:
+ * - a name that uses the STEQ brand, from a contract that is not STEQ's;
+ * - a transfer that asks the vault to authorize more than the transfer itself
+ *   (found by simulating a send to a random address), the trick used to slip a
+ *   hidden payment into "send this NFT". Sending such an NFT is refused anyway.
+ * Results are kept for 6 hours per contract.
+ */
+const SPAM_TTL_MS = 6 * 60 * 60_000;
+async function spamCheck(
+  network: NetworkName,
+  server: unknown,
+  cfg: unknown,
+  vault: string,
+  col: { contract: string; name: string; tokens: { id: number }[] },
+): Promise<string | null> {
+  if (/steq/i.test(col.name ?? '')) return `Uses the STEQ name but is not a STEQ collection.`;
+  const key = `nftspam:${network}:${col.contract}`;
+  const cached = (await chrome.storage.local.get(key))[key] as { reason: string | null; at: number } | undefined;
+  if (cached && Date.now() - cached.at < SPAM_TTL_MS) return cached.reason;
+  const tokenId = col.tokens[0]?.id;
+  if (tokenId === undefined) return null;
+  let reason: string | null = null;
+  try {
+    const { courier } = await keysFor(network);
+    const probe = Keypair.random().publicKey();
+    const func = w.nftCall(col.contract, 'transfer', [new Address(vault).toScVal(), new Address(probe).toScVal(), xdr.ScVal.scvU32(tokenId)]);
+    const prep = await w.prepareDappCall(server, cfg, { courierPub: courier.publicKey(), vault, func });
+    if (prep.calls.length && !matchesExpectedCalls(prep.calls, [{ contract: col.contract, fn: 'transfer', args: [vault, probe, tokenId] }])) {
+      reason = 'Sending it would also ask your vault to authorize something else, such as a hidden payment. This is a known scam.';
+    }
+  } catch {
+    return null; // could not tell (locked, network error, or the transfer itself fails): not marked
+  }
+  await chrome.storage.local.set({ [key]: { reason, at: Date.now() } });
+  return reason;
+}
+
+const marketSpamCache = new Map<string, { reason: string | null; at: number }>();
+/**
+ * Why a marketplace collection looks like spam, or null (see spamCheck for the vault's
+ * own NFTs). Besides the STEQ-name check, it simulates buying one listing with this
+ * vault, exactly as a purchase would: if the NFT contract makes the purchase ask for
+ * more than the price (such as a hidden payment), the collection is marked. Only
+ * runs when the vault holds enough to pay; otherwise the purchase check still guards.
+ */
+async function marketSpam(
+  network: NetworkName,
+  server: unknown,
+  cfg: unknown,
+  market: string,
+  vault: string,
+  name: string,
+  l: { id: string; nft: string; seller: string; payToken: string; price: bigint } | undefined,
+): Promise<string | null> {
+  if (/steq/i.test(name)) return 'Uses the STEQ name but is not a STEQ collection.';
+  if (!l || l.seller === vault) return null;
+  const key = `${network}:${l.nft}`;
+  const hit = marketSpamCache.get(key);
+  if (hit && Date.now() - hit.at < SPAM_TTL_MS) return hit.reason;
+  let reason: string | null = null;
+  try {
+    if (((await w.tokenBalance(server, cfg, l.payToken, vault)) as bigint) < l.price) return null;
+    const { courier } = await keysFor(network);
+    const func = w.marketCalls.buy(market, { vault, id: l.id, payToken: l.payToken, price: l.price });
+    const prep = await w.prepareDappCall(server, cfg, { courierPub: courier.publicKey(), vault, func });
+    const expected = [{ contract: market, fn: 'buy', args: [vault, l.id, l.payToken, l.price], subs: [{ contract: l.payToken, fn: 'transfer', args: [vault, l.seller, l.price] }] }];
+    if (!matchesExpectedCalls(prep.calls, expected)) reason = 'Buying it would also take more than the price from your vault (a hidden payment). This is a known scam.';
+  } catch (e) {
+    if (!/also needs a signature/.test(String((e as Error)?.message))) return null; // could not tell
+    reason = 'Buying it would need signatures STEQ cannot give. This looks like a scam.';
+  }
+  marketSpamCache.set(key, { reason, at: Date.now() });
+  return reason;
+}
+
+/** Adds a warning when the maximum network fee is unusually high (above 0.25 XLM). */
+function withFeeWarning(warnings: string[], maxFee: bigint): string[] {
+  if (maxFee <= HIGH_FEE_STROOPS) return warnings;
+  return [`The network fee is unusually high: up to ${fmt(maxFee)} XLM, paid by your courier. Usual vault transactions cost well under 0.1 XLM. Only continue if you expect this.`, ...warnings];
+}
+
+/**
+ * The fee ceiling for a confirmation: what the preview showed, or a higher fee the
+ * user accepted after being told the fee went up (never above 100 XLM).
+ */
+function approvedFee(shown: bigint | undefined, req: unknown): bigint | undefined {
+  const accept = (req as { acceptFee?: unknown }).acceptFee;
+  if (typeof accept === 'string' && /^\d{1,12}$/.test(accept)) {
+    const v = BigInt(accept);
+    if (v <= 1_000_000_000n && (shown === undefined || v > shown)) return v;
+  }
+  return shown;
+}
+
+/**
+ * Runs a confirmed transaction. If the fee went above what was approved, nothing was
+ * signed: the preview is kept so the user can accept the new fee or go back.
+ */
+async function keepOnFeeUp<T>(id: string, p: Pending, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (e) {
+    if (e instanceof FeeTooHighError) pending.set(id, p);
+    throw e;
+  }
+}
 
 /** Opens the approval window and waits for the user's answer. */
 async function askUser(origin: string, method: DappMethod, params: Record<string, unknown>): Promise<unknown> {
@@ -628,7 +881,7 @@ async function handleDapp(origin: string, method: string, params: Record<string,
     case 'getCourier': {
       // The courier pays the fee of every vault transaction, so it is already public on
       // chain next to the vault; connected sites may read it (the demo sends to it).
-      if (!(await unlockedPhrase())) throw new DappError(USER_REJECTED, 'unlock STEQ first');
+      if (!(await isUnlocked())) throw new DappError(USER_REJECTED, 'unlock STEQ first');
       return { address: (await keysFor(network)).courier.publicKey() };
     }
     case 'signTransaction':
@@ -685,11 +938,11 @@ async function prepareDapp(r: DappRequest): Promise<DappApproval> {
     const prep = await w.prepareDappCall(server, cfg, { courierPub: courier.publicKey(), vault, func: (ops[0] as { func: unknown }).func });
     if ((prep.calls as Decoded[]).some((c) => touchesDirectory(c, (cfg as { name: string }).name))) throw new Error('websites cannot use the vault directory');
     const calls = decorate(prep.calls as Decoded[]);
-    r.prepared = { hostFnXdr: prep.hostFnXdr, authXdr: prep.authXdr, summary: calls[0]?.trim() };
+    r.prepared = { hostFnXdr: prep.hostFnXdr, authXdr: prep.authXdr, summary: calls[0]?.trim(), maxFee: prep.feeStroops as bigint };
     const warnings: string[] = [];
     if (!prep.calls.length) warnings.push('This call needs no authorization from your vault. Only the courier pays the network fee.');
     warnings.push('STEQ replaces the transaction source with your courier, which pays the fee. The site gets back a transaction ready to submit.');
-    return { ...base, calls, feeXlm: fmt(prep.feeStroops as bigint), warnings };
+    return { ...base, calls, feeXlm: fmt(prep.feeStroops as bigint), warnings: withFeeWarning(warnings, prep.feeStroops as bigint) };
   }
   // signAuthEntry
   let preimage;
@@ -713,7 +966,7 @@ async function prepareDapp(r: DappRequest): Promise<DappApproval> {
 }
 
 /** Runs the approved request and returns what the site receives. */
-async function executeDapp(r: DappRequest): Promise<unknown> {
+async function executeDapp(r: DappRequest, decision: unknown = {}): Promise<unknown> {
   const meta = await getMeta();
   if (meta.network !== r.network) throw new Error('the network changed, ask again from the site');
   const { courier, vk } = await keysFor(r.network);
@@ -734,7 +987,7 @@ async function executeDapp(r: DappRequest): Promise<unknown> {
     case 'signMessage':
       return { signedMessage: b64(signVaultMessage(r.prepared!.message!, vk.secretKey) as Uint8Array), signerAddress: vault };
     case 'signTransaction': {
-      const signedTxXdr = (await w.signVaultTxXdr(server, cfg, { courier, vault, mlDsaSecret: vk.secretKey, hostFnXdr: r.prepared!.hostFnXdr, authXdr: r.prepared!.authXdr })) as string;
+      const signedTxXdr = (await w.signVaultTxXdr(server, cfg, { courier, vault, mlDsaSecret: vk.secretKey, hostFnXdr: r.prepared!.hostFnXdr, authXdr: r.prepared!.authXdr, maxFee: approvedFee(r.prepared!.maxFee, decision) })) as string;
       // The site submits it, so the wallet never sees the result: record what was signed and
       // its hash, which the explorer link resolves once the site has sent it.
       const signedTx = TransactionBuilder.fromXDR(signedTxXdr, cfg.passphrase);
@@ -777,7 +1030,7 @@ async function handle(req: Request): Promise<unknown> {
   switch (req.type) {
     case 'state': {
       const meta = await getMeta();
-      const unlocked = Boolean(await unlockedPhrase());
+      const unlocked = await isUnlocked();
       let courier: string | null = null;
       if (unlocked) courier = (await keysFor(meta.network)).courier.publicKey();
       const state: WalletState = {
@@ -863,7 +1116,7 @@ async function handle(req: Request): Promise<unknown> {
         newKey: bytesToHex(nk.publicKey.slice(0, 8)),
         calls: prettyCalls(prep.calls as Decoded[], assets, vault, null, courier.publicKey()),
         feeXlm: fmt(prep.feeStroops as bigint),
-        warnings,
+        warnings: withFeeWarning(warnings, prep.feeStroops as bigint),
       };
     }
 
@@ -873,7 +1126,7 @@ async function handle(req: Request): Promise<unknown> {
       const meta = await getMeta();
       if (meta.network !== r.network || meta.activeAccount !== r.accountId) throw new Error('the network or account changed, start again');
       const { keystore, extraKeystores } = await chrome.storage.local.get(['keystore', 'extraKeystores']);
-      await open(keystore, req.password); // wrong password throws here, before anything is sent
+      await checkPassword(keystore, req.password); // wrong password throws here, before anything is sent
       const { courier, vk } = await keysFor(r.network);
       const vault = await vaultAddress(r.network);
       const { server, cfg } = await net(r.network);
@@ -882,7 +1135,7 @@ async function handle(req: Request): Promise<unknown> {
       const newCourier = courierKeypair(s2, 0);
       // 1. the current key signs rotate_key
       const prep = await w.prepareVaultRotate(server, cfg, { courierPub: courier.publicKey(), vault, newPublicKey: nk.publicKey });
-      const { hash } = await w.sendPreparedVaultTx(server, cfg, { courier, vault, mlDsaSecret: vk.secretKey, hostFnXdr: prep.hostFnXdr, authXdr: prep.authXdr });
+      const { hash } = await w.sendPreparedVaultTx(server, cfg, { courier, vault, mlDsaSecret: vk.secretKey, hostFnXdr: prep.hostFnXdr, authXdr: prep.authXdr, maxFee: approvedFee(undefined, req) });
       const onChain = (await w.vaultPublicKey(server, cfg, vault)) as Uint8Array | null;
       if (!onChain || bytesToHex(onChain) !== bytesToHex(nk.publicKey)) throw new Error(`the key change was sent (${hash}) but the vault does not report the new key yet; do not close STEQ, check the transaction`);
       // record the vault under the new key in the vault directory, so the new words alone find it
@@ -891,6 +1144,7 @@ async function handle(req: Request): Promise<unknown> {
         const func = w.directoryRegisterCall(cfg, vault);
         if (func) {
           const reg = await w.prepareDappCall(server, cfg, { courierPub: courier.publicKey(), vault, func });
+          if (!matchesExpectedCalls(reg.calls, [{ contract: (w.DIRECTORY as Record<string, string>)[r.network], fn: 'register', args: [vault] }])) throw new Error('unexpected directory authorization');
           const r2 = await w.sendPreparedVaultTx(server, cfg, { courier, vault, mlDsaSecret: nk.secretKey, hostFnXdr: reg.hostFnXdr, authXdr: reg.authXdr });
           registered = ((await w.findVaultsByKey(server, cfg, nk.publicKey)) as { vaults: string[] }).vaults.includes(vault);
           if (registered) await pushHistory(r.network, { at: Date.now(), kind: 'send', hash: r2.hash, summary: 'Vault recorded in the vault directory under the new key', ok: true });
@@ -902,13 +1156,12 @@ async function handle(req: Request): Promise<unknown> {
       const seedId = `s${Date.now().toString(36)}`;
       const extras = (extraKeystores ?? {}) as Record<string, unknown>;
       await chrome.storage.local.set({ extraKeystores: { ...extras, [seedId]: await seal(r.phrase, req.password) } });
-      const { phrases } = await chrome.storage.session.get('phrases');
-      await chrome.storage.session.set({ phrases: { ...((phrases ?? {}) as Record<string, string>), [seedId]: r.phrase } });
+      await storePhrase(seedId, r.phrase);
       const fresh = await getMeta();
       const vaultPin = { testnet: null, mainnet: null, [r.network]: vault } as Record<NetworkName, string | null>;
       const accounts = accountsSynced(fresh).map((a) => (a.id === r.accountId ? { ...a, seedId, index: 0, courierIndex: { testnet: 0, mainnet: 0 }, vault: vaultPin } : a));
       await setMeta({ accounts, courierIndex: { testnet: 0, mainnet: 0 }, vault: vaultPin });
-      cachedSeeds.clear();
+      await keepOnlySeeds([seedId]);
       pending.clear();
       rotations.delete(req.id);
       // 3. the old courier came from the old words: move its XLM to the new courier
@@ -960,6 +1213,7 @@ async function handle(req: Request): Promise<unknown> {
         const { courier } = await keysFor(network);
         if (func && (await w.accountXlm(server, cfg, courier.publicKey()))) {
           const reg = await w.prepareDappCall(server, cfg, { courierPub: courier.publicKey(), vault: address, func });
+          if (!matchesExpectedCalls(reg.calls, [{ contract: (w.DIRECTORY as Record<string, string>)[network], fn: 'register', args: [address] }])) throw new Error('unexpected directory authorization');
           const r2 = await w.sendPreparedVaultTx(server, cfg, { courier, vault: address, mlDsaSecret: vk.secretKey, hostFnXdr: reg.hostFnXdr, authXdr: reg.authXdr });
           await pushHistory(network, { at: Date.now(), kind: 'send', hash: r2.hash, summary: 'Vault recorded in the vault directory', ok: true });
         }
@@ -980,8 +1234,7 @@ async function handle(req: Request): Promise<unknown> {
       const keystore = await seal(phrase, req.password);
       await chrome.storage.local.set({ keystore });
       await setMeta({ ...DEFAULT_META });
-      await chrome.storage.session.set({ phrase });
-      cachedSeeds.clear();
+      await startSession(PRIMARY, phrase);
       await touch();
       return true;
     }
@@ -994,11 +1247,17 @@ async function handle(req: Request): Promise<unknown> {
       const { keystore } = await chrome.storage.local.get('keystore');
       if (!keystore) throw new Error('no wallet in this browser');
       try {
-        const phrase = await open(keystore, req.password);
+        const primary = (await open(keystore, req.password)) as string;
         await setMeta({ failed: { count: 0, until: 0 } });
-        await chrome.storage.session.set({ phrase });
-        await unlockExtras(req.password);
-        cachedSeeds.clear();
+        // Only the seed of the account in use is opened; other seeds stay sealed.
+        const active = activeAccount(meta).seedId;
+        let phrase = primary;
+        if (active !== PRIMARY) {
+          const { extraKeystores } = await chrome.storage.local.get('extraKeystores');
+          const box = ((extraKeystores ?? {}) as Record<string, unknown>)[active];
+          phrase = box ? ((await open(box, req.password)) as string) : primary;
+        }
+        await startSession(active, phrase);
         await touch();
         return true;
       } catch (e) {
@@ -1114,7 +1373,7 @@ async function handle(req: Request): Promise<unknown> {
       const { server, cfg } = await net(network);
       const vault = await vaultAddress(network);
       if (await w.vaultExists(server, cfg, vault)) return vault;
-      const { hash } = await w.deployVault(server, cfg, courier, factory, vk.publicKey);
+      const { hash } = await w.deployVault(server, cfg, courier, factory, vk.publicKey, { maxFee: approvedFee(undefined, req) });
       await pushHistory(network, { at: Date.now(), kind: 'deploy', hash, summary: 'Vault created', ok: true });
       return vault;
     }
@@ -1144,6 +1403,7 @@ async function handle(req: Request): Promise<unknown> {
         amount: fmt(units, asset.decimals),
         hostFnXdr: prep.hostFnXdr,
         authXdr: prep.authXdr,
+        maxFee: prep.feeStroops as bigint,
         createdAt: Date.now(),
       });
       const assets = w.knownAssets(cfg) as { code: string; sac: string; decimals: number }[];
@@ -1171,7 +1431,7 @@ async function handle(req: Request): Promise<unknown> {
         to,
         calls,
         feeXlm: fmt(prep.feeStroops as bigint),
-        warnings,
+        warnings: withFeeWarning(warnings, prep.feeStroops as bigint),
         firstTime,
         contactName: contact?.name,
       };
@@ -1186,13 +1446,16 @@ async function handle(req: Request): Promise<unknown> {
       if (meta.network !== p.network) throw new Error('the network changed, review the transfer again');
       const { courier, vk } = await keysFor(p.network);
       const { server, cfg } = await net(p.network);
-      const { hash } = await w.sendPreparedVaultTx(server, cfg, {
-        courier,
-        vault: p.vault,
-        mlDsaSecret: vk.secretKey,
-        hostFnXdr: p.hostFnXdr,
-        authXdr: p.authXdr,
-      });
+      const { hash } = await keepOnFeeUp<{ hash: string }>(req.id, p, () =>
+        w.sendPreparedVaultTx(server, cfg, {
+          courier,
+          vault: p.vault,
+          mlDsaSecret: vk.secretKey,
+          hostFnXdr: p.hostFnXdr,
+          authXdr: p.authXdr,
+          maxFee: approvedFee(p.maxFee, req),
+        }),
+      );
       const fresh = await getMeta();
       const sentTo = fresh.sentTo[p.network].includes(p.to) ? fresh.sentTo : { ...fresh.sentTo, [p.network]: [...fresh.sentTo[p.network], p.to] };
       await setMeta({ sentTo });
@@ -1396,6 +1659,7 @@ async function handle(req: Request): Promise<unknown> {
         amount: fmt(units, from.decimals),
         hostFnXdr: prep.hostFnXdr,
         authXdr: prep.authXdr,
+        maxFee: prep.feeStroops as bigint,
         createdAt,
       });
       await setMeta({ slippageBps: bps });
@@ -1422,7 +1686,7 @@ async function handle(req: Request): Promise<unknown> {
           (w.AQUARIUS_ROUTER as Record<string, string>)[network],
         ),
         feeXlm: fmt(prep.feeStroops as bigint),
-        warnings,
+        warnings: withFeeWarning(warnings, prep.feeStroops as bigint),
         needsAck,
         expiresAt: createdAt + SWAP_TTL_MS,
       };
@@ -1438,20 +1702,23 @@ async function handle(req: Request): Promise<unknown> {
       if (meta.network !== p.network) throw new Error('the network changed, get a new quote');
       const { courier, vk } = await keysFor(p.network);
       const { server, cfg } = await net(p.network);
-      const { hash } = await w.sendPreparedVaultTx(server, cfg, {
-        courier,
-        vault: p.vault,
-        mlDsaSecret: vk.secretKey,
-        hostFnXdr: p.hostFnXdr,
-        authXdr: p.authXdr,
-      });
+      const { hash } = await keepOnFeeUp<{ hash: string }>(req.id, p, () =>
+        w.sendPreparedVaultTx(server, cfg, {
+          courier,
+          vault: p.vault,
+          mlDsaSecret: vk.secretKey,
+          hostFnXdr: p.hostFnXdr,
+          authXdr: p.authXdr,
+          maxFee: approvedFee(p.maxFee, req),
+        }),
+      );
       await pushHistory(p.network, { at: Date.now(), kind: 'swap', hash, summary: p.summary, ok: true });
       return hash;
     }
 
     case 'revealSeed': {
       const { keystore, extraKeystores } = await chrome.storage.local.get(['keystore', 'extraKeystores']);
-      await open(keystore, req.password); // the wallet password guards every reveal
+      await checkPassword(keystore, req.password); // the wallet password guards every reveal
       const acct = activeAccount(await getMeta());
       if (acct.seedId === PRIMARY) return open(keystore, req.password);
       return open((extraKeystores as Record<string, unknown>)[acct.seedId], req.password);
@@ -1467,9 +1734,14 @@ async function handle(req: Request): Promise<unknown> {
           let vault = a.vault[network];
           let xlm: string | null = null;
           try {
-            const s = await seedFor(a.seedId);
-            const courier = courierKeypair(s, a.index * COURIER_STRIDE + a.courierIndex[network]).publicKey();
-            if (!vault && FACTORY[network]) vault = ((await w.vaultAddressOf(server, cfg, FACTORY[network], vaultKeys(s, a.index).publicKey)) as string) ?? null;
+            let courier = meta.courierOf?.[a.id]?.[network] ?? null;
+            const phrase = await readPhrase(a.seedId);
+            if (phrase) {
+              const s = await seedFor(a.seedId);
+              courier = courierKeypair(s, a.index * COURIER_STRIDE + a.courierIndex[network]).publicKey();
+              if (!vault && FACTORY[network]) vault = ((await w.vaultAddressOf(server, cfg, FACTORY[network], vaultKeys(s, a.index).publicKey)) as string) ?? null;
+            }
+            if (!courier) throw new Error('sealed');
             const [v, c] = await Promise.all([vault ? w.tokenBalance(server, cfg, w.knownAssets(cfg)[0].sac, vault) : 0n, w.accountXlm(server, cfg, courier)]);
             xlm = fmt((v as bigint) + (((c as bigint | null) ?? 0n) as bigint));
           } catch {
@@ -1485,10 +1757,16 @@ async function handle(req: Request): Promise<unknown> {
       const target = meta.accounts.find((a) => a.id === req.id);
       if (!target) throw new Error('unknown account');
       if (target.id === meta.activeAccount) return true;
+      // another seed may be sealed: it needs the password; the previous seed is then closed
+      if (!(await readPhrase(target.seedId))) {
+        if (!req.password) throw new PasswordNeededError();
+        await storePhrase(target.seedId, await unlockSeed(target.seedId, req.password));
+      }
       pending.clear();
       const accounts = accountsSynced(meta);
       const next = accounts.find((a) => a.id === req.id)!;
       await setMeta({ accounts, activeAccount: next.id, courierIndex: next.courierIndex, vault: next.vault, history: next.history });
+      await keepOnlySeeds([next.seedId]);
       return true;
     }
 
@@ -1500,6 +1778,10 @@ async function handle(req: Request): Promise<unknown> {
       // Lowest free index: re-adding a removed account brings back the same vault.
       let index = 0;
       while (used.has(index)) index++;
+      if (!(await readPhrase(PRIMARY))) {
+        if (!req.password) throw new PasswordNeededError();
+        await storePhrase(PRIMARY, await unlockSeed(PRIMARY, req.password));
+      }
       const acct: Account = {
         id: `a${Date.now().toString(36)}`,
         name: (req.name ?? '').trim().slice(0, 24) || `Account ${accounts.length + 1}`,
@@ -1511,6 +1793,7 @@ async function handle(req: Request): Promise<unknown> {
       };
       pending.clear();
       await setMeta({ accounts: [...accounts, acct], activeAccount: acct.id, courierIndex: acct.courierIndex, vault: acct.vault, history: acct.history });
+      await keepOnlySeeds([PRIMARY]);
       return acct.id;
     }
 
@@ -1518,14 +1801,15 @@ async function handle(req: Request): Promise<unknown> {
       const phrase = normalizeMnemonic(req.mnemonic);
       if (!isValidMnemonic(phrase)) throw new Error('this is not a valid 12- or 24-word seed phrase');
       const { keystore, extraKeystores } = await chrome.storage.local.get(['keystore', 'extraKeystores']);
-      await open(keystore, req.password); // same password as the wallet
+      const primary = await checkPassword(keystore, req.password); // same password as the wallet
       const extras = (extraKeystores ?? {}) as Record<string, unknown>;
-      const { phrases } = await chrome.storage.session.get('phrases');
-      const known = [await unlockedPhrase(), ...Object.values((phrases ?? {}) as Record<string, string>)];
+      // compare with every seed already in the wallet, opened just for this check
+      const known = [primary, ...(await Promise.all(Object.values(extras).map((b) => open(b, req.password) as Promise<string>)))];
       if (known.includes(phrase)) throw new Error('this seed phrase is already in the wallet');
       const seedId = `s${Date.now().toString(36)}`;
       await chrome.storage.local.set({ extraKeystores: { ...extras, [seedId]: await seal(phrase, req.password) } });
-      await chrome.storage.session.set({ phrases: { ...((phrases ?? {}) as Record<string, string>), [seedId]: phrase } });
+      await storePhrase(seedId, phrase);
+      await keepOnlySeeds([seedId]);
       const meta = await getMeta();
       const accounts = accountsSynced(meta);
       const acct: Account = {
@@ -1569,11 +1853,17 @@ async function handle(req: Request): Promise<unknown> {
         const extras = { ...((extraKeystores ?? {}) as Record<string, unknown>) };
         delete extras[target.seedId];
         await chrome.storage.local.set({ extraKeystores: extras });
-        const { phrases } = await chrome.storage.session.get('phrases');
-        const p2 = { ...((phrases ?? {}) as Record<string, string>) };
-        delete p2[target.seedId];
-        await chrome.storage.session.set({ phrases: p2 });
-        cachedSeeds.delete(target.seedId);
+      }
+      if (meta.activeAccount === req.id) {
+        // the next account's seed may still be sealed: open it (with the password) and keep only it
+        const nextSeed = rest[0].seedId;
+        if (!(await readPhrase(nextSeed))) {
+          if (!req.password) throw new PasswordNeededError();
+          await storePhrase(nextSeed, await unlockSeed(nextSeed, req.password));
+        }
+        await keepOnlySeeds([nextSeed]);
+      } else if (target.seedId !== PRIMARY && !rest.some((a) => a.seedId === target.seedId)) {
+        await keepOnlySeeds([activeAccount(meta).seedId]);
       }
       await setMeta(patch);
       return true;
@@ -1585,8 +1875,14 @@ async function handle(req: Request): Promise<unknown> {
       const network = meta.network;
       const from = accountsSynced(meta).find((a) => a.id === req.fromId);
       if (!from || from.id === meta.activeAccount) throw new Error('pick another account to pay from');
-      const s = await seedFor(from.seedId);
+      let fromPhrase = await readPhrase(from.seedId);
+      if (!fromPhrase) {
+        if (!req.password) throw new PasswordNeededError();
+        fromPhrase = await unlockSeed(from.seedId, req.password); // used for this payment only, not kept
+      }
+      const s = seedFromMnemonic(fromPhrase) as Uint8Array;
       const fromCourier = courierKeypair(s, from.index * COURIER_STRIDE + from.courierIndex[network]);
+      if (from.seedId !== activeAccount(meta).seedId) s.fill(0);
       const { courier } = await keysFor(network);
       const { server, cfg } = await net(network);
       const units = w.parseUnits(req.amount, 7) as bigint;
@@ -1671,10 +1967,11 @@ async function handle(req: Request): Promise<unknown> {
       }
       if (r.method !== 'connect' && !r.prepared) throw new Error('review the request first');
       try {
-        const result = await executeDapp(r);
+        const result = await executeDapp(r, req);
         finishDapp(req.id);
         r.resolve(result);
       } catch (e) {
+        if (e instanceof FeeTooHighError) throw e; // nothing signed: the window asks about the new fee
         finishDapp(req.id);
         r.reject(new DappError(-1, e instanceof Error ? e.message : String(e)));
         throw e;
@@ -1729,10 +2026,17 @@ async function handle(req: Request): Promise<unknown> {
       const genesis65 = (w.GENESIS_65_NFT as Record<string, string>)[network];
       const contracts = [...new Set([...(demo ? [demo] : []), ...(genesis65 ? [genesis65] : []), ...(genesisV1 ? [genesisV1] : []), ...(lattice ? [lattice] : []), ...added, ...Object.keys(cached.found)])].slice(0, 20);
       const results = await Promise.all(contracts.map((c) => w.nftCollection(server, cfg, c, vault, cached.found[c] ?? []).catch(() => null)));
+      const ours = new Set([demo, genesis65, genesisV1, lattice].filter(Boolean) as string[]);
       const collections = results
         .map((r, i) => (r ? { ...(r as object), added: added.includes(contracts[i]), demo: contracts[i] === demo } : null))
         .filter((r): r is NonNullable<typeof r> => Boolean(r) && ((r as { tokens: unknown[] }).tokens.length > 0 || (r as { added: boolean }).added || (r as { demo: boolean }).demo));
-      return { collections, scanError, demo };
+      const spam = await Promise.all(
+        collections.map((c: object) => {
+          const col = c as unknown as { contract: string; name: string; tokens: { id: number }[] };
+          return ours.has(col.contract) ? null : spamCheck(network, server, cfg, vault, col).catch(() => null);
+        }),
+      );
+      return { collections: collections.map((c: object, i: number) => ({ ...c, spam: spam[i] })), scanError, demo };
     }
 
     case 'addNftCollection': {
@@ -1772,7 +2076,8 @@ async function handle(req: Request): Promise<unknown> {
         if (Number(held) >= Number(max)) throw new Error(`this vault already has the ${max} free STEQ Genesis NFTs it can mint`);
       }
       const prep = await w.prepareDappCall(server, cfg, { courierPub: courier.publicKey(), vault, func: w.nftCall(demo, 'mint', [new Address(vault).toScVal()]) });
-      const { hash } = await w.sendPreparedVaultTx(server, cfg, { courier, vault, mlDsaSecret: vk.secretKey, hostFnXdr: prep.hostFnXdr, authXdr: prep.authXdr });
+      if (prep.calls.length && !matchesExpectedCalls(prep.calls, [{ contract: demo, fn: 'mint', args: [vault] }])) throw new Error('unexpected authorization for the mint; STEQ refused to sign it');
+      const { hash } = await w.sendPreparedVaultTx(server, cfg, { courier, vault, mlDsaSecret: vk.secretKey, hostFnXdr: prep.hostFnXdr, authXdr: prep.authXdr, maxFee: approvedFee(undefined, req) });
       await pushHistory(network, { at: Date.now(), kind: 'send', hash, summary: 'Minted a free STEQ Genesis NFT into your vault', ok: true });
       return hash;
     }
@@ -1800,6 +2105,11 @@ async function handle(req: Request): Promise<unknown> {
       if (toCourier) warnings.push('Your courier is an Ed25519 account: an NFT there is not protected by ML-DSA-87.');
       const func = w.nftCall(req.contract, 'transfer', [new Address(vault).toScVal(), new Address(to).toScVal(), xdr.ScVal.scvU32(tokenId)]);
       const prep = await w.prepareDappCall(server, cfg, { courierPub: courier.publicKey(), vault, func });
+      // Anyone can drop an "NFT" into a vault. Sign only the transfer itself: a contract
+      // that asks the vault for anything more (such as a hidden payment) is refused.
+      if (prep.calls.length && !matchesExpectedCalls(prep.calls, [{ contract: req.contract, fn: 'transfer', args: [vault, to, tokenId] }])) {
+        throw new Error('this NFT contract asked your vault to authorize more than the transfer itself (for example a payment). It may be a scam NFT that someone sent you; STEQ refused to sign it.');
+      }
       const label = String(req.name ?? 'NFT').slice(0, 60);
       const id = crypto.randomUUID();
       pending.set(id, {
@@ -1813,6 +2123,7 @@ async function handle(req: Request): Promise<unknown> {
         amount: '1',
         hostFnXdr: prep.hostFnXdr,
         authXdr: prep.authXdr,
+        maxFee: prep.feeStroops as bigint,
         createdAt: Date.now(),
       });
       const assets = w.knownAssets(cfg) as { code: string; sac: string; decimals: number }[];
@@ -1822,7 +2133,7 @@ async function handle(req: Request): Promise<unknown> {
         contactName: contact?.name,
         calls: prettyCalls(prep.calls as Decoded[], assets, vault, null, courier.publicKey()),
         feeXlm: fmt(prep.feeStroops as bigint),
-        warnings,
+        warnings: withFeeWarning(warnings, prep.feeStroops as bigint),
       };
     }
 
@@ -1872,13 +2183,23 @@ async function handle(req: Request): Promise<unknown> {
           known: known.has(l.nft),
         };
       });
+      // Collections that are not STEQ's: flag lookalikes and NFTs whose transfer asks for more than itself.
+      const spamOf = new Map<string, string | null>();
+      await Promise.all(
+        contracts.map(async (c, i) => {
+          if (known.has(c)) return spamOf.set(c, null);
+          const l = raw.find((x) => x.nft === c && x.seller !== vault);
+          spamOf.set(c, await marketSpam(network, server, cfg, market, vault, info[i]?.name ?? '', l));
+        }),
+      );
+      for (const l of listings) (l as { spam?: string | null }).spam = spamOf.get(l.nft) ?? null;
       const collections = contracts.map((c, i) => {
         const mine = listings.filter((l) => l.nft === c);
         const floors = new Map<string, bigint>();
         for (const l of raw.filter((x) => x.nft === c)) floors.set(l.payToken, floors.has(l.payToken) ? (l.price < floors.get(l.payToken)! ? l.price : floors.get(l.payToken)!) : l.price);
         const floor = [...floors.entries()].map(([sac, units]) => `${fmt(units, tokenOf(sac)?.decimals ?? 7)} ${tokenOf(sac)?.code ?? short(sac)}`).join(' · ') || null;
         const volume = Object.entries(stats[i].volume).map(([sac, units]) => `${fmt(BigInt(units), tokenOf(sac)?.decimals ?? 7)} ${tokenOf(sac)?.code ?? short(sac)}`);
-        return { contract: c, name: info[i]?.name ?? short(c), symbol: info[i]?.symbol ?? '', listed: mine.length, floor, sales: stats[i].sales, volume, known: known.has(c) };
+        return { contract: c, name: info[i]?.name ?? short(c), symbol: info[i]?.symbol ?? '', listed: mine.length, floor, sales: stats[i].sales, volume, known: known.has(c), spam: spamOf.get(c) ?? null };
       });
       return { market, vault, collections, listings, payTokens, total: totalAll, shown: raw.length };
     }
@@ -1910,6 +2231,7 @@ async function handle(req: Request): Promise<unknown> {
       let func: unknown;
       let title: string;
       let summary: string;
+      let expected: unknown[] = [];
       const findListing = async (id: string) => {
         const l = (await w.marketListing(server, cfg, market, String(id))) as RawListing | null;
         if (!l) throw new Error('this listing is no longer active (sold or cancelled)');
@@ -1926,6 +2248,7 @@ async function handle(req: Request): Promise<unknown> {
         const info = await collectionInfo(server, cfg, network, req.contract);
         const label = `${info?.name ?? String(req.name ?? 'NFT').slice(0, 60)} #${tokenId}`;
         func = w.marketCalls.list(market, { vault, nft: req.contract, tokenId, payToken: pay.sac, price: units });
+        expected = [{ contract: market, fn: 'list', args: [vault, req.contract, tokenId, pay.sac, units], subs: [{ contract: req.contract, fn: 'transfer', args: [vault, market, tokenId], optional: true }] }];
         title = `List ${label}`;
         summary = `Listed ${label} for ${fmt(units, pay.decimals)} ${pay.code}`;
         details.push({ label: 'Price', value: `${fmt(units, pay.decimals)} ${pay.code}` }, { label: 'You receive when it sells', value: `${fmt(units, pay.decimals)} ${pay.code} (no marketplace fee)` });
@@ -1940,6 +2263,7 @@ async function handle(req: Request): Promise<unknown> {
         const info = await collectionInfo(server, cfg, network, l.nft);
         const label = `${info?.name ?? short(l.nft)} #${l.tokenId}`;
         func = w.marketCalls.buy(market, { vault, id: l.id, payToken: l.payToken, price: l.price });
+        expected = [{ contract: market, fn: 'buy', args: [vault, l.id, l.payToken, l.price], subs: [{ contract: l.payToken, fn: 'transfer', args: [vault, l.seller, l.price] }] }];
         title = `Buy ${label}`;
         summary = `Bought ${label} for ${fmt(l.price, pay.decimals)} ${pay.code}`;
         details.push({ label: 'You pay', value: `${fmt(l.price, pay.decimals)} ${pay.code}` }, { label: 'Seller', value: l.seller }, { label: 'Collection contract', value: l.nft });
@@ -1952,12 +2276,14 @@ async function handle(req: Request): Promise<unknown> {
         const label = `${info?.name ?? short(l.nft)} #${l.tokenId}`;
         if (req.action === 'cancel') {
           func = w.marketCalls.cancel(market, { id: l.id });
+          expected = [{ contract: market, fn: 'cancel', args: [l.id] }];
           title = `Cancel listing: ${label}`;
           summary = `Cancelled the listing of ${label}`;
           details.push({ label: 'The NFT returns to', value: 'your vault' });
         } else {
           const units = w.parseUnits(req.price, pay?.decimals ?? 7) as bigint;
           func = w.marketCalls.setPrice(market, { id: l.id, price: units });
+          expected = [{ contract: market, fn: 'set_price', args: [l.id, units] }];
           title = `Change price: ${label}`;
           summary = `Repriced ${label} to ${fmt(units, pay?.decimals ?? 7)} ${pay?.code ?? ''}`;
           details.push({ label: 'Old price', value: `${fmt(l.price, pay?.decimals ?? 7)} ${pay?.code ?? ''}` }, { label: 'New price', value: `${fmt(units, pay?.decimals ?? 7)} ${pay?.code ?? ''}` });
@@ -1966,9 +2292,12 @@ async function handle(req: Request): Promise<unknown> {
         throw new Error('unknown marketplace action');
       }
       const prep = await w.prepareDappCall(server, cfg, { courierPub: courier.publicKey(), vault, func });
+      if (!matchesExpectedCalls(prep.calls, expected)) {
+        throw new Error('this NFT contract asked your vault to authorize more than the marketplace call itself (for example an extra transfer). STEQ refused to sign it.');
+      }
       const id = crypto.randomUUID();
-      pending.set(id, { kind: 'market', summary, ttlMs: SEND_TTL_MS, network, vault, to: market, code: 'NFT', amount: '1', hostFnXdr: prep.hostFnXdr, authXdr: prep.authXdr, createdAt: Date.now() });
-      return { id, title, details, calls: prettyCalls(prep.calls as Decoded[], assets, vault, null, courier.publicKey()), feeXlm: fmt(prep.feeStroops as bigint), warnings };
+      pending.set(id, { kind: 'market', summary, ttlMs: SEND_TTL_MS, network, vault, to: market, code: 'NFT', amount: '1', hostFnXdr: prep.hostFnXdr, authXdr: prep.authXdr, createdAt: Date.now(), maxFee: prep.feeStroops as bigint });
+      return { id, title, details, calls: prettyCalls(prep.calls as Decoded[], assets, vault, null, courier.publicKey()), feeXlm: fmt(prep.feeStroops as bigint), warnings: withFeeWarning(warnings, prep.feeStroops as bigint) };
     }
 
     case 'confirmMarket': {
@@ -1979,7 +2308,7 @@ async function handle(req: Request): Promise<unknown> {
       if (meta.network !== p.network) throw new Error('the network changed, review it again');
       const { courier, vk } = await keysFor(p.network);
       const { server, cfg } = await net(p.network);
-      const { hash } = await w.sendPreparedVaultTx(server, cfg, { courier, vault: p.vault, mlDsaSecret: vk.secretKey, hostFnXdr: p.hostFnXdr, authXdr: p.authXdr });
+      const { hash } = await keepOnFeeUp<{ hash: string }>(req.id, p, () => w.sendPreparedVaultTx(server, cfg, { courier, vault: p.vault, mlDsaSecret: vk.secretKey, hostFnXdr: p.hostFnXdr, authXdr: p.authXdr, maxFee: approvedFee(p.maxFee, req) }));
       await pushHistory(p.network, { at: Date.now(), kind: 'send', hash, summary: p.summary, ok: true });
       return hash;
     }
@@ -1992,11 +2321,19 @@ async function handle(req: Request): Promise<unknown> {
       if (meta.network !== p.network) throw new Error('the network changed, review the transfer again');
       const { courier, vk } = await keysFor(p.network);
       const { server, cfg } = await net(p.network);
-      const { hash } = await w.sendPreparedVaultTx(server, cfg, { courier, vault: p.vault, mlDsaSecret: vk.secretKey, hostFnXdr: p.hostFnXdr, authXdr: p.authXdr });
+      const { hash } = await keepOnFeeUp<{ hash: string }>(req.id, p, () => w.sendPreparedVaultTx(server, cfg, { courier, vault: p.vault, mlDsaSecret: vk.secretKey, hostFnXdr: p.hostFnXdr, authXdr: p.authXdr, maxFee: approvedFee(p.maxFee, req) }));
       const fresh = await getMeta();
       if (!fresh.sentTo[p.network].includes(p.to)) await setMeta({ sentTo: { ...fresh.sentTo, [p.network]: [...fresh.sentTo[p.network], p.to] } });
       await pushHistory(p.network, { at: Date.now(), kind: 'send', hash, summary: p.summary, ok: true });
       return hash;
+    }
+
+    case 'txFee': {
+      // what the network actually charged for a transaction this wallet sent
+      const charged = chargedFee(req.hash);
+      if (charged !== null) return fmt(charged);
+      const meta = await getMeta();
+      return meta.history[meta.network].find((h) => h.hash === req.hash)?.fee ?? null;
     }
 
     case 'listContacts': {
@@ -2032,7 +2369,7 @@ async function handle(req: Request): Promise<unknown> {
 
     case 'resetWallet': {
       const { keystore } = await chrome.storage.local.get('keystore');
-      await open(keystore, req.password);
+      await checkPassword(keystore, req.password);
       await lock();
       await chrome.storage.local.clear();
       return true;
@@ -2095,12 +2432,21 @@ chrome.runtime.onMessage.addListener((req: Request | { type: 'dapp'; method: str
     return false;
   }
   (async () => {
-    if (NEEDS_UNLOCK.has(req.type) && !(await unlockedPhrase())) throw new Error('wallet is locked');
+    if (NEEDS_UNLOCK.has(req.type) && !(await isUnlocked())) throw new Error('wallet is locked');
     const data = await handle(req);
-    await touch();
+    // Automatic refreshes (marked passive by the UI) must not keep the wallet unlocked.
+    if (!(req as { passive?: boolean }).passive) await touch();
     return data;
   })()
     .then((data) => sendResponse({ ok: true, data }))
-    .catch((e: unknown) => sendResponse({ ok: false, error: e instanceof Error ? e.message : String(e) }));
+    .catch((e: unknown) =>
+      sendResponse(
+        e instanceof FeeTooHighError
+          ? { ok: false, error: e.message, feeUp: { fee: e.fee.toString(), limit: e.limit.toString() } }
+          : e instanceof PasswordNeededError
+            ? { ok: false, error: e.message, needPassword: true }
+            : { ok: false, error: e instanceof Error ? e.message : String(e) },
+      ),
+    );
   return true;
 });

@@ -145,10 +145,11 @@ export function Activity({ explorer, refreshKey }: { explorer: string; refreshKe
               <span className="text-xs text-mute">
                 {new Date(it.at).toLocaleString()}
                 {it.to ? ` · to your ${it.to}` : ''}
+                {it.fee ? ` · fee ${it.fee} XLM` : ''}
               </span>
               {it.warning && <span className="mt-1 rounded-lg bg-bad/10 px-2 py-1 text-xs leading-snug text-bad">{it.warning}</span>}
             </div>
-            <TxLink explorer={explorer} hash={it.hash} label="View" />
+            <TxLink explorer={explorer} hash={it.hash} label="View" noFee />
           </li>
         ))}
       </ul>

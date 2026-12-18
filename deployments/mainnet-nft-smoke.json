@@ -1,15 +1,15 @@
 {
   "network": "mainnet",
-  "collection": "CBIF63BHMDGSNSITOIZD6WFE6CBX7HM72GFH7ID6AMDGU3D7C5SGXQLU",
-  "at": "2026-12-18T12:43:06.203Z",
+  "collection": "CC3SNEOJKUYWNSZEYCPJ2UP4W76ETV3DYTO7RQSCJURKL4X36FH4CDFC",
+  "at": "2026-12-18T13:04:07.633Z",
   "tx": {
-    "deploy_vault": "717c75f7dccb7608b1f2829d5e1881184c45a2eb167d00addc0d72ff6fd63f6b",
-    "mint": "ead42a65aab20a0662acf92339df55b57f28b74a0695726ade4529fa7a5c6576",
-    "nft_transfer": "0b79d7ec3d92ff5ea0f740b2637dc0175c46a7e8123f1d0c0dcdc4d438646fe2"
+    "deploy_vault": "2d7d16eee388714d3dfec08ba45a55ef80eea6a6f85f9f93f9671dee4ccf06ec",
+    "mint": "2fcc626ae41caff55f92ac3836861c39ede554ce14134b5690224ddd426641a0",
+    "nft_transfer": "e7f05ff6b753bbe6ccd7e823ae2a9211a3a1d4b3947489cd67a008070eff90dd"
   },
   "checks": {
-    "read": "STEQ Genesis #16: metadata and SVG decoded from the on-chain token_uri",
-    "transfer": "token #16 moved from the vault to GDW5XLKAARS4DJA6ZT323ZFWCBOZJP7YF3T7IAOQQRWLJVVCZUPC6SUJ"
+    "read": "STEQ Genesis #0: metadata and SVG decoded from the on-chain token_uri",
+    "transfer": "token #0 moved from the vault to GDW5XLKAARS4DJA6ZT323ZFWCBOZJP7YF3T7IAOQQRWLJVVCZUPC6SUJ"
   },
-  "vault": "CDI2LXURSDP4ZP4KJ2VTIXXROWSCTO45WDOBIII4ZENIMYTSKX2AVNUP"
+  "vault": "CBG5DRTWZQJWMFXIWUH6H5UMXAH6XMQLFVIGBXWVZA7LFVOZXZ5IJTTC"
 }

@@ -1,6 +1,6 @@
 {
   "network": "mainnet",
-  "at": "2026-12-18T12:45:37.625Z",
+  "at": "2026-12-18T13:04:43.329Z",
   "rows": [
     {
       "label": "Deploy a vault (factory call, 2,592-byte ML-DSA-87 key stored)",
@@ -70,14 +70,14 @@
     },
     {
       "label": "NFT transfer out of the vault (ML-DSA-87 signed)",
-      "hash": "0b79d7ec3d92ff5ea0f740b2637dc0175c46a7e8123f1d0c0dcdc4d438646fe2",
-      "feeXlm": 0.0042699,
-      "instructions": 6985490,
+      "hash": "e7f05ff6b753bbe6ccd7e823ae2a9211a3a1d4b3947489cd67a008070eff90dd",
+      "feeXlm": 0.0277474,
+      "instructions": 6953790,
       "diskReadBytes": 256,
-      "writeBytes": 948,
+      "writeBytes": 896,
       "footprintEntries": 8,
-      "resourceFeeXlm": 0.00809,
-      "instructionsUsed": 5551335
+      "resourceFeeXlm": 0.0458901,
+      "instructionsUsed": 5531339
     }
   ],
   "baseline": {

@@ -10,7 +10,7 @@ import { SAMPLE_SIGNATURE_HEX } from './sig';
  * check steps of __check_auth lighting up one after another.
  */
 
-const STEPS = ['Hash the authorization payload', 'Load the vault public key', 'verify_sig_ml_dsa_65', 'Authorize the transfer'];
+const STEPS = ['Hash the authorization payload', 'Load the vault public key', 'ml_dsa_87_verify', 'Authorize the transfer'];
 
 function LatticePlane() {
   const ref = useRef<HTMLCanvasElement>(null);

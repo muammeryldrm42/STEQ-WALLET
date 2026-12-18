@@ -4,20 +4,11 @@
   "symbol": "STEQ",
   "style": 1,
   "max_per_owner": 4294967295,
-  "at": "2026-12-16T16:45:45.401Z",
-  "wasm_hash": "cc3f804542a5c759883ee9baa47927adeca4f81ad988b131058c74c4843295f4",
+  "at": "2026-12-18T13:02:59.114Z",
+  "wasm_hash": "ad98581c159e5ee2368d9a4ef2fafb6b748b5e8e4c5fc11f7b141debb539ab2a",
   "tx": {
-    "create": "c5bf9c0412c7a2d71be6614e484de66f6409931e1664281e4831176ab9f30fce"
+    "upload": "fb99ecff997ae310e63990b4e4caf2aaff0a2002fac3e749d392779780afc561",
+    "create": "2f0b9789c80d1fd9696ff8ed975e7fdd3d5518e06fc10e3744cefe78345cdc6e"
   },
-  "contract": "CBIF63BHMDGSNSITOIZD6WFE6CBX7HM72GFH7ID6AMDGU3D7C5SGXQLU",
-  "no_limit_check": {
-    "holder": "GDW5XLKAARS4DJA6ZT323ZFWCBOZJP7YF3T7IAOQQRWLJVVCZUPC6SUJ",
-    "mints": [
-      "89185433a6b80a3ebb27bf499b64e6d97fcb70be4ddd544ab29600512ea7dc1b",
-      "ce35cd435b5096d29388d0017dce6fef3a9fd43f27c1da416dbc60bc00b0530b",
-      "e83b9e0a36b66955168499b5fae794baef4dc35f719ff9321ac6bb2bcc81025d",
-      "5c27fce666340cbfaf3b7b48224c6e87774036444f5c225f0be8fd20f5ceed09"
-    ],
-    "holds_after": 5
-  }
+  "contract": "CC3SNEOJKUYWNSZEYCPJ2UP4W76ETV3DYTO7RQSCJURKL4X36FH4CDFC"
 }

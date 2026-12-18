@@ -205,7 +205,7 @@ mod art {
         o.str("<text x='300' y='440' text-anchor='middle' font-family='Helvetica,Arial,sans-serif' font-size='44' font-weight='700' fill='#e8eef2' letter-spacing='6'>STEQ</text>");
         o.str("<text x='300' y='480' text-anchor='middle' font-family='monospace' font-size='16' fill='#5eead4' fill-opacity='.85'>GENESIS #");
         o.num(id as i32);
-        o.str(" · ML-DSA-65</text></svg>");
+        o.str(" · ML-DSA-87</text></svg>");
     }
 
     pub fn draw<const N: usize>(o: &mut Buf<N>, id: u32) {
@@ -383,9 +383,9 @@ impl DemoNft {
             art::logo(&mut svg, token_id);
             json.str("{\"name\":\"STEQ Genesis #");
             json.num(token_id as i32);
-            json.str("\",\"description\":\"A free NFT minted from a STEQ wallet, the post-quantum Stellar wallet. The vault that minted it signs with ML-DSA-65. The artwork is drawn by the contract, fully on chain.\",\"image\":\"data:image/svg+xml;base64,");
+            json.str("\",\"description\":\"A free NFT minted from a STEQ wallet, the post-quantum Stellar wallet. The vault that minted it signs with ML-DSA-87. The artwork is drawn by the contract, fully on chain.\",\"image\":\"data:image/svg+xml;base64,");
             json.b64(svg.bytes());
-            json.str("\",\"attributes\":[{\"trait_type\":\"Edition\",\"value\":\"Genesis\"},{\"trait_type\":\"Signature\",\"value\":\"ML-DSA-65\"},{\"trait_type\":\"Storage\",\"value\":\"on chain\"}]}");
+            json.str("\",\"attributes\":[{\"trait_type\":\"Edition\",\"value\":\"Genesis\"},{\"trait_type\":\"Signature\",\"value\":\"ML-DSA-87\"},{\"trait_type\":\"Storage\",\"value\":\"on chain\"}]}");
         } else {
             art::draw(&mut svg, token_id);
             let p = art::palette(token_id);
@@ -405,7 +405,7 @@ impl DemoNft {
         String::from_bytes(&env, uri.bytes())
     }
 
-    /// Mints the next token to `to`. The recipient signs, so a vault mint needs its ML-DSA-65 signature.
+    /// Mints the next token to `to`. The recipient signs, so a vault mint needs its ML-DSA-87 signature.
     pub fn mint(env: Env, to: Address) -> u32 {
         to.require_auth();
         let mut list = tokens_of(&env, &to);

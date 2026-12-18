@@ -23,8 +23,8 @@ const xlmText = (u: bigint) => (Number(u) / 1e7).toLocaleString('en-US', { maxim
 // No mint price, no supply cap and no limit per vault; the art is drawn by the contract.
 // keyed like RPC: the network names Wallets Kit returns
 const GENESIS_NFT: Record<string, string | undefined> = {
-  PUBLIC: 'CBIF63BHMDGSNSITOIZD6WFE6CBX7HM72GFH7ID6AMDGU3D7C5SGXQLU',
-  TESTNET: 'CAIH47QJYXYQLMCD2WHRGWFKWZU3T22S5MKT2XUB54KJUQXPGJJSJCYM',
+  PUBLIC: 'CC3SNEOJKUYWNSZEYCPJ2UP4W76ETV3DYTO7RQSCJURKL4X36FH4CDFC',
+  TESTNET: 'CCX74JYCYW66UZNDVC6DVK7HAAH4MRHKNC46RZXMRAA6G3YM44D57QSX',
 };
 
 /** A read-only contract call, simulated (nothing is sent). */

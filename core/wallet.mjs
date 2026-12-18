@@ -1096,9 +1096,15 @@ function simulationError(sim) {
  * STEQ Genesis (contracts/demo-nft, STEQ logo artwork drawn on chain): the free
  * mint offered in every wallet's NFTs tab and on the dApp demo page. No limit per
  * address and no supply cap; the mint costs only the network fee. Deployed with
- * `npm run deploy:demo-nft -- <network> genesis-open` from the same wasm as before.
+ * `npm run deploy:demo-nft -- <network> genesis-open`. Its artwork and metadata
+ * name ML-DSA-87, the signature the vault uses since STEQ 0.4.
  */
 export const DEMO_NFT = {
+  testnet: 'CCX74JYCYW66UZNDVC6DVK7HAAH4MRHKNC46RZXMRAA6G3YM44D57QSX',
+  mainnet: 'CC3SNEOJKUYWNSZEYCPJ2UP4W76ETV3DYTO7RQSCJURKL4X36FH4CDFC',
+};
+/** The unlimited STEQ Genesis from the ML-DSA-65 era (its art says ML-DSA-65), still shown if you hold one. */
+export const GENESIS_65_NFT = {
   testnet: 'CAIH47QJYXYQLMCD2WHRGWFKWZU3T22S5MKT2XUB54KJUQXPGJJSJCYM',
   mainnet: 'CBIF63BHMDGSNSITOIZD6WFE6CBX7HM72GFH7ID6AMDGU3D7C5SGXQLU',
 };

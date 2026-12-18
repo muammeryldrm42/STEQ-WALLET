@@ -1,24 +1,76 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { call, type NetworkName, type Overview, type WalletState } from '../../lib/messages';
+import { call, type AccountSummary, type NetworkName, type Overview, type WalletState } from '../../lib/messages';
 import { FACTORY } from '../../lib/config';
 import { AddressText, Button, CopyButton, ErrorNote, Field, inputClass, Modal, short, WarnNote } from '../components';
 import { AddressBook } from './AddressBook';
 import { ConnectedSites } from './ConnectedSites';
 
 const REPO_URL = 'https://github.com/muammeryldrm42/STEQ-WALLET';
-/** How long revealed recovery words stay on screen. */
-const SEED_SHOW_S = 30;
+/** How long revealed recovery words stay available (24 words take a while to write down). */
+const SEED_SHOW_S = 60;
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+type Page = 'home' | 'backups' | 'autolock' | 'sites' | 'courier' | 'contacts' | 'network' | 'about' | 'reset';
+
+const TITLES: Record<Page, string> = {
+  home: 'Settings',
+  backups: 'Backups',
+  autolock: 'Wallet lock',
+  sites: 'Connected sites',
+  courier: 'Courier',
+  contacts: 'Address book',
+  network: 'Network',
+  about: 'About STEQ',
+  reset: 'Reset wallet',
+};
+
+// ---------- icons (simple line icons, drawn here) ----------
+
+function Icon({ d, className = '' }: { d: string; className?: string }) {
   return (
-    <section className="flex flex-col gap-3 rounded-xl border border-line p-4">
-      <h3 className="text-xs font-semibold tracking-wide text-mute uppercase">{title}</h3>
-      {children}
+    <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className={className}>
+      <path d={d} />
+    </svg>
+  );
+}
+
+const ICONS = {
+  backups: 'M4 20h16M6 16l9.5-9.5a2.1 2.1 0 0 1 3 3L9 19H6v-3z',
+  lock: 'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z',
+  sites: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
+  courier: 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM17.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z',
+  contacts: 'M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM12 11a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8.5 15.5c.6-1.5 2-2.3 3.5-2.3s2.9.8 3.5 2.3',
+  network: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18',
+  reset: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
+  info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01',
+  chevron: 'M9 6l6 6-6 6',
+  eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6z',
+  eyeOff: 'M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.4 5.2A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4.1M6.1 6.1C3.6 7.8 2 12 2 12s3.5 7 10 7a9.8 9.8 0 0 0 4.4-1',
+  alert: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 8v5M12 16h.01',
+};
+
+function Tile({ icon, label, onClick, danger = false }: { icon: string; label: string; onClick: () => void; danger?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`flex flex-col items-center gap-2 rounded-xl px-1 py-3 text-center hover:bg-bg ${danger ? 'text-bad' : 'text-ink'}`}
+    >
+      <Icon d={icon} />
+      <span className="text-[12px] leading-tight font-medium">{label}</span>
+    </button>
+  );
+}
+
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-1 border-b border-line pb-3 last:border-0">
+      <h3 className="pt-1 text-[15px] font-semibold">{title}</h3>
+      <div className="grid grid-cols-4 gap-1">{children}</div>
     </section>
   );
 }
 
-/** All wallet settings in one place, opened from the gear button in the header. */
+/** All wallet settings, as a grid of icons like other wallets; each opens its own page. */
 export function Settings({
   state,
   overview,
@@ -31,60 +83,19 @@ export function Settings({
   /** Called after anything that changes wallet state (network, courier, reset). */
   onChanged: () => void;
 }) {
+  const [page, setPage] = useState<Page>('home');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
-  const [revealPw, setRevealPw] = useState('');
-  const [seed, setSeed] = useState<string | null>(null);
-  const [seedLeft, setSeedLeft] = useState(0);
-  // Bumped whenever the words are hidden, so a reveal still in flight is thrown away.
-  const revealRun = useRef(0);
-
-  // Shown words hide by themselves: after 30 s, when the window loses focus or is
-  // hidden, when the wallet locks, or when the account or network changes. Closing
-  // Settings drops them too. Seeing them again needs the password again.
-  useEffect(() => {
-    if (!seed) return;
-    const hide = () => {
-      revealRun.current++;
-      setSeed(null);
-      setRevealPw('');
-    };
-    const started = Date.now();
-    setSeedLeft(SEED_SHOW_S);
-    const tick = window.setInterval(() => {
-      const left = SEED_SHOW_S - Math.floor((Date.now() - started) / 1000);
-      if (left <= 0) hide();
-      else setSeedLeft(left);
-    }, 500);
-    const onVisibility = () => document.hidden && hide();
-    const onStorage = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
-      if (area === 'session') return hide(); // locked
-      const m = changes.meta;
-      const was = m?.oldValue as { activeAccount?: string; network?: string } | undefined;
-      const now = m?.newValue as { activeAccount?: string; network?: string } | undefined;
-      if (m && (was?.activeAccount !== now?.activeAccount || was?.network !== now?.network)) hide();
-    };
-    // The side panel stays visible when the user switches tabs or windows, so listen for those too.
-    const onTab = () => hide();
-    const onWindow = (id: number) => id !== chrome.windows?.WINDOW_ID_NONE && hide();
-    window.addEventListener('blur', hide);
-    document.addEventListener('visibilitychange', onVisibility);
-    chrome.storage.onChanged.addListener(onStorage);
-    chrome.tabs?.onActivated?.addListener(onTab);
-    chrome.windows?.onFocusChanged?.addListener(onWindow);
-    return () => {
-      window.clearInterval(tick);
-      window.removeEventListener('blur', hide);
-      document.removeEventListener('visibilitychange', onVisibility);
-      chrome.storage.onChanged.removeListener(onStorage);
-      chrome.tabs?.onActivated?.removeListener(onTab);
-      chrome.windows?.onFocusChanged?.removeListener(onWindow);
-    };
-  }, [seed]);
   const [resetPw, setResetPw] = useState('');
   const [resetWord, setResetWord] = useState('');
   const [autoLock, setAutoLock] = useState(state.autoLockMin);
+
+  const go = (p: Page) => {
+    setError(null);
+    setNote(null);
+    setPage(p);
+  };
 
   async function run(label: string, fn: () => Promise<string | null>) {
     setBusy(label);
@@ -108,58 +119,48 @@ export function Settings({
     }
   })();
 
-  return (
-    <Modal title="Settings" onClose={onClose}>
-      <div className="flex flex-col gap-3">
-        {note && <p className="rounded-xl border border-good/40 bg-good/10 px-3 py-2 text-[13px] text-good">{note}</p>}
-        <ErrorNote error={error} />
+  const messages = (
+    <>
+      {note && <p className="rounded-xl border border-good/40 bg-good/10 px-3 py-2 text-[13px] text-good">{note}</p>}
+      <ErrorNote error={error} />
+    </>
+  );
 
-        <Section title="Security">
-          <div className="flex flex-col gap-2">
-            <span className="text-[13px] font-medium">
-              Seed phrase {state.accountName && <span className="text-mute">({state.accountName})</span>}
+  return (
+    <Modal title={TITLES[page]} onClose={onClose} onBack={page === 'home' ? undefined : () => go('home')}>
+      {page === 'home' && (
+        <div className="flex flex-col gap-3">
+          {messages}
+          <Group title="Wallet security">
+            <Tile icon={ICONS.backups} label="Backups" onClick={() => go('backups')} />
+            <Tile icon={ICONS.lock} label="Wallet lock" onClick={() => go('autolock')} />
+            <Tile icon={ICONS.sites} label="Connected sites" onClick={() => go('sites')} />
+            {overview && <Tile icon={ICONS.courier} label="Courier" onClick={() => go('courier')} />}
+          </Group>
+          <Group title="General">
+            <Tile icon={ICONS.contacts} label="Address book" onClick={() => go('contacts')} />
+            <Tile icon={ICONS.network} label="Network" onClick={() => go('network')} />
+          </Group>
+          <Group title="Advanced">
+            <Tile icon={ICONS.reset} label="Reset wallet" onClick={() => go('reset')} danger />
+          </Group>
+          <button type="button" onClick={() => go('about')} className="flex items-center justify-between rounded-xl border border-line px-3 py-3 text-left hover:bg-bg">
+            <span className="flex items-center gap-2 text-[13.5px] font-medium">
+              <Icon d={ICONS.info} className="h-5 w-5" /> About STEQ Wallet
             </span>
-            {seed ? (
-              <>
-                <p className="rounded-xl bg-bg p-3 text-[13px] leading-relaxed break-words">{seed}</p>
-                <p className="text-xs text-mute">Anyone with these words controls the vault and the courier. Never type them into a website.</p>
-                <p className="text-xs text-mute">Hides in {seedLeft} s, or as soon as you leave this window.</p>
-                <Button
-                  variant="secondary"
-                  onClick={() => {
-                    revealRun.current++;
-                    setSeed(null);
-                  }}
-                >
-                  Hide
-                </Button>
-              </>
-            ) : (
-              <form
-                className="flex gap-2"
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  setError(null);
-                  const run = ++revealRun.current;
-                  try {
-                    const words = await call<string>({ type: 'revealSeed', password: revealPw });
-                    if (run === revealRun.current) setSeed(words);
-                  } catch (err) {
-                    const m = (err as Error).message;
-                    setError(m === 'wrong password' ? 'Wrong password.' : m);
-                  } finally {
-                    setRevealPw('');
-                  }
-                }}
-              >
-                <input type="password" aria-label="Password to reveal the seed" placeholder="Password" className={inputClass} value={revealPw} onChange={(e) => setRevealPw(e.target.value)} />
-                <Button type="submit" variant="secondary" disabled={!revealPw}>
-                  Reveal
-                </Button>
-              </form>
-            )}
-          </div>
-          <Field label="Auto-lock after (minutes)">
+            <span className="flex items-center gap-1 text-[13px] text-mute">
+              v{version} <Icon d={ICONS.chevron} className="h-4 w-4" />
+            </span>
+          </button>
+        </div>
+      )}
+
+      {page === 'backups' && <Backups />}
+
+      {page === 'autolock' && (
+        <div className="flex flex-col gap-3">
+          {messages}
+          <Field label="Lock the wallet after this many minutes without activity">
             <select
               className={inputClass}
               value={autoLock}
@@ -176,17 +177,54 @@ export function Settings({
               ))}
             </select>
           </Field>
-        </Section>
+          <p className="text-xs leading-relaxed text-mute">Only what you do counts as activity; the automatic balance refresh does not keep the wallet unlocked.</p>
+          <Button variant="secondary" onClick={() => void run('lock-now', async () => (await call({ type: 'lock' }), null))}>
+            Lock now
+          </Button>
+        </div>
+      )}
 
-        <Section title="Address book">
-          <AddressBook />
-        </Section>
+      {page === 'sites' && <ConnectedSites />}
 
-        <Section title="Connected sites">
-          <ConnectedSites />
-        </Section>
+      {page === 'courier' && overview && (
+        <div className="flex flex-col gap-3">
+          {messages}
+          <div className="flex items-center justify-between gap-2 text-[13px]">
+            <span className="font-mono">{short(overview.courier, 6, 6)}</span>
+            <span className="flex items-center gap-2">
+              <span className="text-xs text-mute">#{state.courierIndex}</span>
+              <CopyButton text={overview.courier} />
+            </span>
+          </div>
+          <p className="text-xs leading-relaxed text-mute">The courier pays the network fees for your vault. If its key leaks, only its fee balance is at risk. Rotating moves its XLM to the next courier; the vault address stays the same.</p>
+          <Button
+            variant="secondary"
+            busy={busy === 'rotate'}
+            onClick={() =>
+              run('rotate', async () => {
+                const r = await call<{ courier: string; moved: string }>({ type: 'rotateCourier' });
+                return `New courier ${short(r.courier)}, moved ${r.moved} XLM to it. Update the withdrawal address saved at your exchange.`;
+              })
+            }
+          >
+            Rotate courier
+          </Button>
+          <Button
+            variant="ghost"
+            className="min-h-9 text-[13px]"
+            busy={busy === 'trust'}
+            onClick={() => run('trust', async () => (await call({ type: 'addTrustline' }), 'The courier can now receive USDC from exchanges.'))}
+          >
+            Let the courier receive USDC (0.5 XLM reserve)
+          </Button>
+        </div>
+      )}
 
-        <Section title="Network">
+      {page === 'contacts' && <AddressBook />}
+
+      {page === 'network' && (
+        <div className="flex flex-col gap-3">
+          {messages}
           <div className="grid grid-cols-2 gap-1 rounded-xl bg-bg p-1" role="radiogroup" aria-label="Network">
             {(['mainnet', 'testnet'] as NetworkName[]).map((n) => (
               <button
@@ -202,75 +240,45 @@ export function Settings({
             ))}
           </div>
           {state.network === 'mainnet' && <WarnNote>Mainnet: the STEQ contracts are unaudited. Keep amounts small.</WarnNote>}
-        </Section>
+        </div>
+      )}
 
-        {overview && (
-          <Section title="Courier (fee payer)">
-            <div className="flex items-center justify-between gap-2 text-[13px]">
-              <span className="font-mono">{short(overview.courier, 6, 6)}</span>
-              <span className="flex items-center gap-2">
-                <span className="text-xs text-mute">#{state.courierIndex}</span>
-                <CopyButton text={overview.courier} />
-              </span>
-            </div>
-            <p className="text-xs leading-relaxed text-mute">If the courier key leaks, only its fee balance is at risk. Rotating moves its XLM to the next courier; the vault address stays the same.</p>
-            <Button
-              variant="secondary"
-              busy={busy === 'rotate'}
-              onClick={() =>
-                run('rotate', async () => {
-                  const r = await call<{ courier: string; moved: string }>({ type: 'rotateCourier' });
-                  return `New courier ${short(r.courier)}, moved ${r.moved} XLM to it. Update the withdrawal address saved at your exchange.`;
-                })
-              }
-            >
-              Rotate courier
-            </Button>
-            <Button
-              variant="ghost"
-              className="min-h-9 text-[13px]"
-              busy={busy === 'trust'}
-              onClick={() => run('trust', async () => (await call({ type: 'addTrustline' }), 'The courier can now receive USDC from exchanges.'))}
-            >
-              Let the courier receive USDC (0.5 XLM reserve)
-            </Button>
-          </Section>
-        )}
-
-        <Section title="About">
-          <dl className="flex flex-col gap-2 text-[13px]">
-            <div className="flex justify-between gap-4">
-              <dt className="text-mute">Version</dt>
-              <dd>{version}</dd>
-            </div>
-            {overview && (
-              <div className="flex flex-col gap-1">
-                <dt className="text-mute">Vault ({state.network})</dt>
-                <dd>
-                  <AddressText value={overview.vault} />
-                </dd>
-              </div>
-            )}
-            {(['mainnet', 'testnet'] as NetworkName[]).map((n) =>
-              FACTORY[n] ? (
-                <div key={n} className="flex flex-col gap-1">
-                  <dt className="text-mute capitalize">Factory, {n}</dt>
-                  <dd className="font-mono text-[11.5px] break-all text-soft">{FACTORY[n]}</dd>
-                </div>
-              ) : null,
-            )}
-            <div className="flex justify-between gap-4">
-              <dt className="text-mute">Source code</dt>
+      {page === 'about' && (
+        <dl className="flex flex-col gap-2 text-[13px]">
+          <div className="flex justify-between gap-4">
+            <dt className="text-mute">Version</dt>
+            <dd>{version}</dd>
+          </div>
+          {overview && (
+            <div className="flex flex-col gap-1">
+              <dt className="text-mute">Vault ({state.network})</dt>
               <dd>
-                <a href={REPO_URL} target="_blank" rel="noreferrer" className="font-semibold text-accent hover:underline">
-                  GitHub
-                </a>
+                <AddressText value={overview.vault} />
               </dd>
             </div>
-          </dl>
-        </Section>
+          )}
+          {(['mainnet', 'testnet'] as NetworkName[]).map((n) =>
+            FACTORY[n] ? (
+              <div key={n} className="flex flex-col gap-1">
+                <dt className="text-mute capitalize">Factory, {n}</dt>
+                <dd className="font-mono text-[11.5px] break-all text-soft">{FACTORY[n]}</dd>
+              </div>
+            ) : null,
+          )}
+          <div className="flex justify-between gap-4">
+            <dt className="text-mute">Source code</dt>
+            <dd>
+              <a href={REPO_URL} target="_blank" rel="noreferrer" className="font-semibold text-accent hover:underline">
+                GitHub
+              </a>
+            </dd>
+          </div>
+        </dl>
+      )}
 
-        <Section title="Reset wallet">
+      {page === 'reset' && (
+        <div className="flex flex-col gap-3">
+          {messages}
           <p className="text-xs leading-relaxed text-mute">
             Removes every account and seed from this browser. Funds stay on chain; you can only get them back with your 24 words (and the words of any imported seed).
           </p>
@@ -291,8 +299,219 @@ export function Settings({
               Reset wallet
             </Button>
           </form>
-        </Section>
-      </div>
+        </div>
+      )}
     </Modal>
+  );
+}
+
+// ---------- Backups: pick an account, confirm the password, then see its recovery phrase ----------
+
+function Backups() {
+  const [accounts, setAccounts] = useState<AccountSummary[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [step, setStep] = useState<'list' | 'verify' | 'warn' | 'phrase'>('list');
+  const [acct, setAcct] = useState<AccountSummary | null>(null);
+  const [pw, setPw] = useState('');
+  const [showPw, setShowPw] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [words, setWords] = useState<string[] | null>(null);
+  const [revealed, setRevealed] = useState(false);
+  const [left, setLeft] = useState(SEED_SHOW_S);
+  const [hiddenNote, setHiddenNote] = useState(false);
+  // Bumped whenever the words are dropped, so a reveal still in flight is thrown away.
+  const runId = useRef(0);
+
+  useEffect(() => {
+    call<AccountSummary[]>({ type: 'listAccounts' }).then(setAccounts, (e: Error) => setError(e.message));
+  }, []);
+
+  // The words go away by themselves: after SEED_SHOW_S seconds, when the panel loses
+  // focus or is hidden, when the user switches tab or window, when the wallet locks or
+  // the account or network changes. Seeing them again needs the password again.
+  useEffect(() => {
+    if (!words) return;
+    const drop = () => {
+      runId.current++;
+      setWords(null);
+      setRevealed(false);
+      setPw('');
+      setStep('list');
+      setHiddenNote(true);
+    };
+    const started = Date.now();
+    setLeft(SEED_SHOW_S);
+    const tick = window.setInterval(() => {
+      const s = SEED_SHOW_S - Math.floor((Date.now() - started) / 1000);
+      if (s <= 0) drop();
+      else setLeft(s);
+    }, 500);
+    const onVisibility = () => document.hidden && drop();
+    const onStorage = (changes: Record<string, chrome.storage.StorageChange>, area: string) => {
+      if (area === 'session') {
+        if ('unlocked' in changes) drop(); // locked (the session's activity time also lives here)
+        return;
+      }
+      const m = changes.meta;
+      const was = m?.oldValue as { activeAccount?: string; network?: string } | undefined;
+      const now = m?.newValue as { activeAccount?: string; network?: string } | undefined;
+      if (m && (was?.activeAccount !== now?.activeAccount || was?.network !== now?.network)) drop();
+    };
+    const onTab = () => drop();
+    const onWindow = (id: number) => id !== chrome.windows?.WINDOW_ID_NONE && drop();
+    window.addEventListener('blur', drop);
+    document.addEventListener('visibilitychange', onVisibility);
+    chrome.storage.onChanged.addListener(onStorage);
+    chrome.tabs?.onActivated?.addListener(onTab);
+    chrome.windows?.onFocusChanged?.addListener(onWindow);
+    return () => {
+      window.clearInterval(tick);
+      window.removeEventListener('blur', drop);
+      document.removeEventListener('visibilitychange', onVisibility);
+      chrome.storage.onChanged.removeListener(onStorage);
+      chrome.tabs?.onActivated?.removeListener(onTab);
+      chrome.windows?.onFocusChanged?.removeListener(onWindow);
+    };
+  }, [words]);
+
+  if (step === 'list') {
+    return (
+      <div className="flex flex-col gap-2">
+        {hiddenNote && <p className="rounded-xl bg-bg px-3 py-2 text-[12.5px] text-mute">The recovery phrase was hidden for your safety. Enter your password to see it again.</p>}
+        <ErrorNote error={error} />
+        <p className="text-[12.5px] text-mute">Choose an account to see the recovery phrase that backs it up.</p>
+        {!accounts && !error && <p className="py-6 text-center text-mute">Loading accounts…</p>}
+        <ul className="flex flex-col divide-y divide-line">
+          {accounts?.map((a) => (
+            <li key={a.id}>
+              <button
+                type="button"
+                className="flex w-full items-center justify-between gap-3 py-3 text-left hover:text-ink"
+                onClick={() => {
+                  setAcct(a);
+                  setPw('');
+                  setError(null);
+                  setHiddenNote(false);
+                  setStep('verify');
+                }}
+              >
+                <span className="flex min-w-0 flex-col">
+                  <span className="flex items-center gap-2 text-[14px] font-semibold">
+                    {a.name}
+                    {a.imported && <span className="rounded-full bg-bg px-2 py-0.5 text-[10.5px] font-normal text-mute">imported</span>}
+                  </span>
+                  <span className="text-[12px] text-mute">{a.xlm === null ? '—' : `${a.xlm} XLM`}</span>
+                </span>
+                <Icon d={ICONS.chevron} className="h-4 w-4 shrink-0 text-mute" />
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
+
+  if (step === 'verify' || step === 'warn') {
+    return (
+      <div className="relative flex min-h-[340px] flex-col gap-3">
+        <h3 className="font-display text-2xl font-semibold">Verify your password</h3>
+        <form
+          className="flex flex-1 flex-col gap-2"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!acct || !pw) return;
+            setBusy(true);
+            setError(null);
+            const run = ++runId.current;
+            try {
+              const phrase = await call<string>({ type: 'revealSeed', password: pw, accountId: acct.id });
+              if (run !== runId.current) return;
+              setWords(phrase.trim().split(/\s+/));
+              setRevealed(false);
+              setStep('warn');
+            } catch (err) {
+              const m = (err as Error).message;
+              setError(m === 'wrong password' ? 'Wrong password. Check it and try again.' : m);
+            } finally {
+              setPw('');
+              setBusy(false);
+            }
+          }}
+        >
+          <div className={`flex items-center rounded-xl border bg-bg pr-1 ${error ? 'border-bad' : 'border-line focus-within:border-accent'}`}>
+            <input
+              type={showPw ? 'text' : 'password'}
+              aria-label="Wallet password"
+              placeholder="Enter your password"
+              autoComplete="current-password"
+              className="min-h-11 flex-1 bg-transparent px-3 text-[14px] outline-none"
+              value={pw}
+              onChange={(e) => setPw(e.target.value)}
+              autoFocus
+            />
+            <button type="button" aria-label={showPw ? 'Hide password' : 'Show password'} className="flex h-9 w-9 items-center justify-center text-mute hover:text-ink" onClick={() => setShowPw((v) => !v)}>
+              <Icon d={showPw ? ICONS.eye : ICONS.eyeOff} className="h-[18px] w-[18px]" />
+            </button>
+          </div>
+          {error && <p className="text-[12.5px] text-bad">{error}</p>}
+          <p className="text-[12px] text-mute">Showing {acct?.name}'s recovery phrase.</p>
+          <div className="mt-auto pt-6">
+            <Button type="submit" className="w-full" busy={busy} disabled={!pw}>
+              Confirm
+            </Button>
+          </div>
+        </form>
+
+        {step === 'warn' && (
+          <div className="absolute inset-0 flex items-center justify-center bg-card/80 backdrop-blur-sm">
+            <div className="flex flex-col items-center gap-3 rounded-2xl border border-line bg-card p-5 text-center shadow-2xl">
+              <Icon d={ICONS.alert} className="h-9 w-9 text-warn" />
+              <p className="text-[15px] font-semibold">Protect your assets</p>
+              <p className="text-[13px] leading-relaxed text-soft">
+                Keep your recovery phrase safe at all times. Anyone who gets it controls your vault and courier and can take everything in them.
+              </p>
+              <Button className="mt-1 w-full" onClick={() => setStep('phrase')}>
+                Got it
+              </Button>
+            </div>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // step === 'phrase'
+  const shared = accounts?.filter((a) => a.id !== acct?.id && a.seedId && a.seedId === acct?.seedId).map((a) => a.name) ?? [];
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-[13px] font-semibold text-mute">{acct?.name}</p>
+      <h3 className="font-display text-xl font-semibold">Write down your recovery phrase</h3>
+      <p className="text-[13px] leading-relaxed text-soft">
+        Write the words down in this order and keep them somewhere safe. Never share them and never type them into a website: anyone with them can take everything.
+      </p>
+      <button
+        type="button"
+        className="relative grid grid-cols-2 gap-2 text-left"
+        aria-label={revealed ? 'Hide the recovery phrase' : 'Show the recovery phrase'}
+        onClick={() => setRevealed((v) => !v)}
+      >
+        {words?.map((w, i) => (
+          <span key={i} className="flex items-center gap-2 rounded-xl border border-line bg-bg px-3 py-2.5">
+            <span className="w-5 text-right text-[11px] text-mute">{i + 1}</span>
+            <span className={`text-[14px] font-medium ${revealed ? '' : 'blur-[6px] select-none'}`}>{revealed ? w : 'xxxxxx'}</span>
+          </span>
+        ))}
+        {!revealed && (
+          <span className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-6 text-center">
+            <Icon d={ICONS.eyeOff} className="h-8 w-8 text-ink" />
+            <span className="rounded-lg bg-card/80 px-2 py-1 text-[12.5px] font-medium text-ink">
+              Click to show the recovery phrase. Make sure no one can see your screen.
+            </span>
+          </span>
+        )}
+      </button>
+      {shared.length > 0 && <p className="text-[12px] text-mute">This phrase also backs up: {shared.join(', ')}.</p>}
+      <p className="text-[12px] text-mute">Hides in {left} s, or as soon as you leave this window.</p>
+    </div>
   );
 }

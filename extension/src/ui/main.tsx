@@ -11,9 +11,9 @@ function App({ wide }: { wide: boolean }) {
   const [state, setState] = useState<WalletState | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const refresh = useCallback(async () => {
+  const refresh = useCallback(async (passive = false) => {
     try {
-      setState(await call<WalletState>({ type: 'state' }));
+      setState(await call<WalletState>({ type: 'state' }, { passive }));
       setError(null);
     } catch (e) {
       setError((e as Error).message);
@@ -22,8 +22,13 @@ function App({ wide }: { wide: boolean }) {
 
   useEffect(() => {
     void refresh();
-    // Re-check when another STEQ page locks, unlocks or switches network.
-    const onChange = (_: unknown, area: string) => (area === 'local' || area === 'session') && void refresh();
+    // Re-check when another STEQ page locks, unlocks or switches network. This is an
+    // automatic refresh (passive), and the session's own activity time is ignored, so
+    // it can never keep the wallet unlocked or call itself in a loop.
+    const onChange = (changes: Record<string, unknown>, area: string) => {
+      if (area === 'session' && Object.keys(changes).every((k) => k === 'lastActivity')) return;
+      if (area === 'local' || area === 'session') void refresh(true);
+    };
     chrome.storage.onChanged.addListener(onChange);
     return () => chrome.storage.onChanged.removeListener(onChange);
   }, [refresh]);

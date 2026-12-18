@@ -48,6 +48,11 @@ interface Meta {
   legacyVaults?: { account: string; network: NetworkName; vault: string }[];
   /** Public courier addresses last used by each account, so locked seeds can still show balances. */
   courierOf?: Record<string, Partial<Record<NetworkName, string>>>;
+  /**
+   * The first courier address (G..., public, SEP-0005 index 0) of each seed, by seed id.
+   * Used to spot a seed that is imported twice without opening any other seed.
+   */
+  seedAddr?: Record<string, string>;
 }
 
 interface Contact {
@@ -127,10 +132,19 @@ function accountsSynced(meta: Meta): Account[] {
   return meta.accounts.map((a) => (a.id === meta.activeAccount ? { ...a, courierIndex: meta.courierIndex, vault: meta.vault, history: meta.history } : a));
 }
 
-async function setMeta(patch: Partial<Meta>): Promise<Meta> {
-  const meta = { ...(await getMeta()), ...patch };
-  await chrome.storage.local.set({ meta });
-  return meta;
+// Settings are written one at a time: each write reads the latest settings and
+// applies only its own fields. Without this queue, two requests running at once (for
+// example the balance refresh and an account import) could each read the settings,
+// and the later write would undo the earlier one.
+let metaQueue: Promise<unknown> = Promise.resolve();
+function setMeta(patch: Partial<Meta>): Promise<Meta> {
+  const run = metaQueue.then(async () => {
+    const meta = { ...(await getMeta()), ...patch };
+    await chrome.storage.local.set({ meta });
+    return meta;
+  });
+  metaQueue = run.catch(() => undefined);
+  return run;
 }
 
 async function hasWallet(): Promise<boolean> {
@@ -200,13 +214,38 @@ async function sealedPhrases(): Promise<Sealed> {
   return (((await chrome.storage.session.get('sealed')).sealed as Sealed | undefined) ?? {}) as Sealed;
 }
 
+/** Binds a sealed phrase to this session and to its seed (AES-GCM additional data). */
+async function phraseAad(seedId: string): Promise<Uint8Array<ArrayBuffer>> {
+  const { sessionId } = await chrome.storage.session.get('sessionId');
+  return new TextEncoder().encode(`steq-session/v1:${String(sessionId ?? '')}:${seedId}`);
+}
+
 /** Keeps `phrase` for this session, encrypted with the session key. */
 async function storePhrase(seedId: string, phrase: string) {
   const key = await sessionKey();
   if (!key) throw new Error('wallet is locked');
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(phrase)));
+  const ct = new Uint8Array(
+    await crypto.subtle.encrypt({ name: 'AES-GCM', iv, additionalData: await phraseAad(seedId) }, key, new TextEncoder().encode(phrase)),
+  );
   await chrome.storage.session.set({ sealed: { ...(await sealedPhrases()), [seedId]: { iv: toB64(iv), ct: toB64(ct) } } });
+  await rememberSeedAddress(seedId, phrase);
+}
+
+/** The first courier address of a phrase: public, so it can identify a seed without storing anything secret. */
+function seedAddress(phrase: string): string {
+  const s = seedFromMnemonic(phrase) as Uint8Array;
+  try {
+    return courierKeypair(s, 0).publicKey() as string;
+  } finally {
+    s.fill(0);
+  }
+}
+
+async function rememberSeedAddress(seedId: string, phrase: string, known?: string) {
+  const meta = await getMeta();
+  if (meta.seedAddr?.[seedId]) return;
+  await setMeta({ seedAddr: { ...(meta.seedAddr ?? {}), [seedId]: known ?? seedAddress(phrase) } });
 }
 
 /** The phrase of `seedId` if it is open in this session, else null. */
@@ -215,14 +254,28 @@ async function readPhrase(seedId: string): Promise<string | null> {
   const key = box && (await sessionKey());
   if (!box || !key) return null;
   try {
-    return new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64(box.iv) }, key, fromB64(box.ct)));
+    return new TextDecoder().decode(
+      await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromB64(box.iv), additionalData: await phraseAad(seedId) }, key, fromB64(box.ct)),
+    );
   } catch {
     return null;
   }
 }
 
+/**
+ * True while the session is open. Besides the auto-lock alarm (which can fire late,
+ * for example after the computer sleeps), the session checks its own last-activity
+ * time: once it is older than the auto-lock setting, the wallet locks right here.
+ */
 async function isUnlocked(): Promise<boolean> {
-  return Boolean((await chrome.storage.session.get('unlocked')).unlocked) && Boolean(await sessionKey());
+  const { unlocked, lastActivity } = await chrome.storage.session.get(['unlocked', 'lastActivity']);
+  if (!unlocked || !(await sessionKey())) return false;
+  const { autoLockMin } = await getMeta();
+  if (typeof lastActivity !== 'number' || Date.now() - lastActivity > autoLockMin * 60_000) {
+    await lock();
+    return false;
+  }
+  return true;
 }
 
 /** Starts an unlocked session holding only `seedId`'s phrase. */
@@ -230,6 +283,7 @@ async function startSession(seedId: string, phrase: string) {
   forgetSeeds();
   await chrome.storage.session.clear();
   await sessionKey(true);
+  await chrome.storage.session.set({ sessionId: crypto.randomUUID(), lastActivity: Date.now() });
   await storePhrase(seedId, phrase);
   await chrome.storage.session.set({ unlocked: true });
 }
@@ -271,6 +325,7 @@ async function unlockSeed(seedId: string, password: string): Promise<string> {
 }
 
 async function phraseFor(seedId: string): Promise<string> {
+  if (!(await isUnlocked())) throw new Error('wallet is locked');
   const phrase = await readPhrase(seedId);
   if (phrase) return phrase;
   if (await isUnlocked()) throw new PasswordNeededError();
@@ -279,7 +334,7 @@ async function phraseFor(seedId: string): Promise<string> {
 
 async function seedFor(seedId: string): Promise<Uint8Array> {
   const hit = cachedSeeds.get(seedId);
-  if (hit) return hit;
+  if (hit && (await isUnlocked())) return hit;
   const s = seedFromMnemonic(await phraseFor(seedId)) as Uint8Array;
   cachedSeeds.set(seedId, s);
   return s;
@@ -301,14 +356,39 @@ async function lock() {
   pending.clear();
   rotations.clear();
   sessionKeyMemo = null;
-  await chrome.storage.session.clear();
-  await idb('readwrite', (s) => s.delete('session')).catch(() => undefined);
+  await chrome.storage.session.clear(); // the sealed phrases go first: without them the key opens nothing
+  await deleteSessionKey();
   await chrome.alarms.clear('autolock');
+}
+
+/** Deletes the stored session key, retrying once; a key left behind is removed at the next browser start. */
+async function deleteSessionKey() {
+  for (let i = 0; i < 2; i++) {
+    try {
+      await idb('readwrite', (s) => s.delete('session'));
+      return;
+    } catch {
+      /* retry once */
+    }
+  }
+}
+
+/**
+ * At browser start and after an extension update there is no open session (session
+ * storage is emptied), so a session key still in IndexedDB is a leftover, for example
+ * from a crash or a power cut. Remove it.
+ */
+async function cleanupStaleSession() {
+  const { unlocked } = await chrome.storage.session.get('unlocked');
+  if (unlocked) return;
+  sessionKeyMemo = null;
+  await deleteSessionKey();
 }
 
 async function touch() {
   const meta = await getMeta();
   if (await isUnlocked()) {
+    await chrome.storage.session.set({ lastActivity: Date.now() });
     await chrome.alarms.create('autolock', { delayInMinutes: meta.autoLockMin });
   }
 }
@@ -320,9 +400,11 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 chrome.runtime.onInstalled.addListener(() => {
   void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
   void chrome.storage.session.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
+  void cleanupStaleSession();
 });
 chrome.runtime.onStartup.addListener(() => {
   void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+  void cleanupStaleSession();
 });
 
 // ---------- keys ----------
@@ -1719,7 +1801,8 @@ async function handle(req: Request): Promise<unknown> {
     case 'revealSeed': {
       const { keystore, extraKeystores } = await chrome.storage.local.get(['keystore', 'extraKeystores']);
       await checkPassword(keystore, req.password); // the wallet password guards every reveal
-      const acct = activeAccount(await getMeta());
+      const meta = await getMeta();
+      const acct = (req.accountId && meta.accounts.find((a) => a.id === req.accountId)) || activeAccount(meta);
       if (acct.seedId === PRIMARY) return open(keystore, req.password);
       return open((extraKeystores as Record<string, unknown>)[acct.seedId], req.password);
     }
@@ -1747,7 +1830,7 @@ async function handle(req: Request): Promise<unknown> {
           } catch {
             xlm = null;
           }
-          return { id: a.id, name: a.name, imported: a.seedId !== PRIMARY, active: a.id === meta.activeAccount, vault, xlm };
+          return { id: a.id, name: a.name, imported: a.seedId !== PRIMARY, active: a.id === meta.activeAccount, vault, xlm, seedId: a.seedId };
         }),
       );
     }
@@ -1803,12 +1886,20 @@ async function handle(req: Request): Promise<unknown> {
       const { keystore, extraKeystores } = await chrome.storage.local.get(['keystore', 'extraKeystores']);
       const primary = await checkPassword(keystore, req.password); // same password as the wallet
       const extras = (extraKeystores ?? {}) as Record<string, unknown>;
-      // compare with every seed already in the wallet, opened just for this check
-      const known = [primary, ...(await Promise.all(Object.values(extras).map((b) => open(b, req.password) as Promise<string>)))];
-      if (known.includes(phrase)) throw new Error('this seed phrase is already in the wallet');
+      // Is this seed already here? Compare its first (public) courier address with each
+      // seed's, so no other seed has to be opened. Seeds saved by older versions have no
+      // address yet: those are opened one at a time, once, and their address is kept.
+      const addr = seedAddress(phrase);
+      await rememberSeedAddress(PRIMARY, primary);
+      for (const [id, box] of Object.entries(extras)) {
+        if ((await getMeta()).seedAddr?.[id]) continue;
+        await rememberSeedAddress(id, (await open(box, req.password)) as string);
+      }
+      if (Object.values((await getMeta()).seedAddr ?? {}).includes(addr)) throw new Error('this seed phrase is already in the wallet');
       const seedId = `s${Date.now().toString(36)}`;
       await chrome.storage.local.set({ extraKeystores: { ...extras, [seedId]: await seal(phrase, req.password) } });
       await storePhrase(seedId, phrase);
+      await rememberSeedAddress(seedId, phrase, addr);
       await keepOnlySeeds([seedId]);
       const meta = await getMeta();
       const accounts = accountsSynced(meta);

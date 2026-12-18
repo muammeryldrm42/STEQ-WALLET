@@ -55,6 +55,8 @@ export interface AccountSummary {
   active: boolean;
   vault: string | null;
   xlm: string | null; // vault + courier XLM on the current network
+  /** which recovery phrase the account comes from (accounts with the same value share one phrase) */
+  seedId?: string;
 }
 
 export interface Overview {
@@ -274,7 +276,7 @@ export type Request =
   | { type: 'removeAccount'; id: string; password?: string }
   | { type: 'fundFromAccount'; fromId: string; amount: string; password?: string }
   | { type: 'deposit'; code: string; amount: string }
-  | { type: 'revealSeed'; password: string }
+  | { type: 'revealSeed'; password: string; accountId?: string }
   | { type: 'setAutoLock'; minutes: number }
   | { type: 'history' }
   | { type: 'quoteSwap'; from: string; to: string; amount: string; slippageBps: number }

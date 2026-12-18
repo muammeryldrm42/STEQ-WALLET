@@ -161,7 +161,7 @@ export function Qr({ value, size = 168 }: { value: string; size?: number }) {
   );
 }
 
-export function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function Modal({ title, onClose, onBack, children }: { title: string; onClose: () => void; onBack?: () => void; children: ReactNode }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
     window.addEventListener('keydown', onKey);
@@ -170,8 +170,15 @@ export function Modal({ title, onClose, children }: { title: string; onClose: ()
   return (
     <div className="fixed inset-0 z-20 flex items-start justify-center overflow-y-auto bg-bg/85 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-label={title}>
       <div className="w-full max-w-md rounded-2xl border border-line bg-card p-5 shadow-2xl">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="font-display text-lg font-semibold">{title}</h2>
+        <div className="mb-4 flex items-center justify-between gap-2">
+          {onBack && (
+            <button type="button" aria-label="Back" className="-ml-2 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-mute hover:text-ink" onClick={onBack}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="M15 18l-6-6 6-6" />
+              </svg>
+            </button>
+          )}
+          <h2 className={`font-display text-lg font-semibold ${onBack ? 'mr-auto' : ''}`}>{title}</h2>
           <button type="button" aria-label="Close" className="flex h-9 w-9 items-center justify-center rounded-lg text-mute hover:text-ink" onClick={onClose}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
               <path d="M6 6l12 12M18 6L6 18" />

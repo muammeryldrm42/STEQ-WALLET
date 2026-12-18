@@ -181,6 +181,25 @@ export interface MarketPreview {
   warnings: string[];
 }
 
+export interface RotationPreview {
+  network: NetworkName;
+  vault: string;
+  oldCourier: string;
+  newCourier: string;
+  /** first bytes of the old and new ML-DSA-87 public keys, hex */
+  oldKey: string;
+  newKey: string;
+  calls: string[];
+  feeXlm: string;
+  warnings: string[];
+}
+export interface RotationResult {
+  vault: string;
+  hash: string;
+  movedXlm: string;
+  courier: string;
+}
+
 export interface Contact {
   id: string;
   name: string;
@@ -216,6 +235,10 @@ export interface SwapPreview {
 export type Request =
   | { type: 'state' }
   | { type: 'newMnemonic' }
+  | { type: 'rotationStart' }
+  | { type: 'rotationPreview'; id: string }
+  | { type: 'rotationConfirm'; id: string; password: string }
+  | { type: 'adoptVault'; address: string }
   | { type: 'importWallet'; mnemonic: string; password: string }
   | { type: 'unlock'; password: string }
   | { type: 'lock' }

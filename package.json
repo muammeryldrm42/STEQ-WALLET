@@ -28,7 +28,9 @@
     "test": "vitest run",
     "deploy:marketplace": "node scripts/deploy-marketplace.mjs",
     "e2e:market": "node scripts/e2e-market.mjs",
-    "smoke:market": "node scripts/e2e-market.mjs mainnet"
+    "smoke:market": "node scripts/e2e-market.mjs mainnet",
+    "e2e:rotate": "node scripts/e2e-rotate.mjs",
+    "smoke:rotate": "node scripts/e2e-rotate.mjs mainnet"
   },
   "dependencies": {
     "@fontsource/inter": "5.3.2",

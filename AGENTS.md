@@ -23,6 +23,7 @@ npm run e2e:testnet    # live testnet: deploy a vault, ML-DSA-87 transfer, repla
 npm run e2e:dapp       # live testnet: SEP-43 signTransaction, signAuthEntry, signMessage and the refusals
 npm run e2e:nft        # live testnet: free-mint STEQ Genesis NFTs into a vault (ML-DSA-87), read, discover, send one
 npm run e2e:market     # live testnet: two vaults list, reprice, buy and cancel on the NFT marketplace
+npm run e2e:rotate     # live testnet: rotate a vault to a new ML-DSA-87 key; the old key is refused, the new one spends
 npm run ext:build      # builds the extension into extension/dist
 ```
 
@@ -88,6 +89,7 @@ npm run smoke:crypto
 npm run smoke:nft
 npm run smoke:migrate
 npm run smoke:market
+npm run smoke:rotate
 ```
 
 Each smoke test writes its throwaway vault seed to `.smoke-seeds/` (gitignored) before any money goes in. If a run stops halfway, empty its vault with `node scripts/smoke-recover.mjs .smoke-seeds/<file>.hex <vault C...>`.

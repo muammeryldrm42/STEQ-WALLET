@@ -59,7 +59,7 @@ function StepHeader({ title, onBack, children }: { title: string; onBack: () => 
   );
 }
 
-function ShowPhrase({ phrase, onBack, onNext }: { phrase: string; onBack: () => void; onNext: () => void }) {
+export function ShowPhrase({ phrase, onBack, onNext }: { phrase: string; onBack: () => void; onNext: () => void }) {
   const [revealed, setRevealed] = useState(false);
   const words = phrase.split(' ');
   return (
@@ -98,7 +98,7 @@ function ShowPhrase({ phrase, onBack, onNext }: { phrase: string; onBack: () => 
   );
 }
 
-function VerifyPhrase({ phrase, onBack, onNext }: { phrase: string; onBack: () => void; onNext: () => void }) {
+export function VerifyPhrase({ phrase, onBack, onNext }: { phrase: string; onBack: () => void; onNext: () => void }) {
   const words = phrase.split(' ');
   const picks = useMemo(() => {
     const idx = new Set<number>();
@@ -155,7 +155,7 @@ function strength(pw: string) {
   return Math.min(score, 4);
 }
 
-function PasswordForm({ busy, onSubmit, cta }: { busy: boolean; onSubmit: (pw: string) => void; cta: string }) {
+export function PasswordForm({ busy, onSubmit, cta }: { busy: boolean; onSubmit: (pw: string) => void; cta: string }) {
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
   const s = strength(pw);
@@ -222,7 +222,7 @@ function Restore({ onDone, onBack }: { onDone: () => void; onBack: () => void })
   return (
     <>
       <StepHeader title="Restore from seed phrase" onBack={onBack}>
-        Your vault address is derived from the phrase, so your funds appear as soon as you restore.
+        Your vault address is derived from the phrase, so your funds appear as soon as you restore. If you changed your vault's key to these words, add the vault by its address on the next screen.
       </StepHeader>
       <p className="text-xs leading-relaxed text-mute">
         Coming from Freighter or another Stellar wallet? Enter its 12 or 24 words. Your old G address becomes the courier, and one tap moves everything on it into your new

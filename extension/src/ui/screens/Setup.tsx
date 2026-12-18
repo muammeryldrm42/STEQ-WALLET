@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { AdoptVault } from './RotateKey';
 import { call, type AccountSummary, type NetworkName, type Overview } from '../../lib/messages';
 import { AddressText, amountText, Button, Card, CopyButton, ErrorNote, inputClass, Qr, ShieldBadge } from '../components';
 
@@ -134,6 +135,7 @@ export function Setup({ overview, network, accountId, onChanged }: { overview: O
         </Button>
       </Card>
       <ErrorNote error={error} />
+      <AdoptVault onDone={onChanged} />
     </div>
   );
 }

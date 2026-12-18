@@ -1,0 +1,18 @@
+{
+  "network": "testnet",
+  "factory": "CBUSH3J3KWDZ3ZT54C2X3OC2T5BPK7VLN7SKGQOTLE3W2I76VJW6Z4CP",
+  "courier": "GB6534PBOPNIZJDT5CBKST2FRW2M4S2XZT2TQ4AILZRKSIVAF2UQDLWZ",
+  "at": "2026-12-18T15:44:45.907Z",
+  "tx": {
+    "deploy_vault": "c5bf93cbddcb5e46c19c4cfdc11915a30386717c3e3041e61cdcb8a610b838a2",
+    "deposit": "62eabe2f9e09effe95ed936a8da7df113cee100f342c455d96eb6c8f3bd86f32",
+    "rotate_key": "b601e8dc2e9f7c00bb07de69bfa558af3ef2e8f9e31b129216f3cc4e9e301c8e",
+    "transfer_new_key": "9add486cd38ca52ae6b5d6a58019a45ede3bd018e62075a999944cda25ca59fe"
+  },
+  "checks": {
+    "key_before": "public_key() starts 5c309a2498164920…, key A is 5c309a2498164920…",
+    "key_after": "public_key() is now key B (a1fa47259a8acd8c…); same vault address, balance still 20 XLM",
+    "old_key_refused": "refused: HostError: Error(Auth, InvalidAction)"
+  },
+  "vault": "CBWCRVASTWHA3HE6KHC45FFBHYL7OMNL5J5C4OIQCLNKQJ4TAA2YHXJ2"
+}

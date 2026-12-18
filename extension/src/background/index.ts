@@ -188,6 +188,7 @@ async function unlockExtras(password: string) {
 async function lock() {
   cachedSeeds.clear();
   pending.clear();
+  rotations.clear();
   await chrome.storage.session.clear();
   await chrome.alarms.clear('autolock');
 }
@@ -404,6 +405,9 @@ function prettyCalls(decoded: Decoded[], assets: { code: string; sac: string; de
       line = `${pad}STEQ marketplace: cancel listing #${c.args[0]}; the NFT goes back to the seller`;
     } else if (MARKETS.has(String(c.contract)) && c.fn === 'set_price' && c.args.length === 2) {
       line = `${pad}STEQ marketplace: change the price of listing #${c.args[0]} to ${fmt(BigInt(c.args[1] as bigint), 7)} (in the listing's payment token)`;
+    } else if (c.contract === vault && c.fn === 'rotate_key' && c.args.length === 1) {
+      const k = c.args[0] as Uint8Array;
+      line = `${pad}Your vault: replace the ML-DSA-87 key that controls it with a new key (starts ${k && k.length ? bytesToHex(Uint8Array.from(k).slice(0, 8)) : '?'}…, ${k?.length ?? 0} bytes). After this only the new key can move anything.`;
     } else if (c.fn === 'transfer' && c.args.length === 3 && typeof c.args[2] === 'number') {
       // SEP-50 NFT transfer(from, to, token_id)
       line = `${pad}NFT ${c.contract}: transfer token #${c.args[2]} from ${name(String(c.args[0]))} to ${name(String(c.args[1]))}`;
@@ -417,6 +421,12 @@ function prettyCalls(decoded: Decoded[], assets: { code: string; sac: string; de
   return decoded.flatMap((c) => walk(c, 0));
 }
 
+
+// ---------- vault key rotation ----------
+
+/** A key change in progress: the new words exist only here until the vault switches to them. */
+const rotations = new Map<string, { phrase: string; network: NetworkName; accountId: string; createdAt: number }>();
+const ROTATION_TTL_MS = 15 * 60_000;
 
 // ---------- marketplace helpers ----------
 
@@ -744,6 +754,118 @@ async function handle(req: Request): Promise<unknown> {
         accountName: activeAccount(meta).name,
       };
       return state;
+    }
+
+    case 'rotationStart': {
+      const meta = await getMeta();
+      const network = meta.network;
+      const vault = await vaultAddress(network);
+      const { server, cfg } = await net(network);
+      if (!(await w.vaultExists(server, cfg, vault))) throw new Error('create your vault on this network first');
+      const id = crypto.randomUUID();
+      const phrase = generateMnemonic() as string;
+      rotations.set(id, { phrase, network, accountId: meta.activeAccount, createdAt: Date.now() });
+      return { id, phrase };
+    }
+
+    case 'rotationPreview': {
+      const r = rotations.get(req.id);
+      if (!r || Date.now() - r.createdAt > ROTATION_TTL_MS) throw new Error('this key change expired, start again');
+      const meta = await getMeta();
+      if (meta.network !== r.network || meta.activeAccount !== r.accountId) throw new Error('the network or account changed, start again');
+      const { courier, vk } = await keysFor(r.network);
+      const vault = await vaultAddress(r.network);
+      const { server, cfg } = await net(r.network);
+      const s2 = seedFromMnemonic(r.phrase) as Uint8Array;
+      const nk = vaultKeys(s2, 0) as { publicKey: Uint8Array };
+      const newCourier = courierKeypair(s2, 0).publicKey() as string;
+      const prep = await w.prepareVaultRotate(server, cfg, { courierPub: courier.publicKey(), vault, newPublicKey: nk.publicKey });
+      const warnings: string[] = [
+        `Write down the vault address (${vault.slice(0, 6)}…${vault.slice(-6)}, shown in full when you finish) with your new words. A vault keeps the address it was created with, so the new words alone do not lead to it. To restore later, enter the new words, then add this address under "Already have a vault?".`,
+      ];
+      const courierAssets = ((await w.balances(server, cfg, courier.publicKey()).catch(() => [])) as { code: string; units: bigint; decimals: number }[]).filter((a) => a.code !== 'XLM' && BigInt(a.units ?? 0) > 0n);
+      if (courierAssets.length) warnings.push(`Your courier also holds ${courierAssets.map((a) => `${fmt(BigInt(a.units), a.decimals)} ${a.code}`).join(', ')}. Only its XLM moves to the new courier: move the rest into the vault first.`);
+      const other: NetworkName = r.network === 'mainnet' ? 'testnet' : 'mainnet';
+      try {
+        const o = await net(other);
+        const factory = FACTORY[other];
+        const ov = factory ? ((await w.vaultAddressOf(o.server, o.cfg, factory, vk.publicKey)) as string | undefined) : undefined;
+        if (ov && (await w.vaultExists(o.server, o.cfg, ov))) warnings.push(`You also have a vault on ${other}. This changes the ${r.network} vault only; the ${other} one stays with your current words.`);
+      } catch {
+        /* the other network could not be checked; nothing to warn about */
+      }
+      const assets = w.knownAssets(cfg) as { code: string; sac: string; decimals: number }[];
+      return {
+        network: r.network,
+        vault,
+        oldCourier: courier.publicKey(),
+        newCourier,
+        oldKey: bytesToHex(vk.publicKey.slice(0, 8)),
+        newKey: bytesToHex(nk.publicKey.slice(0, 8)),
+        calls: prettyCalls(prep.calls as Decoded[], assets, vault, null, courier.publicKey()),
+        feeXlm: fmt(prep.feeStroops as bigint),
+        warnings,
+      };
+    }
+
+    case 'rotationConfirm': {
+      const r = rotations.get(req.id);
+      if (!r || Date.now() - r.createdAt > ROTATION_TTL_MS) throw new Error('this key change expired, start again');
+      const meta = await getMeta();
+      if (meta.network !== r.network || meta.activeAccount !== r.accountId) throw new Error('the network or account changed, start again');
+      const { keystore, extraKeystores } = await chrome.storage.local.get(['keystore', 'extraKeystores']);
+      await open(keystore, req.password); // wrong password throws here, before anything is sent
+      const { courier, vk } = await keysFor(r.network);
+      const vault = await vaultAddress(r.network);
+      const { server, cfg } = await net(r.network);
+      const s2 = seedFromMnemonic(r.phrase) as Uint8Array;
+      const nk = vaultKeys(s2, 0) as { publicKey: Uint8Array };
+      const newCourier = courierKeypair(s2, 0);
+      // 1. the current key signs rotate_key
+      const prep = await w.prepareVaultRotate(server, cfg, { courierPub: courier.publicKey(), vault, newPublicKey: nk.publicKey });
+      const { hash } = await w.sendPreparedVaultTx(server, cfg, { courier, vault, mlDsaSecret: vk.secretKey, hostFnXdr: prep.hostFnXdr, authXdr: prep.authXdr });
+      const onChain = (await w.vaultPublicKey(server, cfg, vault)) as Uint8Array | null;
+      if (!onChain || bytesToHex(onChain) !== bytesToHex(nk.publicKey)) throw new Error(`the key change was sent (${hash}) but the vault does not report the new key yet; do not close STEQ, check the transaction`);
+      // 2. keep the new words, encrypted with the same password, and point this account at them
+      const seedId = `s${Date.now().toString(36)}`;
+      const extras = (extraKeystores ?? {}) as Record<string, unknown>;
+      await chrome.storage.local.set({ extraKeystores: { ...extras, [seedId]: await seal(r.phrase, req.password) } });
+      const { phrases } = await chrome.storage.session.get('phrases');
+      await chrome.storage.session.set({ phrases: { ...((phrases ?? {}) as Record<string, string>), [seedId]: r.phrase } });
+      const fresh = await getMeta();
+      const vaultPin = { testnet: null, mainnet: null, [r.network]: vault } as Record<NetworkName, string | null>;
+      const accounts = accountsSynced(fresh).map((a) => (a.id === r.accountId ? { ...a, seedId, index: 0, courierIndex: { testnet: 0, mainnet: 0 }, vault: vaultPin } : a));
+      await setMeta({ accounts, courierIndex: { testnet: 0, mainnet: 0 }, vault: vaultPin });
+      cachedSeeds.clear();
+      pending.clear();
+      rotations.delete(req.id);
+      // 3. the old courier came from the old words: move its XLM to the new courier
+      let movedXlm = '0';
+      try {
+        const moved = (await w.moveCourierXlm(server, cfg, courier, newCourier.publicKey())) as { hash: string; units: bigint } | null;
+        if (moved) {
+          movedXlm = fmt(moved.units);
+          await pushHistory(r.network, { at: Date.now(), kind: 'courier', hash: moved.hash, summary: `Moved ${movedXlm} XLM from the old courier to the new one`, ok: true });
+        }
+      } catch {
+        /* the key change is done; the old courier's XLM can still be moved later with the old words */
+      }
+      await pushHistory(r.network, { at: Date.now(), kind: 'send', hash, summary: 'Vault key changed to new words (same vault address)', ok: true });
+      return { vault, hash, movedXlm, courier: newCourier.publicKey() };
+    }
+
+    case 'adoptVault': {
+      const address = req.address.trim();
+      if (!StrKey.isValidContract(address)) throw new Error('enter the vault address (C...)');
+      const meta = await getMeta();
+      const network = meta.network;
+      const { vk } = await keysFor(network);
+      const { server, cfg } = await net(network);
+      const onChain = (await w.vaultPublicKey(server, cfg, address).catch(() => null)) as Uint8Array | null;
+      if (!onChain) throw new Error('no STEQ vault at this address on this network');
+      if (bytesToHex(onChain) !== bytesToHex(vk.publicKey)) throw new Error('this vault is controlled by a different key, not by these words');
+      await setMeta({ vault: { ...meta.vault, [network]: address } });
+      return address;
     }
 
     case 'newMnemonic':

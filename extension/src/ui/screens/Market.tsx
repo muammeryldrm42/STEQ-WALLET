@@ -174,7 +174,7 @@ export function Market({ explorer, network }: { explorer: string; network: strin
               ))}
             </div>
             <ListingGrid listings={listings} onOpen={setOpen} empty="Nothing is listed yet. List one of your NFTs from the Sell tab." />
-            {data.total > data.shown && <p className="text-xs text-mute">Showing {data.shown} of {data.total} active listings. STEQ collections are always loaded in full.</p>}
+            {data.total > data.shown && <p className="text-xs text-mute">Showing {data.shown} of {data.total} active listings. STEQ collections are loaded from their own index (up to 1,000 listings each).</p>}
           </section>
         </>
       )}

@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { RotateKey } from './RotateKey';
 import { call, type HistoryItem, type Overview, type WalletState } from '../../lib/messages';
 import { MoveFunds, type Direction } from './MoveFunds';
 import { AddressText, amountText, Button, Card, priceText, short, TxLink, usd, WarnNote } from '../components';
@@ -166,6 +167,7 @@ export function Security({
   onChanged: () => void;
 }) {
   const [move, setMove] = useState<Direction | null>(null);
+  const [rotating, setRotating] = useState(false);
 
   return (
     <div className="flex flex-col gap-4 py-2">
@@ -208,7 +210,27 @@ export function Security({
         <AddressText value={overview.vault} />
       </Card>
 
+      <Card className="flex flex-col gap-2 p-4">
+        <span className="font-semibold">Change vault key</span>
+        <p className="text-[13px] leading-relaxed text-soft">
+          Seed phrase exposed? Move the vault to new words without moving any funds: the vault address, balances and NFTs stay, and only the new words can move them afterwards.
+        </p>
+        <Button variant="secondary" onClick={() => setRotating(true)}>
+          Change vault key
+        </Button>
+      </Card>
+
       {state.network === 'mainnet' && <WarnNote>Mainnet: the STEQ contracts are unaudited. Keep amounts small.</WarnNote>}
+      {rotating && (
+        <RotateKey
+          explorer={state.explorer}
+          onClose={() => setRotating(false)}
+          onDone={() => {
+            setRotating(false);
+            onChanged();
+          }}
+        />
+      )}
       {move && (
         <MoveFunds
           initial={move}

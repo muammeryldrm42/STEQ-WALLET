@@ -253,3 +253,4 @@ fn nothing_moves_without_the_right_signature() {
     assert_eq!(t.nft.owner_of(&0), t.m.address);
     assert_eq!(t.xlm.balance(&t.buyer), 1_000_0000000);
 }
+

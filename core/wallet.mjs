@@ -286,6 +286,32 @@ export async function checkRecipient(server, cfg, assetCode, to) {
 }
 
 /**
+ * Prepares `rotate_key` on the vault itself: the vault's current ML-DSA-87 key
+ * authorizes replacing itself with `newPublicKey` (2592 bytes). The vault keeps
+ * its address, balances and NFTs; only the key that controls it changes.
+ */
+export async function prepareVaultRotate(server, cfg, { courierPub, vault, newPublicKey }) {
+  const op = Operation.invokeContractFunction({ contract: vault, function: 'rotate_key', args: [nativeToScVal(newPublicKey, { type: 'bytes' })] });
+  const account = await server.getAccount(courierPub);
+  const draft = newTx(account, cfg).addOperation(op).build();
+  const sim = await server.simulateTransaction(draft);
+  if (!sim.result) throw new Error(simulationError(sim));
+  const vaultEntries = sim.result.auth.filter((e) => e.credentials.type !== 'sorobanCredentialsSourceAccount');
+  return {
+    hostFnXdr: draft.operations[0].func.toXdr('base64'),
+    authXdr: sim.result.auth.map((e) => e.toXdr('base64')),
+    calls: vaultEntries.map((e) => decodeInvocation(e.rootInvocation)),
+    feeStroops: BigInt(sim.minResourceFee ?? 0) + 100n,
+  };
+}
+
+/** The ML-DSA-87 public key a vault currently obeys, or null when there is no vault. */
+export async function vaultPublicKey(server, cfg, vault) {
+  const v = await readCall(server, cfg, vault, 'public_key');
+  return v ? new Uint8Array(v) : null;
+}
+
+/**
  * Prepares a transfer out of the vault. Simulates it and returns everything the
  * confirmation screen shows. Nothing is signed yet.
  */
@@ -1215,7 +1241,9 @@ export const MARKETPLACE = {
   testnet: 'CC4ZPSRAC3CP75QBGYEQ7QCOW2HNWUHWZXK2L5NMVMZI723DTJRDPCAI',
   mainnet: 'CCVEFCI7LWS34NAFIIQG3GNLXUX5QKQZPPW2MMHALEPUV6EVGSMMNZCM',
 };
-const MARKET_PAGE = 100;
+// Listings read per simulation. Each listing is its own ledger entry, and a
+// transaction may only touch about 100 entries, so stay well below that.
+const MARKET_PAGE = 25;
 
 const toListing = (l) => ({
   id: String(l.id),

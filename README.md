@@ -6,7 +6,7 @@
 
 🏆 Built for Stellar Hacks: Full Orbit.
 
-🔐 ML-DSA-87 vault · 🔁 bring your Freighter wallet · 🔄 swaps on 4 AMMs · 🎨 NFTs with on-chain art · 🛒 NFT marketplace with no fees · 🔌 SEP-43 dApp connection · 🚀 live on mainnet
+🔐 ML-DSA-87 vault · 🔑 change the vault key without moving funds · 🔁 bring your Freighter wallet · 🔄 swaps on 4 AMMs · 🎨 NFTs with on-chain art · 🛒 NFT marketplace with no fees · 🔌 SEP-43 dApp connection · 🚀 live on mainnet
 
 🧩 **Install:** [Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn) · 🌐 **Website:** [steqwallet.vercel.app](https://steqwallet.vercel.app) · 🧪 **dApp demo:** [steqwallet.vercel.app/demo](https://steqwallet.vercel.app/demo)
 
@@ -130,6 +130,28 @@ After that, your funds need an ML-DSA-87 signature to move. The old Ed25519 key 
 
 Wallets that only have a secret key (`S...`) and no seed phrase cannot be imported this way.
 
+## 🔑 Change the vault key (same address)
+
+Seed phrase exposed? **Security → Change vault key** moves the vault to 24 new words without moving any funds. The current ML-DSA-87 key signs the vault's own `rotate_key`, and from that ledger on only the new words can move anything:
+
+- 🏠 **Same vault, nothing moves.** The address, balances, NFTs and marketplace listings stay where they are. With an ordinary wallet the only answer to a leaked seed is to move every asset to a new address, one transaction each, racing whoever has the old words.
+- 🔐 **The change itself is post-quantum.** `rotate_key` needs a signature from the current key, so a quantum computer that breaks Ed25519 still cannot hijack the vault this way. Websites can never ask for it: STEQ refuses any dApp request that calls the vault contract itself.
+- 🚚 **The courier moves too.** The courier key also comes from the words, so its XLM goes to a courier from the new words in the same flow.
+- 🧭 **Restoring later.** A vault keeps the address it was created with, so the new words alone do not lead to it. The last screen shows the vault address to write down next to the new words; on restore, **Already have a vault?** takes the address and STEQ checks on chain (`public_key()`) that the vault is controlled by these words before using it.
+- ⚠️ One network at a time: a vault on the other network keeps the old words, and the review screen says so.
+
+`npm run e2e:rotate` (testnet) and `npm run smoke:rotate` (mainnet) deploy a vault with key A, rotate it to key B, check `public_key()`, address and balance, show that a transfer signed with the old key A is refused (`Error(Auth, InvalidAction)`) and that key B can spend. On mainnet (record: `deployments/mainnet-rotate.json`):
+
+| Step (mainnet) | Transaction |
+| --- | --- |
+| Vault deployed with key A, 0.5 XLM deposited | [`92fe82c0…2e27`](https://stellar.expert/explorer/public/tx/92fe82c0cf7301fbfc563479f14df1be87b5d0f2fb67cfcc072e2d0b818c2e27) · [`7832b539…d3b4`](https://stellar.expert/explorer/public/tx/7832b53932c50d7990f2c0f3b6a263c1df356717deb9024879b905a1ef81d3b4) |
+| Key A signs `rotate_key`: the vault now obeys key B (same address, same balance) | [`3e5b255a…3306`](https://stellar.expert/explorer/public/tx/3e5b255a1b73d10f075233e13f7f5f5c79a975be36269c9926976b639d443306) |
+| A transfer signed with the old key A | refused: `Error(Auth, InvalidAction)` |
+| 0.1 XLM sent out, signed with key B | [`90aa69ec…7a93`](https://stellar.expert/explorer/public/tx/90aa69ec5a5262479f5dd7eef3892666cf101c3c318a934ce4f6949ca9157a93) |
+| Vault emptied with key B | [`f8e6c97b…3eb3`](https://stellar.expert/explorer/public/tx/f8e6c97b81b1a79b6886439541ddba0f1a2cec9edd39ca3ba01b0dc980863eb3) |
+
+On testnet: [`b601e8dc…1c8e`](https://stellar.expert/explorer/testnet/tx/b601e8dc2e9f7c00bb07de69bfa558af3ef2e8f9e31b129216f3cc4e9e301c8e) (rotate) and [`9add486c…59fe`](https://stellar.expert/explorer/testnet/tx/9add486cd38ca52ae6b5d6a58019a45ede3bd018e62075a999944cda25ca59fe) (spend with the new key). The extension flow was driven in Chrome on testnet: a vault holding 100 XLM changed to new words with the same address and balance, the courier's XLM moved to the new courier, the new key sent 1 XLM, and a second browser profile restored the new words and added the vault by its address (99 XLM shown).
+
 ## 🔌 Connect to dApps (SEP-43)
 
 Websites can use STEQ like any Stellar wallet. The extension injects `window.steq` into https pages (and `http://localhost`), with the [SEP-43](https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0043.md) methods `getAddress`, `getNetwork`, `signTransaction`, `signAuthEntry`, `signMessage` and `disconnect`, plus `getPublicKey` (the vault's ML-DSA-87 key) and `getCourier` (the G account that pays the vault's fees, already public on chain). For [Stellar Wallets Kit](https://stellarwalletskit.dev) there is a ready module: [`site/lib/steq-module.ts`](site/lib/steq-module.ts).
@@ -204,7 +226,7 @@ The full page view has an **NFT Marketplace** tab (the side panel's NFTs tab lin
 - 🔐 **Every action is a vault call signed with ML-DSA-87.** Listing, buying, repricing and cancelling are authorized by the vault's post-quantum signature, so both the buyer's money and the seller's NFT stay behind ML-DSA-87 the whole way.
 - 🧾 **Fixed price, escrow, one transaction.** `list` moves the NFT from the vault into the contract and records the price; `buy` pays the seller and hands the NFT to the buyer in the same transaction; `cancel` gives it back. The buyer names the exact price and token they agreed to, so a seller cannot raise the price under a pending purchase (`PriceChanged`), and the review screen shows the decoded calls before the vault signs.
 - 🙅 **No fees, no admin.** The seller receives the full price. The contract has no owner, no fee, no upgrade and no withdraw function: nobody but the seller can move a listed NFT, except a buyer who pays the listed price.
-- 📚 **No server, no cap, spam-resistant.** Active listings are kept in contract storage, in pages of 100 ids, once for the whole market (`listings`) and once per collection (`listings_of`). There is no limit on the number of listings, so nobody can fill the market and block new ones, and a flood of listings in one collection cannot push another collection's listings out of its own index. The wallet always reads the collections STEQ ships from their own index and shows them by default; **All collections** shows the rest (up to 500 listings at a time). No indexer is needed (Stellar RPCs only keep events for about a week). Sales count and volume per collection are kept by the contract too (`stats`).
+- 📚 **No server, no cap, spam-resistant.** Active listings are kept in contract storage, in pages of 100 ids, once for the whole market (`listings`) and once per collection (`listings_of`). There is no limit on the number of listings, so nobody can fill the market and block new ones, and a flood of listings in one collection cannot push another collection's listings out of its own index. The wallet always reads the collections STEQ ships from their own index (up to 1,000 listings each) and shows them by default; **All collections** shows the rest (up to 500 listings at a time). It reads 25 listings per call, since a transaction can only touch about 100 ledger entries. No indexer is needed (Stellar RPCs only keep events for about a week). Sales count and volume per collection are kept by the contract too (`stats`).
 - ⚠️ Works with any SEP-50 style NFT contract that has `transfer` and `owner_of`. Anyone can create an NFT contract with any name, so collections STEQ does not ship are marked and the wallet asks you to check the contract before buying.
 
 `cargo test` runs 11 marketplace tests: escrow and payment, the seller's single signature covering the escrow transfer, price and token mismatches, cancel and reprice by the seller only, nothing moving without a signature, bad prices, own listings, paging, 320 junk listings that neither block a new listing nor hide it from its collection's index, and removals across index pages that keep every listing exactly once. `npm run e2e:market` (testnet) and `npm run smoke:market` (mainnet) run the whole flow with two vaults. On mainnet (record: `deployments/mainnet-market.json`):
@@ -219,7 +241,7 @@ The full page view has an **NFT Marketplace** tab (the side panel's NFTs tab lin
 | Buyer buys it: the seller's vault receives exactly 0.5 XLM, the NFT lands in the buyer's vault | [`7c2daa4c…d42f`](https://stellar.expert/explorer/public/tx/7c2daa4c6e9e5e597d9fc96399b00ed8dae7869a2f641b063bb43359b850d42f) |
 | Buyer relists it and cancels; the NFT comes back | [`a63b9aec…09b9`](https://stellar.expert/explorer/public/tx/a63b9aecc8f835ba726214f099730a8d4bbfb307425291ac60901e91d4f809b9) · [`0dc78066…db9c`](https://stellar.expert/explorer/public/tx/0dc78066b4d71fc986ec1faddfca57f2ea3d8a942c947859cf9e50623e82db9c) |
 
-On testnet the same run is [`fd5adf93…f7e2`](https://stellar.expert/explorer/testnet/tx/fd5adf93cb8b348e6ed3c3a76b89634522a61ce49f804e731dd8dc8b8f4ef7e2) (list), [`578de6f6…c325`](https://stellar.expert/explorer/testnet/tx/578de6f6053ac8dd524478eb7da7d62e7a265d84442a8aafb48427d22e40c325) (buy) and [`e39199c0…4ca1`](https://stellar.expert/explorer/testnet/tx/e39199c0542cc20c3833ae6101caebd318d2712f39d3ef46f1ec8e25e30e4ca1) (cancel), and the extension itself was driven in Chrome: it bought a STEQ Genesis listed by another vault for 2 XLM and listed one of its own for 3 XLM from the Sell tab. A few STEQ Genesis listings are left open on the testnet marketplace so it can be tried.
+On testnet the same run is [`11f3d712…1913`](https://stellar.expert/explorer/testnet/tx/11f3d712b4a397360d243710536b17d962d447c3c5034fb069a67ac087ff1913) (list), [`c79d9ef1…8406`](https://stellar.expert/explorer/testnet/tx/c79d9ef147668a7d2b1fbfc37bf2d09a1d2cd15d51e5af0c9d7a128c5e6a8406) (buy) and [`e8c69643…f8c0`](https://stellar.expert/explorer/testnet/tx/e8c696438d11a13fd3e7c244bd7acf9008a13eef1ae67fd1e5be438acf41f8c0) (cancel), and the extension itself was driven in Chrome: it bought a STEQ Genesis listed by another vault for 2 XLM and listed one of its own for 3 XLM from the Sell tab. A few STEQ Genesis listings are left open on the testnet marketplace so it can be tried.
 
 The first version of this contract (mainnet `CCAUW2WX…4V43`, records in `deployments/marketplace-v1/`) kept a single index capped at 300 active listings, which junk listings could have filled. It was replaced while it held no open listing (only the test run above, listed and cancelled).
 
@@ -624,6 +646,7 @@ Honest list of what exists today and what does not:
 - [x] Address book with lookalike protection.
 - [x] Bring your Freighter wallet: 12 or 24 SEP-0005 words restore with the old G address as courier, and **Move everything** sweeps its tokens and spare XLM into the vault. Run on mainnet with `npm run smoke:migrate`.
 - [x] Token pages with price charts built from on-network trades (Horizon) and an NFT gallery with ML-DSA-87 signed NFT sends, tested on testnet (`npm run e2e:nft`). STEQ Genesis is live on mainnet and was minted from a vault there (`npm run smoke:nft`); no third-party SEP-50 collection on mainnet has been tried yet.
+- [x] Vault key change (`rotate_key`) from the Security tab, keeping the vault address: run on testnet and mainnet (`npm run e2e:rotate`, `npm run smoke:rotate`) and driven in Chrome on testnet, including restoring the new words in another profile and adding the vault by address.
 - [x] NFT marketplace (no fees, escrow, listings read from contract storage) in the full page view, run end to end on testnet and mainnet with two vaults (`npm run e2e:market`, `npm run smoke:market`) and driven in Chrome on testnet (buy and list). No third-party collection has been traded on it yet.
 - [x] Mainnet deployment: factory live, vault deploy, ML-DSA-87 transfer, replay refusal and Soroswap swaps verified on mainnet with small amounts
 - [x] Published on the [Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn) after Google's review (listing text, permission justifications, screenshots and the privacy policy are in `store/` and `site/app/privacy`).
@@ -644,7 +667,7 @@ What STEQ protects against, and what it does not. ✅ protected · ⚠️ partly
 | Address poisoning (lookalike addresses in history) | ⚠️ | Lookalike senders and tiny transfers from unknown addresses are flagged, and the address book warns on near matches. The user still decides what to paste. |
 | A stolen laptop, wallet locked | ⚠️ | The seed phrase is encrypted with AES-256-GCM under an Argon2id key, with growing delays after wrong passwords. A weak password can still be brute-forced offline. |
 | A malicious contract upgrade | ✅ | There is no admin. `upgrade` and `rotate_key` need the vault's own ML-DSA-87 signature. |
-| Malware on the computer, or a phished seed phrase | ❌ | The seed phrase derives the ML-DSA-87 key. Whoever has them owns the vault, as with any wallet. |
+| Malware on the computer, or a phished seed phrase | ❌ | The seed phrase derives the ML-DSA-87 key. Whoever has them owns the vault, as with any wallet. If you notice first, **Change vault key** moves the vault to new words in one transaction and the leaked words stop working, without moving any funds; it is a race, not a defence against an attacker who acts first. |
 | A bug in the contracts | ❌ | The contracts are not audited. Keep amounts small on mainnet. |
 
 ## 🔒 Security notes

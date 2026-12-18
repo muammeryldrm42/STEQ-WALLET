@@ -1,0 +1,19 @@
+{
+  "network": "mainnet",
+  "factory": "CC6L5TTRBTRTW3MZ4UDE7HSGZSIER7GWZJMGMWKXUWKFGTOZOYQFIUSA",
+  "courier": "GDW5XLKAARS4DJA6ZT323ZFWCBOZJP7YF3T7IAOQQRWLJVVCZUPC6SUJ",
+  "at": "2026-12-18T15:48:46.618Z",
+  "tx": {
+    "deploy_vault": "92fe82c0cf7301fbfc563479f14df1be87b5d0f2fb67cfcc072e2d0b818c2e27",
+    "deposit": "7832b53932c50d7990f2c0f3b6a263c1df356717deb9024879b905a1ef81d3b4",
+    "rotate_key": "3e5b255a1b73d10f075233e13f7f5f5c79a975be36269c9926976b639d443306",
+    "transfer_new_key": "90aa69ec5a5262479f5dd7eef3892666cf101c3c318a934ce4f6949ca9157a93",
+    "empty_vault": "f8e6c97b81b1a79b6886439541ddba0f1a2cec9edd39ca3ba01b0dc980863eb3"
+  },
+  "checks": {
+    "key_before": "public_key() starts 053002c7fb48e9cb…, key A is 053002c7fb48e9cb…",
+    "key_after": "public_key() is now key B (b64a067d022d360c…); same vault address, balance still 0.5 XLM",
+    "old_key_refused": "refused: HostError: Error(Auth, InvalidAction)"
+  },
+  "vault": "CDCH7K5J3OOBBRFII6LJBRWKZ2V3QU3N7EMHJPROSEE27LTHECBV3JG7"
+}

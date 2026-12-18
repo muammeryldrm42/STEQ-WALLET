@@ -1,6 +1,6 @@
 //! STEQ factory.
 //!
-//! Deploys one vault per ML-DSA-65 public key. The vault address is derived
+//! Deploys one vault per ML-DSA-87 public key. The vault address is derived
 //! from sha256(public key), so a wallet restored from its seed can compute its
 //! vault address without asking any server.
 //!
@@ -28,7 +28,7 @@ pub struct VaultDeployed {
 #[contract]
 pub struct Factory;
 
-fn salt_for(env: &Env, public_key: &BytesN<1952>) -> BytesN<32> {
+fn salt_for(env: &Env, public_key: &BytesN<2592>) -> BytesN<32> {
     env.crypto().sha256(&public_key.clone().into()).into()
 }
 
@@ -45,7 +45,7 @@ impl Factory {
 
     /// Deploys the vault for `public_key` and returns its address.
     /// Fails if that vault already exists.
-    pub fn deploy(env: Env, public_key: BytesN<1952>) -> Address {
+    pub fn deploy(env: Env, public_key: BytesN<2592>) -> Address {
         let wasm: BytesN<32> = env.storage().instance().get(&DataKey::VaultWasm).unwrap();
         let max = env.storage().max_ttl();
         env.storage().instance().extend_ttl(max / 2, max);
@@ -62,7 +62,7 @@ impl Factory {
     }
 
     /// The address the vault for `public_key` has, or will have once deployed.
-    pub fn address_of(env: Env, public_key: BytesN<1952>) -> Address {
+    pub fn address_of(env: Env, public_key: BytesN<2592>) -> Address {
         let salt = salt_for(&env, &public_key);
         env.deployer()
             .with_current_contract(salt)

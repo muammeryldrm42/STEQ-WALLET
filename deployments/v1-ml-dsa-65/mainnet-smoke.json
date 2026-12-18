@@ -1,0 +1,16 @@
+{
+  "network": "mainnet",
+  "factory": "CAWBADD2BOGOIUPXXAF34ESOGBFEFRP6VP64JYUTH7DT4D3MCEHRLJC7",
+  "courier": "GDEQDBAWGLR3C57WOILTJ7MC76P3P47SA7W5H5WWDAKI3GZ55VJSF6Y4",
+  "at": "2026-12-14T18:33:52.828Z",
+  "tx": {
+    "deploy_vault": "0658026212b699a7426efc46a7f71efaed3144bdd63d497a16d36591e4157710",
+    "deposit": "d00e6311321a0b6c6c1b16033480e908e1b88d9911c723cbaa7b0ba4e8cb9d2a",
+    "ml_dsa_transfer": "354b001f5fba4b9af7e331a4e518c02a105c3c769b791257a05034b5d961b5f8",
+    "swap_xlm_usdc": "a5eb267de2459c2d903e9d586e9680c0cca1c7225cccdea0119c93f32be2f8ab",
+    "swap_usdc_xlm": "59720d0617966351e96fd3630a7453dcd2f5aa1fdfae2f20c41f5665eaee9c10",
+    "empty_vault": "6e18497766c9aa1785ead30d1ccd303855f5a58368a32b7a5ee031c7dba69c1f"
+  },
+  "vault": "CDNSZ7SYYCXI3LXJHSQGPAES5REB2IQCHTXQVENYQ7RI4WZYB4UPNEIB",
+  "replay_rejected": true
+}

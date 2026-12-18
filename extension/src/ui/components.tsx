@@ -26,7 +26,7 @@ export function Wordmark() {
   );
 }
 
-export function ShieldBadge({ label = 'ML-DSA-65' }: { label?: string }) {
+export function ShieldBadge({ label = 'ML-DSA-87' }: { label?: string }) {
   return (
     <span className="inline-flex items-center gap-1.5 rounded-xl bg-accent/12 px-2.5 py-1 text-[11.5px] font-semibold text-accent">
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

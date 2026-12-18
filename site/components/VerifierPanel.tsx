@@ -6,7 +6,7 @@ import { SAMPLE_SIGNATURE_HEX } from './sig';
 /**
  * Hero visual: a "verifier" panel that shows what the vault does on chain.
  * Top: a lattice plane (dots and lines in perspective) with a wave running
- * through it. Middle: a real ML-DSA-65 signature streaming by. Bottom: the
+ * through it. Middle: a real ML-DSA-87 signature streaming by. Bottom: the
  * check steps of __check_auth lighting up one after another.
  */
 
@@ -153,8 +153,8 @@ export function VerifierPanel() {
       <div className="grid gap-0 sm:grid-cols-[1.15fr_1fr]">
         <div className="border-b border-white/10 p-5 sm:border-r sm:border-b-0">
           <div className="mb-2 flex items-center justify-between">
-            <span className="text-[12px] font-medium text-white/50">ML-DSA-65 signature</span>
-            <span className="font-mono text-[12px] text-white/40">3,309 bytes</span>
+            <span className="text-[12px] font-medium text-white/50">ML-DSA-87 signature</span>
+            <span className="font-mono text-[12px] text-white/40">4,627 bytes</span>
           </div>
           <div className="relative h-[150px] overflow-hidden [mask-image:linear-gradient(to_bottom,transparent,black_18%,black_82%,transparent)]">
             <div className="animate-[sigscroll_40s_linear_infinite] font-mono text-[11px] leading-[1.55] break-all text-teal-200/70 motion-reduce:animate-none">
@@ -180,7 +180,7 @@ export function VerifierPanel() {
               </li>
             );
           })}
-          <li className="mt-auto pt-2 font-mono text-[11.5px] text-white/40">context steq/v1 · ~2.57M CPU instructions</li>
+          <li className="mt-auto pt-2 font-mono text-[11.5px] text-white/40">context steq/v1 · ~4.8M CPU instructions on chain</li>
         </ol>
       </div>
     </div>

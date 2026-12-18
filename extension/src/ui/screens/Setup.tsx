@@ -86,7 +86,7 @@ export function Setup({ overview, network, accountId, onChanged }: { overview: O
         <span className="self-start"><ShieldBadge label="One-time setup" /></span>
         <h2 className="font-display text-xl font-semibold">Create your quantum-safe vault</h2>
         <p className="text-[13px] leading-relaxed text-soft">
-          Your funds will live in a smart account that only accepts ML-DSA-65 signatures. A small courier account pays the network fees for it.
+          Your funds will live in a smart account that only accepts ML-DSA-87 signatures. A small courier account pays the network fees for it.
         </p>
       </Card>
 

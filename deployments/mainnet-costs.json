@@ -1,76 +1,83 @@
 {
   "network": "mainnet",
-  "at": "2026-12-16T16:58:29.000Z",
+  "at": "2026-12-18T12:45:37.625Z",
   "rows": [
     {
-      "label": "Deploy a vault (factory call, 1,952-byte ML-DSA-65 key stored)",
-      "hash": "0658026212b699a7426efc46a7f71efaed3144bdd63d497a16d36591e4157710",
-      "feeXlm": 0.3510142,
-      "instructions": 1372222,
+      "label": "Deploy a vault (factory call, 2,592-byte ML-DSA-87 key stored)",
+      "hash": "35ceecbe4d2e7e0926d2c7f242c5dc654d38a63bd27d9199add11d53d7793c81",
+      "feeXlm": 0.4578495,
+      "instructions": 1432825,
       "diskReadBytes": 0,
-      "writeBytes": 2100,
+      "writeBytes": 2740,
       "footprintEntries": 4,
-      "resourceFeeXlm": 0.4040098
+      "resourceFeeXlm": 0.5268451,
+      "instructionsUsed": 1369003
     },
     {
-      "label": "XLM transfer out of the vault (ML-DSA-65 signed)",
-      "hash": "354b001f5fba4b9af7e331a4e518c02a105c3c769b791257a05034b5d961b5f8",
-      "feeXlm": 0.0017988,
-      "instructions": 3532081,
+      "label": "XLM transfer out of the vault (ML-DSA-87 signed)",
+      "hash": "562c56687ec0fa8a3406b91ee4909dfc60543fc122d258e0a10017f95659a41d",
+      "feeXlm": 0.0021375,
+      "instructions": 5258969,
       "diskReadBytes": 144,
       "writeBytes": 440,
       "footprintEntries": 6,
-      "resourceFeeXlm": 0.0023234
+      "resourceFeeXlm": 0.0026908,
+      "instructionsUsed": 5031422
     },
     {
       "label": "Swap on Soroswap (vault signs, 1 hop)",
-      "hash": "a5eb267de2459c2d903e9d586e9680c0cca1c7225cccdea0119c93f32be2f8ab",
-      "feeXlm": 0.0402248,
-      "instructions": 5981615,
+      "hash": "9131d4e74d0e0ac86528d69669e1bd5281aa10323dd8314cdf8863bc51369aa4",
+      "feeXlm": 0.0405635,
+      "instructions": 7708501,
       "diskReadBytes": 332,
       "writeBytes": 1508,
       "footprintEntries": 14,
-      "resourceFeeXlm": 0.0464284
+      "resourceFeeXlm": 0.0467958,
+      "instructionsUsed": 7323502
     },
     {
       "label": "Swap on Aquarius (vault signs, XLM → USDC → ETH)",
-      "hash": "3357fea3d6eb0ee5b8464699bc2a486fa551cdff855d8fe36a6c38532a32ab0d",
-      "feeXlm": 0.0427741,
-      "instructions": 24338868,
-      "diskReadBytes": 380,
-      "writeBytes": 8480,
-      "footprintEntries": 28,
-      "resourceFeeXlm": 0.049081
+      "hash": "31832a6169bbf51be9cd44deabfb05e5b9fe780b2ef25df5babbb850141d2190",
+      "feeXlm": 0.0427405,
+      "instructions": 19451364,
+      "diskReadBytes": 712,
+      "writeBytes": 9934,
+      "footprintEntries": 23,
+      "resourceFeeXlm": 0.0693923,
+      "instructionsUsed": 15102151
     },
     {
       "label": "Swap on SushiSwap v3 (vault signs)",
-      "hash": "fb0634e82836cf5237726059068aa7e4f376771783198443d040319edd701516",
-      "feeXlm": 0.0407783,
-      "instructions": 16556430,
-      "diskReadBytes": 332,
-      "writeBytes": 2540,
+      "hash": "577b95539b94c4eed082882bfee82d2492cf5c9ee9c073049fb342a973e13ee2",
+      "feeXlm": 0.0412721,
+      "instructions": 21770042,
+      "diskReadBytes": 655,
+      "writeBytes": 3558,
       "footprintEntries": 19,
-      "resourceFeeXlm": 0.046998
+      "resourceFeeXlm": 0.0673056,
+      "instructionsUsed": 17292301
     },
     {
       "label": "Swap on Curve (vault signs)",
-      "hash": "45dc92ba35ca8cd4ec47a8b319b4035f1ba8d2aad86f0d262b160be7588a3e5a",
-      "feeXlm": 0.0402269,
-      "instructions": 7828325,
-      "diskReadBytes": 144,
-      "writeBytes": 2304,
+      "hash": "a55ba1815797436c50ce741eeea4fa75b1718751b4b59cd7e00e083ee299ccf0",
+      "feeXlm": 0.0406382,
+      "instructions": 10943526,
+      "diskReadBytes": 429,
+      "writeBytes": 3111,
       "footprintEntries": 12,
-      "resourceFeeXlm": 0.0464205
+      "resourceFeeXlm": 0.0664628,
+      "instructionsUsed": 8686669
     },
     {
-      "label": "NFT transfer out of the vault (ML-DSA-65 signed)",
-      "hash": "b263c7da06b6b9e64dd725b8b4e25b9b06ca9f27352d3a5fc76899b75fbb75e6",
-      "feeXlm": 0.027351,
-      "instructions": 4067939,
-      "diskReadBytes": 0,
-      "writeBytes": 492,
+      "label": "NFT transfer out of the vault (ML-DSA-87 signed)",
+      "hash": "0b79d7ec3d92ff5ea0f740b2637dc0175c46a7e8123f1d0c0dcdc4d438646fe2",
+      "feeXlm": 0.0042699,
+      "instructions": 6985490,
+      "diskReadBytes": 256,
+      "writeBytes": 948,
       "footprintEntries": 8,
-      "resourceFeeXlm": 0.0316972
+      "resourceFeeXlm": 0.00809,
+      "instructionsUsed": 5551335
     }
   ],
   "baseline": {

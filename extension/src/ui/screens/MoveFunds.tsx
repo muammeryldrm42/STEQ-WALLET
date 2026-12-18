@@ -11,8 +11,8 @@ interface Limit {
 }
 
 /**
- * Moves a chosen amount between the courier (G, fee payer) and the vault (C, ML-DSA-65).
- * Courier to vault is signed by the courier. Vault to courier is a normal ML-DSA-65 send
+ * Moves a chosen amount between the courier (G, fee payer) and the vault (C, ML-DSA-87).
+ * Courier to vault is signed by the courier. Vault to courier is a normal ML-DSA-87 send
  * whose recipient is the courier, with the same "what you sign" review.
  */
 export function MoveFunds({
@@ -79,7 +79,7 @@ export function MoveFunds({
     setError(null);
     try {
       const hash = await call<string>({ type: 'confirmSend', id: preview.id });
-      setDone({ hash, text: `${preview.amount} ${preview.code} moved to the courier, signed with ML-DSA-65` });
+      setDone({ hash, text: `${preview.amount} ${preview.code} moved to the courier, signed with ML-DSA-87` });
       onDone();
     } catch (e) {
       setError((e as Error).message);
@@ -174,7 +174,7 @@ export function MoveFunds({
         <p className="text-xs leading-relaxed text-mute">
           {dir === 'toVault'
             ? 'Deposits from an exchange land on the courier. Move them into the quantum-safe vault. The courier keeps its reserve plus 1.5 XLM for fees.'
-            : 'Top up the courier so it can pay network fees, or pull funds out to the G address. Signed with your ML-DSA-65 key.'}
+            : 'Top up the courier so it can pay network fees, or pull funds out to the G address. Signed with your ML-DSA-87 key.'}
         </p>
         <Field label="Asset">
           <select className={inputClass} value={code} onChange={(e) => setCode(e.target.value)}>
@@ -259,7 +259,7 @@ export function SweepAll({
               </div>
             ))
           )}
-          <p className="text-xs leading-relaxed text-mute">These funds now need your ML-DSA-65 signature to move.</p>
+          <p className="text-xs leading-relaxed text-mute">These funds now need your ML-DSA-87 signature to move.</p>
           <Button className="w-full" onClick={onClose}>
             Close
           </Button>

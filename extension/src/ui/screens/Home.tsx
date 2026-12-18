@@ -330,7 +330,7 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
       <span className={`font-display font-semibold tracking-tight ${wide ? 'text-5xl' : 'text-4xl'}`}>{headline}</span>
       <span className="text-xs text-mute">
         {vaultOnly
-          ? 'Every spend from this vault needs a post-quantum ML-DSA-65 signature.'
+          ? 'Every spend from this vault needs a post-quantum ML-DSA-87 signature.'
           : `Vault ${amountText(vaultXlm)} XLM · Courier ${amountText(overview.courierXlm ?? '0')} XLM. Only the vault is quantum-safe.`}
       </span>
     </Card>
@@ -494,7 +494,7 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
           <aside className="flex flex-[1_1_300px] flex-col gap-4">
             {courierStrip}
             <Card className="border-accent/35 bg-accent/5 p-5 text-[13px] leading-relaxed text-soft">
-              Your vault only obeys ML-DSA-65 signatures. Network fees still travel with an Ed25519 courier, which holds no power over your funds.
+              Your vault only obeys ML-DSA-87 signatures. Network fees still travel with an Ed25519 courier, which holds no power over your funds.
             </Card>
             {state.network === 'mainnet' && <WarnNote>Mainnet: the STEQ contracts are unaudited. Keep amounts small.</WarnNote>}
           </aside>

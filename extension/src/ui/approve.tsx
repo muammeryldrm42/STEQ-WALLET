@@ -73,7 +73,7 @@ function Approve({ id }: { id: string }) {
           )}
           {preview.method === 'signMessage' && (
             <div className="flex flex-col gap-2">
-              <span className="text-xs text-mute">Message (SEP-53, signed with ML-DSA-65)</span>
+              <span className="text-xs text-mute">Message (SEP-53, signed with ML-DSA-87)</span>
               <pre className="max-h-48 overflow-auto rounded-xl bg-bg p-3 text-[12.5px] whitespace-pre-wrap break-words">{preview.message}</pre>
             </div>
           )}

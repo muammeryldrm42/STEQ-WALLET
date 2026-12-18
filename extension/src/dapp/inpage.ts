@@ -37,8 +37,8 @@ type Pending = { resolve: (v: unknown) => void; reject: (e: unknown) => void };
     /** Asks the user to connect this site. Returns the vault (C...) address. */
     getAddress: (params?: { skipRequestAccess?: boolean }) => request<{ address: string }>('getAddress', { skipRequestAccess: Boolean(params?.skipRequestAccess) }),
     getNetwork: () => request<{ network: string; networkPassphrase: string }>('getNetwork'),
-    /** The vault's ML-DSA-65 public key (base64), the same one its public_key() returns on chain. */
-    getPublicKey: () => request<{ publicKey: string; algorithm: 'ML-DSA-65' }>('getPublicKey'),
+    /** The vault's ML-DSA-87 public key (base64), the same one its public_key() returns on chain. */
+    getPublicKey: () => request<{ publicKey: string; algorithm: 'ML-DSA-87' }>('getPublicKey'),
     /** The courier (G...) that pays the vault's network fees. Connected sites only. */
     getCourier: () => request<{ address: string }>('getCourier'),
     /**
@@ -50,11 +50,11 @@ type Pending = { resolve: (v: unknown) => void; reject: (e: unknown) => void };
     signTransaction: (xdr: string, opts?: Opts) => request<{ signedTxXdr: string; signerAddress: string }>('signTransaction', { xdr, opts: opts ?? {} }),
     /**
      * Signs a Soroban authorization preimage (base64 HashIdPreimage). Returns the raw
-     * ML-DSA-65 signature (base64, 3309 bytes); put it in the entry's credentials as
+     * ML-DSA-87 signature (base64, 4627 bytes); put it in the entry's credentials as
      * an ScVal of type bytes.
      */
     signAuthEntry: (authEntry: string, opts?: Opts) => request<{ signedAuthEntry: string; signerAddress: string }>('signAuthEntry', { authEntry, opts: opts ?? {} }),
-    /** SEP-53 message signature (ML-DSA-65, base64), checkable against getPublicKey(). */
+    /** SEP-53 message signature (ML-DSA-87, base64), checkable against getPublicKey(). */
     signMessage: (message: string, opts?: Opts) => request<{ signedMessage: string; signerAddress: string }>('signMessage', { message, opts: opts ?? {} }),
     disconnect: () => request<void>('disconnect'),
   });

@@ -1,0 +1,14 @@
+{
+  "network": "mainnet",
+  "rpc": "https://mainnet.sorobanrpc.com",
+  "deployer": "GDEQDBAWGLR3C57WOILTJ7MC76P3P47SA7W5H5WWDAKI3GZ55VJSF6Y4",
+  "at": "2026-12-14T18:32:02.271Z",
+  "tx": {
+    "upload_vault": "a3a6151e7246eedeadae04d510f6e43c17b48f58188d13e28059d78c994e946a",
+    "upload_factory": "35afd3d7a232d430683eadf8854a2e92b157abcda35fbfc38f1d89f9857f9b65",
+    "create_factory": "693406a6f005f0ba1ccc4199076fdd6229e99fad070a69f4069739017fc5d832"
+  },
+  "vault_wasm_hash": "ab4ae28465785c606e2bcda07e5e4ed0ca6b97e03ec52d2296099abdf8d73b15",
+  "factory_wasm_hash": "eaf8ed484d762af14b9e3b97493b4c95a9a2f7282efd36e70a33b1df652ac8eb",
+  "factory": "CAWBADD2BOGOIUPXXAF34ESOGBFEFRP6VP64JYUTH7DT4D3MCEHRLJC7"
+}

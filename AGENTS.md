@@ -4,7 +4,7 @@ Guide for coding agents and reviewers who want to build, run and verify STEQ wit
 
 ## What this is
 
-STEQ is a post-quantum Stellar wallet (Chrome extension). Funds live in a **vault**: a Soroban custom account (`contracts/vault`) whose `__check_auth` accepts only ML-DSA-65 signatures (Protocol 30 host function `ml_dsa_65_verify`, signing context `steq/v1`). A normal Ed25519 account, the **courier**, only pays network fees. The extension sends, swaps (Soroswap, Aquarius, SushiSwap v3, Curve), receives, and lets websites request signatures through SEP-43 (`window.steq`).
+STEQ is a post-quantum Stellar wallet (Chrome extension). Funds live in a **vault**: a Soroban custom account (`contracts/vault`) whose `__check_auth` accepts only ML-DSA-87 signatures (Protocol 30 host function `ml_dsa_65_verify`, signing context `steq/v1`). A normal Ed25519 account, the **courier**, only pays network fees. The extension sends, swaps (Soroswap, Aquarius, SushiSwap v3, Curve), receives, and lets websites request signatures through SEP-43 (`window.steq`).
 
 ## Requirements
 
@@ -18,10 +18,10 @@ No API keys, secrets or environment variables are needed for anything below exce
 
 ```bash
 npm ci
-npm test               # 10 JS tests: keys, SEP-0005 vectors, ML-DSA-65 derivation, encrypted key store
-npm run e2e:testnet    # live testnet: deploy a vault, ML-DSA-65 transfer, replay and forged-key refusals, Soroswap swap
+npm test               # 11 JS tests: keys, SEP-0005 vectors, ML-DSA-87 derivation, encrypted key store
+npm run e2e:testnet    # live testnet: deploy a vault, ML-DSA-87 transfer, replay and forged-key refusals, Soroswap swap
 npm run e2e:dapp       # live testnet: SEP-43 signTransaction, signAuthEntry, signMessage and the refusals
-npm run e2e:nft        # live testnet: free-mint STEQ Genesis NFTs into a vault (ML-DSA-65), read, discover, send one
+npm run e2e:nft        # live testnet: free-mint STEQ Genesis NFTs into a vault (ML-DSA-87), read, discover, send one
 npm run ext:build      # builds the extension into extension/dist
 ```
 
@@ -56,7 +56,7 @@ Open `/demo` (on `http://localhost` the extension injects `window.steq` too). Co
 
 | Path | What |
 | --- | --- |
-| `contracts/vault/src/lib.rs` | ML-DSA-65 custom account: `__check_auth`, `public_key`, `rotate_key`, `upgrade` |
+| `contracts/vault/src/lib.rs` | ML-DSA-87 custom account: `__check_auth`, `public_key`, `rotate_key`, `upgrade` |
 | `contracts/factory/src/lib.rs` | deterministic vault deployer (one vault per public key) |
 | `contracts/demo-nft/src/lib.rs` | NFT contract with on-chain artwork (STEQ Genesis free mint, STEQ Lattice) |
 | `core/steq-core.mjs` | key derivation, auth-entry signing, SEP-53 messages, preimage signing |
@@ -74,7 +74,7 @@ Open `/demo` (on `http://localhost` the extension injects `window.steq` too). Co
 | Testnet | `CB4EIOBXB2XUJ67QLRA2XDRHK36CNIAYTDWRDEXRPITGPNNDP6FZYHJR` |
 | Mainnet | `CAWBADD2BOGOIUPXXAF34ESOGBFEFRP6VP64JYUTH7DT4D3MCEHRLJC7` |
 
-Mainnet evidence (vault deploys, ML-DSA-65 transfers, swaps on all four protocols) is in `deployments/mainnet-*.json` and the README tables.
+Mainnet evidence (vault deploys, ML-DSA-87 transfers, swaps on all four protocols) is in `deployments/mainnet-*.json` and the README tables.
 
 ## Mainnet smoke tests (optional, costs a few cents)
 
@@ -87,6 +87,8 @@ npm run smoke:crypto
 npm run smoke:nft
 npm run smoke:migrate
 ```
+
+Each smoke test writes its throwaway vault seed to `.smoke-seeds/` (gitignored) before any money goes in. If a run stops halfway, empty its vault with `node scripts/smoke-recover.mjs .smoke-seeds/<file>.hex <vault C...>`.
 
 ## Rules for changes
 

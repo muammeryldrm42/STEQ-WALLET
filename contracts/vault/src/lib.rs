@@ -1,13 +1,13 @@
 //! STEQ vault.
 //!
 //! A Soroban custom account (smart account) whose only authority is an
-//! ML-DSA-65 (FIPS 204) public key. Every call that needs this account's
+//! ML-DSA-87 (FIPS 204) public key. Every call that needs this account's
 //! authorization, such as a token transfer out of the vault, reaches
 //! `__check_auth`, which verifies a post-quantum signature over the
 //! authorization payload the host computed.
 //!
 //! Design rules:
-//! - No admin, no pause, no fee account with power: only an ML-DSA-65
+//! - No admin, no pause, no fee account with power: only an ML-DSA-87
 //!   signature over the payload can authorize anything.
 //! - Replay protection comes from Soroban's auth framework: every payload
 //!   commits to the network id, a single-use nonce and an expiration ledger.
@@ -23,10 +23,10 @@ use soroban_sdk::{
     Bytes, BytesN, ContractExecutable, Env, Vec,
 };
 
-/// ML-DSA-65 encoded verifying key length (FIPS 204).
-pub const PK_LEN: u32 = 1952;
-/// ML-DSA-65 encoded signature length (FIPS 204).
-pub const SIG_LEN: u32 = 3309;
+/// ML-DSA-87 encoded verifying key length (FIPS 204).
+pub const PK_LEN: u32 = 2592;
+/// ML-DSA-87 encoded signature length (FIPS 204).
+pub const SIG_LEN: u32 = 4627;
 /// Domain separation context passed to ML-DSA sign and verify.
 pub const SIGNING_CONTEXT: &[u8] = b"steq/v1";
 /// Contract version, bumped on every behaviour change.
@@ -49,7 +49,7 @@ pub enum VaultError {
 /// Emitted when the vault's ML-DSA public key is replaced.
 #[contractevent]
 pub struct KeyRotated {
-    pub new_public_key: BytesN<1952>,
+    pub new_public_key: BytesN<2592>,
 }
 
 /// Emitted when the vault's code is upgraded.
@@ -61,7 +61,7 @@ pub struct Upgraded {
 #[contract]
 pub struct Vault;
 
-fn read_public_key(env: &Env) -> Result<BytesN<1952>, VaultError> {
+fn read_public_key(env: &Env) -> Result<BytesN<2592>, VaultError> {
     env.storage()
         .instance()
         .get(&DataKey::PublicKey)
@@ -78,22 +78,22 @@ fn bump_instance(env: &Env) {
 
 #[contractimpl]
 impl Vault {
-    /// Stores the owner's ML-DSA-65 public key. Runs once, at deployment.
-    pub fn __constructor(env: Env, public_key: BytesN<1952>) {
+    /// Stores the owner's ML-DSA-87 public key. Runs once, at deployment.
+    pub fn __constructor(env: Env, public_key: BytesN<2592>) {
         env.storage()
             .instance()
             .set(&DataKey::PublicKey, &public_key);
         bump_instance(&env);
     }
 
-    /// The ML-DSA-65 public key that controls this vault.
-    pub fn public_key(env: Env) -> Result<BytesN<1952>, VaultError> {
+    /// The ML-DSA-87 public key that controls this vault.
+    pub fn public_key(env: Env) -> Result<BytesN<2592>, VaultError> {
         read_public_key(&env)
     }
 
     /// Replaces the controlling key, for example after moving to a new seed.
     /// Requires a signature from the current key.
-    pub fn rotate_key(env: Env, new_public_key: BytesN<1952>) {
+    pub fn rotate_key(env: Env, new_public_key: BytesN<2592>) {
         env.current_contract_address().require_auth();
         env.storage()
             .instance()
@@ -125,17 +125,17 @@ impl Vault {
 
 #[contractimpl]
 impl CustomAccountInterface for Vault {
-    type Signature = BytesN<3309>;
+    type Signature = BytesN<4627>;
     type Error = VaultError;
 
     /// Called by the host for every authorization of this account.
     /// Panics (failing the whole transaction) unless `signature` is a valid
-    /// ML-DSA-65 signature of `signature_payload` by the stored key, made with
+    /// ML-DSA-87 signature of `signature_payload` by the stored key, made with
     /// the `steq/v1` context.
     fn __check_auth(
         env: Env,
         signature_payload: Hash<32>,
-        signature: BytesN<3309>,
+        signature: BytesN<4627>,
         _auth_contexts: Vec<Context>,
     ) -> Result<(), VaultError> {
         let public_key = read_public_key(&env)?;
@@ -143,7 +143,7 @@ impl CustomAccountInterface for Vault {
         let message = Bytes::from_array(&env, &payload.to_array());
         let context = Bytes::from_slice(&env, SIGNING_CONTEXT);
         env.crypto()
-            .ml_dsa_65_verify(&public_key, &message, &signature, &context);
+            .ml_dsa_87_verify(&public_key, &message, &signature, &context);
         bump_instance(&env);
         Ok(())
     }

@@ -5,8 +5,8 @@ import type { NetworkName } from './messages';
  * `npm run deploy:mainnet` (see deployments/mainnet.json).
  */
 export const FACTORY: Record<NetworkName, string | null> = {
-  testnet: 'CB4EIOBXB2XUJ67QLRA2XDRHK36CNIAYTDWRDEXRPITGPNNDP6FZYHJR',
-  mainnet: 'CAWBADD2BOGOIUPXXAF34ESOGBFEFRP6VP64JYUTH7DT4D3MCEHRLJC7',
+  testnet: 'CBUSH3J3KWDZ3ZT54C2X3OC2T5BPK7VLN7SKGQOTLE3W2I76VJW6Z4CP',
+  mainnet: 'CC6L5TTRBTRTW3MZ4UDE7HSGZSIER7GWZJMGMWKXUWKFGTOZOYQFIUSA',
 };
 
 /** Minimum courier balance before the wallet lets it pay for a vault deployment, in XLM. */

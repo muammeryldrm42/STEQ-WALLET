@@ -4,15 +4,15 @@ import { VerifierPanel } from '../components/VerifierPanel';
 const STORE = 'https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn';
 const GITHUB = 'https://github.com/muammeryldrm42/STEQ-WALLET';
 const EXPERT = 'https://stellar.expert/explorer/public';
-const FACTORY = 'CAWBADD2BOGOIUPXXAF34ESOGBFEFRP6VP64JYUTH7DT4D3MCEHRLJC7';
-const VAULT_WASM = 'ab4ae28465785c606e2bcda07e5e4ed0ca6b97e03ec52d2296099abdf8d73b15';
+const FACTORY = 'CC6L5TTRBTRTW3MZ4UDE7HSGZSIER7GWZJMGMWKXUWKFGTOZOYQFIUSA';
+const VAULT_WASM = '7a025b2a2f548bd295f11eebbfa146abe23affd530c7957f50cc74798b97a58a';
 
 // Real mainnet transactions from the smoke test (deployments/mainnet-smoke.json in the repo).
 const MAINNET_TXS = [
-  { label: 'Vault deployed through the factory', hash: '0658026212b699a7426efc46a7f71efaed3144bdd63d497a16d36591e4157710' },
-  { label: '1 XLM sent with an ML-DSA-65 signature', hash: '354b001f5fba4b9af7e331a4e518c02a105c3c769b791257a05034b5d961b5f8' },
-  { label: '0.5 XLM swapped to USDC on Soroswap', hash: 'a5eb267de2459c2d903e9d586e9680c0cca1c7225cccdea0119c93f32be2f8ab' },
-  { label: 'USDC swapped back to XLM', hash: '59720d0617966351e96fd3630a7453dcd2f5aa1fdfae2f20c41f5665eaee9c10' },
+  { label: 'Vault deployed through the factory', hash: '35ceecbe4d2e7e0926d2c7f242c5dc654d38a63bd27d9199add11d53d7793c81' },
+  { label: '1 XLM sent with an ML-DSA-87 signature', hash: '562c56687ec0fa8a3406b91ee4909dfc60543fc122d258e0a10017f95659a41d' },
+  { label: '0.5 XLM swapped to USDC on Soroswap', hash: '9131d4e74d0e0ac86528d69669e1bd5281aa10323dd8314cdf8863bc51369aa4' },
+  { label: 'USDC swapped back to XLM', hash: '3373a84002a125f189c1c4a32a639fd19e70a3fea951952d58b764423a25f6a0' },
 ];
 
 const short = (s: string, a = 8, b = 6) => `${s.slice(0, a)}…${s.slice(-b)}`;
@@ -77,7 +77,7 @@ function Nav() {
 
 function Hero() {
   const stats = [
-    ['ML-DSA-65', '3,309-byte post-quantum signatures'],
+    ['ML-DSA-87', '4,627-byte post-quantum signatures'],
     ['Mainnet', 'factory live since Dec 2026'],
     ['0 servers', 'keys stay in your browser'],
   ];
@@ -92,7 +92,7 @@ function Hero() {
             Quantum-safe money on <span className="relative whitespace-nowrap">Stellar<span aria-hidden="true" className="absolute inset-x-0 bottom-1 -z-10 h-4 bg-accent/70 sm:h-5" /></span>.
           </h1>
           <p className="max-w-xl text-lg leading-relaxed text-soft">
-            STEQ is a Chrome wallet whose funds live in a Soroban vault that only accepts ML-DSA-65 signatures. Stellar checks every one on chain. Send, swap and receive like you always do.
+            STEQ is a Chrome wallet whose funds live in a Soroban vault that only accepts ML-DSA-87 signatures. Stellar checks every one on chain. Send, swap and receive like you always do.
           </p>
           <div className="flex flex-wrap gap-3">
             <a href="#install" className="inline-flex h-12 items-center rounded-xl bg-ink px-6 text-[15px] font-semibold text-white hover:bg-black">
@@ -114,7 +114,7 @@ function Hero() {
         <div className="flex flex-col gap-3">
           <VerifierPanel />
           <p className="px-1 text-[12.5px] text-mute">
-            Illustration of the vault&apos;s check. The signature shown is the real ML-DSA-65 test vector the contract verifies in its tests.
+            Illustration of the vault&apos;s check. The signature shown is the real ML-DSA-87 test vector the contract verifies in its tests.
           </p>
         </div>
       </div>
@@ -143,7 +143,7 @@ function Why() {
   const items = [
     ['Ed25519 is not quantum-safe', 'Every classic Stellar account is an Ed25519 key. A large enough quantum computer running Shor’s algorithm can recover it from the public key.'],
     ['Public keys are already on chain', 'Any account that has ever signed a transaction has exposed its public key. Funds sitting there today are the target of tomorrow.'],
-    ['STEQ moves funds behind a lattice', 'ML-DSA-65 (NIST FIPS 204) is a lattice-based signature built to resist quantum attacks. Stellar verifies it on chain since Protocol 30.'],
+    ['STEQ moves funds behind a lattice', 'ML-DSA-87 (NIST FIPS 204) is a lattice-based signature built to resist quantum attacks. Stellar verifies it on chain since Protocol 30.'],
   ];
   return (
     <section className="mx-auto max-w-7xl px-6 py-28 sm:px-8">
@@ -179,7 +179,7 @@ function How() {
                 <span className="font-display text-xl font-semibold text-accent">Vault · C…</span>
                 <ul className="flex flex-col gap-2 text-[15px] text-white/80">
                   <li>Soroban smart account</li>
-                  <li>Only accepts ML-DSA-65 signatures</li>
+                  <li>Only accepts ML-DSA-87 signatures</li>
                   <li>Holds your funds</li>
                   <li>No admin, no backdoor</li>
                 </ul>
@@ -200,7 +200,7 @@ function How() {
           </div>
           <div className="flex justify-center gap-5">
             <Shot src="/shots/panel-home.png" alt="STEQ side panel showing the total balance of vault and courier" className="hidden w-[46%] max-w-[300px] translate-y-10 sm:block" />
-            <Shot src="/shots/panel-vault.png" alt="STEQ side panel showing the vault balance with the ML-DSA-65 badge" className="w-[70%] max-w-[300px] sm:w-[46%]" />
+            <Shot src="/shots/panel-vault.png" alt="STEQ side panel showing the vault balance with the ML-DSA-87 badge" className="w-[70%] max-w-[300px] sm:w-[46%]" />
           </div>
         </div>
       </div>
@@ -313,13 +313,13 @@ function Mainnet() {
           </div>
           <dl className="grid grid-cols-2 gap-4 border-t border-white/10 pt-5">
             <div>
-              <dt className="text-sm text-white/55">ML-DSA-65 check</dt>
-              <dd className="font-display text-2xl font-semibold">2.57M</dd>
-              <dd className="text-sm text-white/55">CPU instructions</dd>
+              <dt className="text-sm text-white/55">ML-DSA-87 check</dt>
+              <dd className="font-display text-2xl font-semibold">~4.8M</dd>
+              <dd className="text-sm text-white/55">CPU instructions per transfer</dd>
             </div>
             <div>
               <dt className="text-sm text-white/55">Swap fee on mainnet</dt>
-              <dd className="font-display text-2xl font-semibold">0.040 XLM</dd>
+              <dd className="font-display text-2xl font-semibold">0.041 XLM</dd>
               <dd className="text-sm text-white/55">paid by the courier</dd>
             </div>
           </dl>
@@ -381,7 +381,7 @@ function Install() {
 
 function Faq() {
   const qa = [
-    ['What happens if a quantum computer breaks the courier?', 'The attacker gets the courier key and the fee XLM on it. Your vault only accepts ML-DSA-65 signatures, and the courier key cannot produce one, so the vault is untouched. Rotate to a new courier in Settings.'],
+    ['What happens if a quantum computer breaks the courier?', 'The attacker gets the courier key and the fee XLM on it. Your vault only accepts ML-DSA-87 signatures, and the courier key cannot produce one, so the vault is untouched. Rotate to a new courier in Settings.'],
     ['Can someone get my 24 words from the courier key?', 'No. Keys are derived one way from your seed with SLIP-10 and HKDF. Going back would mean reversing SHA-2 based functions, which quantum computers cannot do in practice.'],
     ['What if I lose my 24 words?', 'Nobody can recover them, not even us. STEQ has no server and never sees your keys. Keep them offline.'],
     ['Why can exchanges not send to my vault directly?', 'Most exchanges only withdraw to classic G addresses. Send to your courier, then use Move funds to put it in the vault.'],

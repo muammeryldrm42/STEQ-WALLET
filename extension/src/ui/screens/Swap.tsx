@@ -229,7 +229,7 @@ export function Swap({
             {preview.amountIn} {preview.fromCode} → {preview.toCode}
           </p>
           <p className="text-[13px] text-soft">
-            at least {preview.minOut} {preview.toCode} received in your vault, signed with ML-DSA-65
+            at least {preview.minOut} {preview.toCode} received in your vault, signed with ML-DSA-87
           </p>
           <TxLink explorer={explorer} hash={hash} />
           <Button className="mt-2 w-full" onClick={onClose}>

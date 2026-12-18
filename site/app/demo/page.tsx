@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { Address, Asset, Keypair, Operation, TransactionBuilder, nativeToScVal, rpc, scValToNative } from '@stellar/stellar-sdk';
-import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
+import { ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { utf8ToBytes } from '@noble/hashes/utils.js';
 import { SteqModule, STEQ_ID, waitForSteq } from '../../lib/steq-module';
@@ -121,8 +121,8 @@ export default function Demo() {
       const buf = new Uint8Array(prefix.length + body.length);
       buf.set(prefix);
       buf.set(body, prefix.length);
-      const ok = ml_dsa65.verify(b64(signedMessage), sha256(buf), b64(publicKey), { context: utf8ToBytes('steq/v1') });
-      push(ok, `ML-DSA-65 message signature (${b64(signedMessage).length} bytes) ${ok ? 'verified' : 'FAILED'} against the vault's on-chain public key (${b64(publicKey).length} bytes)`);
+      const ok = ml_dsa87.verify(b64(signedMessage), sha256(buf), b64(publicKey), { context: utf8ToBytes('steq/v1') });
+      push(ok, `ML-DSA-87 message signature (${b64(signedMessage).length} bytes) ${ok ? 'verified' : 'FAILED'} against the vault's on-chain public key (${b64(publicKey).length} bytes)`);
     });
 
   const transfer = () =>
@@ -162,7 +162,7 @@ export default function Demo() {
               : courier && watch.includes(courier)
                 ? ' The courier also paid the network fee.'
                 : '';
-          push(true, `${amount} XLM sent from the vault to ${to === address ? 'itself' : to === courier ? 'your courier' : short(to)}, signed with ML-DSA-65. ${lines.join(' · ')}.${note}`, `${EXPERT[net.network]}/tx/${sent.hash}`);
+          push(true, `${amount} XLM sent from the vault to ${to === address ? 'itself' : to === courier ? 'your courier' : short(to)}, signed with ML-DSA-87. ${lines.join(' · ')}.${note}`, `${EXPERT[net.network]}/tx/${sent.hash}`);
           return;
         }
         if (r.status === 'FAILED') throw new Error(`transaction failed: ${sent.hash}`);
@@ -193,7 +193,7 @@ export default function Demo() {
           const meta = JSON.parse(new TextDecoder().decode(b64(uri.slice(uri.indexOf(',') + 1)))) as { name: string; image: string };
           const owned = Number(await readContract(server, net.networkPassphrase, nft, 'balance', [Address.fromString(address).toScVal()]));
           setMinted({ id, name: meta.name, image: meta.image, owned });
-          push(true, `${meta.name} minted into your vault, signed with ML-DSA-65. Your vault now holds ${owned} of them; it shows in STEQ's NFTs tab.`, `${EXPERT[net.network]}/tx/${sent.hash}`);
+          push(true, `${meta.name} minted into your vault, signed with ML-DSA-87. Your vault now holds ${owned} of them; it shows in STEQ's NFTs tab.`, `${EXPERT[net.network]}/tx/${sent.hash}`);
           return;
         }
         if (r.status === 'FAILED') throw new Error(`transaction failed: ${sent.hash}`);
@@ -214,7 +214,7 @@ export default function Demo() {
         <h1 className="font-display text-4xl font-bold tracking-tight">dApp demo</h1>
         <p className="text-[16px] leading-relaxed text-soft">
           A tiny dApp that connects to STEQ through Stellar Wallets Kit, like any Stellar wallet. Every request opens STEQ&apos;s approval window, and the vault signs with
-          ML-DSA-65. Use testnet in STEQ to try it for free.
+          ML-DSA-87. Use testnet in STEQ to try it for free.
         </p>
         <p className={`text-[14px] font-medium ${installed ? 'text-good' : 'text-soft'}`}>
           {installed === null ? 'Looking for STEQ…' : installed ? 'STEQ extension found (window.steq).' : 'STEQ extension not found in this browser.'}

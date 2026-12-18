@@ -27,6 +27,8 @@ const factoryWasm = readFileSync(`${WASM_DIR}/steq_factory.wasm`);
 const sha = (b) => createHash('sha256').update(b).digest();
 
 function loadOrCreateDeployer() {
+  // On mainnet the funded test account pays when set (the first deployer was merged after use).
+  if (network === 'mainnet' && process.env.SMOKE_COURIER_SECRET_MAINNET) return Keypair.fromSecret(process.env.SMOKE_COURIER_SECRET_MAINNET);
   const envKey = network === 'mainnet' ? 'DEPLOYER_SECRET_MAINNET' : 'DEPLOYER_SECRET_TESTNET';
   if (process.env[envKey]) return Keypair.fromSecret(process.env[envKey]);
   const kp = Keypair.random();

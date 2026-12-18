@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "STEQ Wallet",
   "short_name": "STEQ",
-  "version": "0.3.0",
-  "description": "Post-quantum Stellar wallet. Funds sit in a Soroban smart account that only obeys ML-DSA-65 signatures.",
+  "version": "0.4.0",
+  "description": "Post-quantum Stellar wallet. Funds sit in a Soroban smart account that only obeys ML-DSA-87 signatures.",
   "homepage_url": "https://github.com/muammeryldrm42/STEQ-WALLET",
   "icons": {
     "16": "icons/icon-16.png",

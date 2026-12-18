@@ -10,6 +10,7 @@ import {
   TransactionBuilder,
   nativeToScVal,
   scValToNative,
+  rpc,
   xdr,
 } from '@stellar/stellar-sdk';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
@@ -213,12 +214,34 @@ export async function vaultExists(server, cfg, vault) {
   return v !== undefined;
 }
 
+/**
+ * Simulates and assembles a Soroban transaction with headroom on the declared
+ * resources. AMM pools can need a little more than the simulation saw if their
+ * state moves before the transaction lands (a Sushi v3 swap crossing a tick
+ * wrote 3,684 bytes against 3,516 simulated), and the network refuses a
+ * transaction that goes over what it declared. Unused refundable fees come back.
+ */
+async function withResourceMargin(server, tx) {
+  const sim = await server.simulateTransaction(tx);
+  if (!rpc.Api.isSimulationSuccess(sim)) throw new Error(simulationError(sim));
+  const r = sim.transactionData.build().resources;
+  sim.transactionData.setResources(
+    Math.ceil(r.instructions * 1.2),
+    Math.ceil(r.diskReadBytes * 1.2) + 256,
+    Math.ceil(r.writeBytes * 1.3) + 256,
+  );
+  const fee = (BigInt(sim.minResourceFee ?? 0) * 14n) / 10n + 10000n;
+  sim.transactionData.setResourceFee(fee);
+  sim.minResourceFee = fee.toString();
+  return rpc.assembleTransaction(tx, sim).build();
+}
+
 export async function courierSubmit(server, cfg, courier, op, { classic = false } = {}) {
   const account = await server.getAccount(courier.publicKey());
   const tx = newTx(account, cfg).addOperation(op).build();
   // Soroban operations need simulation for footprint and resource fees;
   // classic operations (trustlines) are sent as they are.
-  const ready = classic ? tx : await server.prepareTransaction(tx);
+  const ready = classic ? tx : await withResourceMargin(server, tx);
   ready.sign(courier);
   return sendAndWait(server, ready);
 }
@@ -285,9 +308,45 @@ export async function prepareVaultTransfer(server, cfg, { courierPub, vault, sac
   };
 }
 
-/** Signs the vault's authorization with ML-DSA-65 and submits through the courier. */
+/**
+ * SushiSwap v3 pools pass a per-minute oracle slot into their own swap call, and
+ * that call sits inside the vault's authorization. An authorization recorded in
+ * one minute is refused if the transaction lands in the next one, which easily
+ * happens while the user reads the review screen. So right before signing a
+ * Sushi swap: wait until the clock is safely inside a minute, simulate again and
+ * take the fresh authorization, but only if every top-level call the vault
+ * authorizes (contract, function and arguments: amounts, minimum out, path,
+ * deadline) is exactly what the user reviewed.
+ */
+async function refreshMinuteBoundAuth(server, cfg, courierPub, hostFnXdr, entries) {
+  const router = SUSHI_V3[cfg.name]?.router;
+  const vaultEntries = (list) => list.filter((e) => e.credentials.type !== 'sorobanCredentialsSourceAccount');
+  const roots = (list) => vaultEntries(list).map((e) => {
+    const d = decodeInvocation(e.rootInvocation);
+    return JSON.stringify({ contract: d.contract, fn: d.fn, args: d.args }, (_, v) => (typeof v === 'bigint' ? v.toString() : v));
+  });
+  const before = roots(entries);
+  if (!router || !vaultEntries(entries).some((e) => decodeInvocation(e.rootInvocation).contract === router)) return entries;
+  const sec = new Date().getUTCSeconds();
+  // at most a 28 second wait, to second 8 of the next minute
+  if (sec >= 40 || sec < 8) await new Promise((r) => setTimeout(r, ((68 - sec) % 60) * 1000));
+  const func = xdr.HostFunction.fromXdr(hostFnXdr, 'base64');
+  const account = await server.getAccount(courierPub);
+  const draft = newTx(account, cfg).addOperation(Operation.invokeHostFunction({ func, auth: [] })).build();
+  const sim = await server.simulateTransaction(draft);
+  if (!sim.result) throw new Error(simulationError(sim));
+  const fresh = sim.result.auth;
+  const after = roots(fresh);
+  if (fresh.length !== entries.length || after.length !== before.length || after.some((r, i) => r !== before[i])) {
+    throw new Error('the swap changed since you reviewed it; please review it again');
+  }
+  return fresh;
+}
+
+/** Signs the vault's authorization with ML-DSA-87 and submits through the courier. */
 export async function sendPreparedVaultTx(server, cfg, { courier, vault, mlDsaSecret, hostFnXdr, authXdr }) {
-  const entries = authXdr.map((b) => xdr.SorobanAuthorizationEntry.fromXdr(b, 'base64'));
+  let entries = authXdr.map((b) => xdr.SorobanAuthorizationEntry.fromXdr(b, 'base64'));
+  entries = await refreshMinuteBoundAuth(server, cfg, courier.publicKey(), hostFnXdr, entries);
   const latest = await server.getLatestLedger();
   const signed = await signVaultEntries(entries, vault, mlDsaSecret, latest.sequence + SIGNATURE_TTL_LEDGERS, cfg.passphrase);
   const func = xdr.HostFunction.fromXdr(hostFnXdr, 'base64');

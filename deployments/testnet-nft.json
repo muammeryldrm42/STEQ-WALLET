@@ -1,18 +1,18 @@
 {
   "network": "testnet",
-  "collection": "CB4VWOKL4ELSRAHQLQAGR74QDNTDXWGE3LZJKPVIZ4GKG363ETORWTP3",
-  "at": "2026-12-16T11:40:17.147Z",
+  "collection": "CAIH47QJYXYQLMCD2WHRGWFKWZU3T22S5MKT2XUB54KJUQXPGJJSJCYM",
+  "at": "2026-12-18T11:52:16.639Z",
   "tx": {
-    "deploy_vault": "aded73a5d7aa0eae24a076c30207980359d0d5c6af57bea56be06488f308034b",
-    "mint_1": "260b7b6b41aafbcc08027aa4fa4f95214d2142cde8f2e212b45c2116fc8c30d6",
-    "mint_2": "69058ba641302aac9fd13e61cb32571f4c7be41321b41a8e9419f3f9d36d3190",
-    "mint_3": "235388dd15755b8c964c8e8014576bd5abc5ff04be537de35a6e7d3ba8819c75",
-    "nft_transfer": "8f92a588c3bb328fc435c0022284b4b09b84061c82f3639dae5e8f31f06e6527"
+    "deploy_vault": "c9d4233b7dcbfd3da25deec04807b18cafc27e0972a0cf9a594239fb15203297",
+    "mint_1": "160edc3cdc28db56b9d8a83c18aa2c5daaa0f9571e469886f89ded6168d1b7e9",
+    "mint_2": "1507f6ce1716fa37e98fe9c113d11e381db6663f498f75b1fcdfb2ee6de3fe29",
+    "mint_3": "bfcbac8d5063f867d5505c500e18d3f70fd86b72c05b03e32c7433fc2a6cdbb4",
+    "nft_transfer": "33c5d4aaa05ab6460ac48115fce8a9350b71018f3250dc3ec721b8e09f9d2d8e"
   },
   "checks": {
-    "read": "STEQ Genesis (STEQ): #9, #10, #11, metadata and SVG artwork decoded from the on-chain token_uri",
+    "read": "STEQ Genesis (STEQ): #1, #2, #3, metadata and SVG artwork decoded from the on-chain token_uri",
     "discovery": "the collection and all 3 ids were found from mint events alone",
-    "transfer": "token #9 moved from the vault to GABGCQRGAAASK7A5VDYQODKEN7AFNYCAZTAC4436N7NZAEU6YIK73KUS"
+    "transfer": "token #1 moved from the vault to GCE5J6RLYWXAA3LBR2ALFPDT2QN5NN4UESSDEPKTMTRLDOE3SVK7SOTK"
   },
-  "vault": "CDYONVTPD7QIFOESDUM7ASP4S4TVC2BTZZ5RYR53XL2VYDXULP5PO23B"
+  "vault": "CBKX2QUV3SGJAUS5NYQL65AHF5OCNHJC2FX2BIKRJUALU5YDN6ZCY7FN"
 }

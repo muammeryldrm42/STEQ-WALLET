@@ -510,7 +510,7 @@ async function handleDapp(origin: string, method: string, params: Record<string,
       const { server, cfg } = await net(network);
       const pk = (await w.readCall(server, cfg, vault, 'public_key')) as Uint8Array | undefined;
       if (!pk) throw new DappError(-2, 'could not read the vault public key');
-      return { publicKey: btoa(String.fromCharCode(...new Uint8Array(pk))), algorithm: 'ML-DSA-65' };
+      return { publicKey: btoa(String.fromCharCode(...new Uint8Array(pk))), algorithm: 'ML-DSA-87' };
     }
     case 'getCourier': {
       // The courier pays the fee of every vault transaction, so it is already public on
@@ -1508,7 +1508,7 @@ async function handle(req: Request): Promise<unknown> {
         const twin = knownAddresses(meta, network, cache, [vault, courier.publicKey()]).find((k) => lookalike(k, to));
         if (twin) warnings.unshift(`Danger: this address starts and ends like ${short(twin)}, an address you used before, but it is a different address. This is how address-poisoning scams work.`);
       }
-      if (toCourier) warnings.push('Your courier is an Ed25519 account: an NFT there is not protected by ML-DSA-65.');
+      if (toCourier) warnings.push('Your courier is an Ed25519 account: an NFT there is not protected by ML-DSA-87.');
       const func = w.nftCall(req.contract, 'transfer', [new Address(vault).toScVal(), new Address(to).toScVal(), xdr.ScVal.scvU32(tokenId)]);
       const prep = await w.prepareDappCall(server, cfg, { courierPub: courier.publicKey(), vault, func });
       const label = String(req.name ?? 'NFT').slice(0, 60);

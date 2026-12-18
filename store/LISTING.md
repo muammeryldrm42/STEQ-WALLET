@@ -7,7 +7,7 @@ Everything the Chrome Web Store developer dashboard asks for, ready to paste. Im
 **Name** (from the manifest): STEQ Wallet
 
 **Summary** (from the manifest, max 132 characters):
-Post-quantum Stellar wallet. Funds sit in a Soroban smart account that only obeys ML-DSA-65 signatures.
+Post-quantum Stellar wallet. Funds sit in a Soroban smart account that only obeys ML-DSA-87 signatures.
 
 **Category:** Tools (or Productivity)
 
@@ -18,13 +18,13 @@ Post-quantum Stellar wallet. Funds sit in a Soroban smart account that only obey
 ```
 STEQ is a self-custodial Stellar wallet built for the post-quantum era.
 
-Your funds live in a vault: a Soroban smart account that only accepts ML-DSA-65 signatures (NIST FIPS 204), verified on chain by Stellar Protocol 30. A separate Ed25519 "courier" account only pays network fees, so a quantum attack on classic Stellar keys cannot move what is in your vault.
+Your funds live in a vault: a Soroban smart account that only accepts ML-DSA-87 signatures (NIST FIPS 204), verified on chain by Stellar Protocol 30. A separate Ed25519 "courier" account only pays network fees, so a quantum attack on classic Stellar keys cannot move what is in your vault.
 
 WHAT YOU CAN DO
 • Create or restore a wallet from 24 words; several accounts per wallet
 • Coming from Freighter? Enter its 12 or 24 words: your old address becomes the courier and one tap moves everything into the quantum-safe vault
 • Send XLM, USDC and 25+ Stellar tokens straight from the vault, with live prices
-• Swap from the vault on Soroswap, Aquarius, SushiSwap v3 and Curve: the best quote across four AMMs, signed with ML-DSA-65
+• Swap from the vault on Soroswap, Aquarius, SushiSwap v3 and Curve: the best quote across four AMMs, signed with ML-DSA-87
 • Price guard on mainnet: the pool price is checked against the median of Reflector, RedStone and Chainlink
 • Receive from exchanges through the courier address, then move funds into the vault
 • NFTs: see and send what your vault holds, and mint a free STEQ Genesis NFT whose art is drawn on chain
@@ -63,7 +63,7 @@ The vault and factory contracts are open source and live on Stellar mainnet; the
 **Single purpose:**
 
 ```
-STEQ Wallet is a self-custodial wallet for the Stellar network: it holds the user's keys locally and lets the user view balances, send, receive and swap Stellar assets from a post-quantum (ML-DSA-65) smart-account vault, and approve signature requests from Stellar websites.
+STEQ Wallet is a self-custodial wallet for the Stellar network: it holds the user's keys locally and lets the user view balances, send, receive and swap Stellar assets from a post-quantum (ML-DSA-87) smart-account vault, and approve signature requests from Stellar websites.
 ```
 
 **Permission justifications:**

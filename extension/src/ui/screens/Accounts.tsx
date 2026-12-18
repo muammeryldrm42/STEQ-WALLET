@@ -81,7 +81,7 @@ export function Accounts({ onClose, onChanged }: { onClose: () => void; onChange
           >
             <span className="font-semibold">Create a new account</span>
             <p className="text-xs leading-relaxed text-mute">
-              Derived from your current 24 words: its own ML-DSA-65 key, vault and courier. Your existing seed phrase backs it up.
+              Derived from your current 24 words: its own ML-DSA-87 key, vault and courier. Your existing seed phrase backs it up.
             </p>
             <Field label="Name (optional)">
               <input className={inputClass} maxLength={24} value={name} onChange={(e) => setName(e.target.value)} placeholder="Savings" />

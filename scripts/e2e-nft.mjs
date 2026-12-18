@@ -4,11 +4,11 @@
 //
 //   1. deploy a vault
 //   2. mint 3 tokens of the free STEQ Genesis collection (contracts/demo-nft) into it; each mint is
-//      authorized by the vault's ML-DSA-65 signature
+//      authorized by the vault's ML-DSA-87 signature
 //   3. read the collection the way the wallet does (enumerable get_owner_token_id + token_uri,
 //      whose metadata and SVG artwork come from the contract itself)
 //      and find it again from contract events alone
-//   4. send one token out of the vault, signed with ML-DSA-65, and check both owners
+//   4. send one token out of the vault, signed with ML-DSA-87, and check both owners
 //
 // Results go to deployments/testnet-nft.json.
 import { randomBytes } from 'node:crypto';
@@ -42,7 +42,7 @@ async function main() {
   log('deploy_vault', d.hash);
   const start = (await server.getLatestLedger()).sequence;
 
-  console.log('Minting 3 demo NFTs into the vault (ML-DSA-65 authorized)...');
+  console.log('Minting 3 demo NFTs into the vault (ML-DSA-87 authorized)...');
   for (let i = 1; i <= 3; i++) await vaultCall(`mint_${i}`, nftCall(C, 'mint', [Address.fromString(vault).toScVal()]));
 
   const col = await nftCollection(server, cfg, C, vault);

@@ -3,10 +3,10 @@
 //   npm run smoke:nft
 //
 // Needs a funded mainnet courier in .env as SMOKE_COURIER_SECRET_MAINNET.
-//   1. derive an ML-DSA-65 key from a fresh random seed and deploy its vault
-//   2. mint one STEQ Genesis NFT into the vault (the vault authorizes the mint with ML-DSA-65)
+//   1. derive an ML-DSA-87 key from a fresh random seed and deploy its vault
+//   2. mint one STEQ Genesis NFT into the vault (the vault authorizes the mint with ML-DSA-87)
 //   3. read it back like the wallet does and decode the on-chain artwork
-//   4. send it from the vault to the courier, signed with ML-DSA-65, so it is not lost
+//   4. send it from the vault to the courier, signed with ML-DSA-87, so it is not lost
 //      with the throwaway vault key
 //
 // Results go to deployments/mainnet-nft-smoke.json.
@@ -14,6 +14,7 @@ import 'dotenv/config';
 import { randomBytes } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { Address, Keypair, nativeToScVal } from '@stellar/stellar-sdk';
+import { freshSmokeSeed } from './smoke-seed.mjs';
 import { connect } from '../core/network.mjs';
 import { deriveVaultKeys } from '../core/steq-core.mjs';
 import { DEMO_NFT, deployVault, nftCall, nftCollection, prepareDappCall, sendPreparedVaultTx } from '../core/wallet.mjs';
@@ -25,7 +26,7 @@ async function main() {
   const { factory } = JSON.parse(readFileSync('deployments/mainnet.json', 'utf8'));
   const C = DEMO_NFT.mainnet;
   const courier = Keypair.fromSecret(secret);
-  const owner = deriveVaultKeys(randomBytes(64), 0);
+  const owner = deriveVaultKeys(freshSmokeSeed('smoke-nft'), 0);
   const report = { network: 'mainnet', collection: C, at: new Date().toISOString(), tx: {}, checks: {} };
   const log = (label, hash) => {
     report.tx[label] = hash;

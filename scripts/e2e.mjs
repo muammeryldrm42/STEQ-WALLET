@@ -1,8 +1,8 @@
 // End-to-end check on a live network (testnet by default):
-//   1. derive an ML-DSA-65 key from a fresh random seed
+//   1. derive an ML-DSA-87 key from a fresh random seed
 //   2. deploy a vault for it through the factory
 //   3. fund the vault with XLM
-//   4. move XLM OUT of the vault with an ML-DSA-65 signed authorization
+//   4. move XLM OUT of the vault with an ML-DSA-87 signed authorization
 //   5. replay the same signed authorization and expect the network to refuse it
 //   6. try a transfer signed by a different ML-DSA key and expect a refusal
 //   7. swap XLM to USDC on Soroswap from the vault
@@ -108,7 +108,7 @@ async function main() {
     console.log(`  ${label}: ${link(hash)}`);
   }
 
-  console.log('Sending 10 XLM out of the vault with an ML-DSA-65 signature...');
+  console.log('Sending 10 XLM out of the vault with an ML-DSA-87 signature...');
   const first = await signedTransfer(owner, XLM(10));
   console.log('  authorizes: ' + first.signedAuth.flatMap((e) => describeInvocation(e.rootInvocation)).join(' | '));
   const before = await balance(server, cfg, xlmSac, recipient.publicKey(), courier);
@@ -130,7 +130,7 @@ async function main() {
     await submitSigned('forged', forged.hostFn, forged.signedAuth);
   });
 
-  // 7. swap from the vault through Soroswap, signed with ML-DSA-65
+  // 7. swap from the vault through Soroswap, signed with ML-DSA-87
   console.log('Swapping 5 XLM to USDC on Soroswap from the vault (0.5% slippage)...');
   const usdc = knownAssets(cfg).find((a) => a.code === 'USDC');
   const { out } = await quoteSwap(server, cfg, { fromSac: xlmSac, toSac: usdc.sac, units: XLM(5) });

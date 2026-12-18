@@ -3,7 +3,7 @@ extern crate std;
 
 use crate::test_vectors::{NOBLE_PAYLOAD, NOBLE_PK, NOBLE_SIG, NOBLE_SIG_WRONG_CONTEXT};
 use crate::{Vault, VaultClient, VaultError, SIGNING_CONTEXT};
-use ml_dsa::{ExpandedSigningKey, MlDsa65, SigningKey};
+use ml_dsa::{ExpandedSigningKey, MlDsa87, SigningKey};
 use proptest::prelude::*;
 use soroban_sdk::{
     auth::Context,
@@ -29,19 +29,19 @@ fn hex(s: &str) -> StdVec<u8> {
 }
 
 struct Key {
-    sk: ExpandedSigningKey<MlDsa65>,
+    sk: ExpandedSigningKey<MlDsa87>,
 }
 
 impl Key {
     fn from_seed(byte: u8) -> Self {
         let seed = [byte; 32];
-        let sk = SigningKey::<MlDsa65>::from_seed(&seed.into());
+        let sk = SigningKey::<MlDsa87>::from_seed(&seed.into());
         Key {
             sk: sk.expanded_key().clone(),
         }
     }
 
-    fn public_key(&self, env: &Env) -> BytesN<1952> {
+    fn public_key(&self, env: &Env) -> BytesN<2592> {
         let encoded = self.sk.verifying_key().encode();
         BytesN::from_array(env, &encoded.as_slice().try_into().unwrap())
     }
@@ -55,7 +55,7 @@ impl Key {
             .to_vec()
     }
 
-    fn sign(&self, env: &Env, msg: &[u8; 32]) -> BytesN<3309> {
+    fn sign(&self, env: &Env, msg: &[u8; 32]) -> BytesN<4627> {
         let raw = self.sign_raw(msg, SIGNING_CONTEXT);
         BytesN::from_array(env, &raw.as_slice().try_into().unwrap())
     }
@@ -67,7 +67,7 @@ fn setup(env: &Env, key: &Key) -> (Address, VaultClient<'static>) {
     (id, client)
 }
 
-fn check(env: &Env, vault: &Address, payload: &[u8; 32], sig: &BytesN<3309>) -> bool {
+fn check(env: &Env, vault: &Address, payload: &[u8; 32], sig: &BytesN<4627>) -> bool {
     env.try_invoke_contract_check_auth::<VaultError>(
         vault,
         &BytesN::from_array(env, payload),
@@ -95,20 +95,20 @@ fn accepts_valid_signature() {
 #[test]
 fn accepts_signature_made_by_noble_in_the_browser() {
     let env = Env::default();
-    let pk: BytesN<1952> = bytes_n(&env, &hex(NOBLE_PK));
+    let pk: BytesN<2592> = bytes_n(&env, &hex(NOBLE_PK));
     let vault = env.register(Vault, (pk,));
     let payload: [u8; 32] = hex(NOBLE_PAYLOAD).try_into().unwrap();
-    let sig: BytesN<3309> = bytes_n(&env, &hex(NOBLE_SIG));
+    let sig: BytesN<4627> = bytes_n(&env, &hex(NOBLE_SIG));
     assert!(check(&env, &vault, &payload, &sig));
 }
 
 #[test]
 fn rejects_noble_signature_with_other_context() {
     let env = Env::default();
-    let pk: BytesN<1952> = bytes_n(&env, &hex(NOBLE_PK));
+    let pk: BytesN<2592> = bytes_n(&env, &hex(NOBLE_PK));
     let vault = env.register(Vault, (pk,));
     let payload: [u8; 32] = hex(NOBLE_PAYLOAD).try_into().unwrap();
-    let sig: BytesN<3309> = bytes_n(&env, &hex(NOBLE_SIG_WRONG_CONTEXT));
+    let sig: BytesN<4627> = bytes_n(&env, &hex(NOBLE_SIG_WRONG_CONTEXT));
     assert!(!check(&env, &vault, &payload, &sig));
 }
 
@@ -145,7 +145,7 @@ fn rejects_signature_without_context() {
     let (vault, _) = setup(&env, &key);
     let payload = [7u8; 32];
     let raw = key.sign_raw(&payload, b"");
-    let sig: BytesN<3309> = bytes_n(&env, &raw);
+    let sig: BytesN<4627> = bytes_n(&env, &raw);
     assert!(!check(&env, &vault, &payload, &sig));
 }
 
@@ -154,7 +154,7 @@ fn rejects_all_zero_signature() {
     let env = Env::default();
     let key = Key::from_seed(1);
     let (vault, _) = setup(&env, &key);
-    let sig = BytesN::from_array(&env, &[0u8; 3309]);
+    let sig = BytesN::from_array(&env, &[0u8; 4627]);
     assert!(!check(&env, &vault, &[7u8; 32], &sig));
 }
 
@@ -254,7 +254,7 @@ fn scval(env: &Env, v: Val) -> ScVal {
 
 /// Builds a real authorization entry for one call that needs the vault's
 /// authorization, computes the payload exactly as the host does, signs it with
-/// ML-DSA-65 and returns the entry. This is the same flow the extension uses.
+/// ML-DSA-87 and returns the entry. This is the same flow the extension uses.
 fn signed_entry(
     env: &Env,
     key: &Key,
@@ -450,7 +450,7 @@ proptest! {
     #[test]
     fn any_single_bit_flip_in_signature_is_rejected(
         payload in any::<[u8; 32]>(),
-        byte in 0usize..3309,
+        byte in 0usize..4627,
         bit in 0u8..8,
     ) {
         let env = Env::default();
@@ -458,7 +458,7 @@ proptest! {
         let (vault, _) = setup(&env, &key);
         let mut raw = key.sign_raw(&payload, SIGNING_CONTEXT);
         raw[byte] ^= 1 << bit;
-        let sig: BytesN<3309> = bytes_n(&env, &raw);
+        let sig: BytesN<4627> = bytes_n(&env, &raw);
         prop_assert!(!check(&env, &vault, &payload, &sig));
     }
 }

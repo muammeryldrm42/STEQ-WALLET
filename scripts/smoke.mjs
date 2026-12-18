@@ -3,10 +3,10 @@
 //
 //   npm run smoke:mainnet
 //
-//   1. derive an ML-DSA-65 key from a fresh random seed
+//   1. derive an ML-DSA-87 key from a fresh random seed
 //   2. deploy its vault through the factory in deployments/<network>.json
-//   3. courier deposits 3 XLM into the vault
-//   4. ML-DSA-65 signed transfer of 1 XLM out of the vault
+//   3. courier deposits 3 XLM into the vault (SMOKE_DEPOSIT_XLM to change it)
+//   4. ML-DSA-87 signed transfer of 1 XLM out of the vault
 //   5. replaying that signed authorization must be refused
 //   6. swap 0.5 XLM to USDC on Soroswap, then all of that USDC back to XLM
 //   7. empty the vault back to the courier, so nothing is left behind
@@ -16,6 +16,7 @@ import 'dotenv/config';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { Keypair, Operation, xdr } from '@stellar/stellar-sdk';
+import { freshSmokeSeed } from './smoke-seed.mjs';
 import { connect, newTx, sendAndWait } from '../core/network.mjs';
 import { deriveVaultKeys, signVaultEntries, SIGNATURE_TTL_LEDGERS } from '../core/steq-core.mjs';
 import {
@@ -32,7 +33,7 @@ import {
 } from '../core/wallet.mjs';
 
 const network = process.argv[2] ?? 'mainnet';
-const secret = network === 'mainnet' ? process.env.DEPLOYER_SECRET_MAINNET : process.env.DEPLOYER_SECRET_TESTNET;
+const secret = network === 'mainnet' ? (process.env.SMOKE_COURIER_SECRET_MAINNET || process.env.DEPLOYER_SECRET_MAINNET) : process.env.DEPLOYER_SECRET_TESTNET;
 if (!secret) {
   console.error(`no deployer key for ${network} in .env (run npm run deploy:${network} first)`);
   process.exit(1);
@@ -42,7 +43,7 @@ async function main() {
   const { server, cfg } = await connect(network);
   const { factory } = JSON.parse(readFileSync(`deployments/${network}.json`, 'utf8'));
   const courier = Keypair.fromSecret(secret);
-  const owner = deriveVaultKeys(randomBytes(64), 0);
+  const owner = deriveVaultKeys(freshSmokeSeed('smoke'), 0);
   const [XLM, USDC] = knownAssets(cfg);
   const link = (h) => `${cfg.explorer}/tx/${h}`;
   const report = { network, factory, courier: courier.publicKey(), at: new Date().toISOString(), tx: {} };
@@ -57,10 +58,11 @@ async function main() {
   log('deploy_vault', d.hash);
   console.log(`  vault ${d.vault}`);
 
-  console.log('Courier deposits 3 XLM into the vault...');
-  log('deposit', (await depositToVault(server, cfg, courier, d.vault, 'XLM', parseUnits('3'))).hash);
+  const depositXlm = process.env.SMOKE_DEPOSIT_XLM || '3';
+  console.log(`Courier deposits ${depositXlm} XLM into the vault...`);
+  log('deposit', (await depositToVault(server, cfg, courier, d.vault, 'XLM', parseUnits(depositXlm))).hash);
 
-  console.log('ML-DSA-65 signed transfer of 1 XLM out of the vault...');
+  console.log('ML-DSA-87 signed transfer of 1 XLM out of the vault...');
   const prep = await prepareVaultTransfer(server, cfg, { courierPub: courier.publicKey(), vault: d.vault, sac: XLM.sac, to: courier.publicKey(), units: parseUnits('1') });
   const entries = prep.authXdr.map((b) => xdr.SorobanAuthorizationEntry.fromXdr(b, 'base64'));
   const latest = await server.getLatestLedger();

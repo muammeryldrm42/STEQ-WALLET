@@ -27,7 +27,7 @@ export function Onboarding({ onDone }: { onDone: () => void }) {
             <Logo size={64} />
             <h1 className="font-display text-3xl font-bold tracking-[0.04em]">STEQ</h1>
             <p className="max-w-xs text-[15px] leading-relaxed text-soft">
-              A Stellar wallet whose funds can only move with a post-quantum ML-DSA-65 signature.
+              A Stellar wallet whose funds can only move with a post-quantum ML-DSA-87 signature.
             </p>
           </div>
           <div className="mt-auto flex flex-col gap-3">

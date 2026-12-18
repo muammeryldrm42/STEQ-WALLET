@@ -1,20 +1,20 @@
 {
   "network": "testnet",
-  "factory": "CB4EIOBXB2XUJ67QLRA2XDRHK36CNIAYTDWRDEXRPITGPNNDP6FZYHJR",
-  "courier": "GCKLMMY2THU33OCRF7F2UZMHRPDZGDHE2XCPGLQCMPXEM6RAV54XNITQ",
-  "at": "2026-12-16T12:47:01.266Z",
+  "factory": "CBUSH3J3KWDZ3ZT54C2X3OC2T5BPK7VLN7SKGQOTLE3W2I76VJW6Z4CP",
+  "courier": "GCWL3JN4DNIUD5ZVCKTOAJTSPCLMZDCKA4RTF7LJIM34ZREAMYFGURCM",
+  "at": "2026-12-18T11:51:45.879Z",
   "tx": {
-    "deploy_vault": "a2b69f3bd236edfce28a80024e8f00ae9524cab295ca1ca5a3d7f68ac85f4990",
-    "deposit": "4b0fad04d1e24cc4b1a06ec0e9fe00441367f32d4b11249df266920b5217947c",
-    "sign_transaction_transfer": "4d290c3a2eca835a47665ae49417389439b42db26215a6e17745979ac13eb32f",
-    "sign_auth_entry_transfer": "e40182372f97d856c3826d7ec2fd429a53a22dee8a2cdfbb4a7e4571362d4142"
+    "deploy_vault": "1da495b3e12988871d0d6d4906c681d73966af1f2045c29f6f5985336696d8cd",
+    "deposit": "5fb30718a0cff193dccba6abbc5f98d7f5352e0d9216bbf7db2f956436888f7a",
+    "sign_transaction_transfer": "08a515c70d177d2efb4e192d3ddb59c84f97045ef0f2f0105ab99df4d5cd4605",
+    "sign_auth_entry_transfer": "2be957af8ea5569a6ff570aeb8892be58d99743e23f3bfe73dce44c43bedeb75"
   },
   "checks": {
     "sign_transaction": "recipient received exactly 2 XLM",
-    "sign_auth_entry": "transfer authorized by a detached ML-DSA-65 signature, fee paid by the dApp",
+    "sign_auth_entry": "transfer authorized by a detached ML-DSA-87 signature, fee paid by the dApp",
     "sign_message": "valid for the signed text, invalid for a changed text",
     "refused_rotate_key": "websites cannot call your vault contract itself (key rotation or upgrade)",
     "refused_courier_auth": "this transaction asks the courier (your fee payer) to authorize something; STEQ only lets websites use the vault"
   },
-  "vault": "CBEWJQKYAUPXNGMDW2Y6MB6WRR5CWZQNZDPLQRLOB2QU4L3DZBFHOC4Z"
+  "vault": "CBSESDL62X56HVKG5OLZVCVYIKDKUB7ZMFH7MVMLCHITBJOO4CC5JY3O"
 }

@@ -145,7 +145,7 @@ export function Nfts({ explorer, network }: { explorer: string; network: string 
           <span className="text-[13.5px] font-semibold">STEQ Genesis</span>
           <p className="text-[12.5px] text-soft">
             Mint a free STEQ logo NFT into your vault, as many as you like. The artwork is drawn by the contract itself, fully on chain. The vault signs the mint with
-            ML-DSA-65; your courier pays only the network fee.
+            ML-DSA-87; your courier pays only the network fee.
           </p>
           <Button
             variant="secondary"
@@ -256,7 +256,7 @@ function NftDetail({
         <NftImage src={resolve(meta?.image)} alt={title} />
         {hash ? (
           <div className="flex flex-col items-center gap-2 py-2 text-center">
-            <p className="text-[14px] font-semibold text-good">Sent. Your vault signed it with ML-DSA-65.</p>
+            <p className="text-[14px] font-semibold text-good">Sent. Your vault signed it with ML-DSA-87.</p>
             <TxLink explorer={explorer} hash={hash} />
             <Button className="mt-2 w-full" onClick={onSent}>
               Done

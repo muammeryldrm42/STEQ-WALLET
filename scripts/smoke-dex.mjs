@@ -6,7 +6,7 @@
 //   npm run smoke:crypto      (node scripts/smoke-dex.mjs crypto)
 //
 // Needs a funded mainnet courier in .env as SMOKE_COURIER_SECRET_MAINNET (about 10 XLM).
-//   1. derive an ML-DSA-65 key from a fresh random seed and deploy its vault
+//   1. derive an ML-DSA-87 key from a fresh random seed and deploy its vault
 //   2. courier deposits 4 XLM into the vault
 //   3. aquarius: 1 XLM to USDT0 (XLM -> USDC -> USDT0, swap_chained) and back,
 //      then 0.5 XLM to AQUA (direct pool) and back
@@ -21,6 +21,7 @@ import 'dotenv/config';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { Keypair } from '@stellar/stellar-sdk';
+import { freshSmokeSeed } from './smoke-seed.mjs';
 import { connect } from '../core/network.mjs';
 import { deriveVaultKeys } from '../core/steq-core.mjs';
 import {
@@ -58,7 +59,7 @@ async function main() {
   const { server, cfg } = await connect('mainnet');
   const { factory } = JSON.parse(readFileSync('deployments/mainnet.json', 'utf8'));
   const courier = Keypair.fromSecret(secret);
-  const owner = deriveVaultKeys(randomBytes(64), 0);
+  const owner = deriveVaultKeys(freshSmokeSeed('smoke-dex'), 0);
   const assets = knownAssets(cfg);
   const T = Object.fromEntries(assets.map((a) => [a.code, a]));
   const code = (sac) => assets.find((a) => a.sac === sac)?.code ?? sac;

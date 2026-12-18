@@ -16,13 +16,13 @@ const HORIZON = 'https://horizon.stellar.org';
 const rec = (f) => JSON.parse(readFileSync(`deployments/${f}`, 'utf8')).tx;
 
 const ROWS = [
-  ['Deploy a vault (factory call, 1,952-byte ML-DSA-65 key stored)', 'mainnet-smoke.json', 'deploy_vault'],
-  ['XLM transfer out of the vault (ML-DSA-65 signed)', 'mainnet-smoke.json', 'ml_dsa_transfer'],
+  ['Deploy a vault (factory call, 2,592-byte ML-DSA-87 key stored)', 'mainnet-smoke.json', 'deploy_vault'],
+  ['XLM transfer out of the vault (ML-DSA-87 signed)', 'mainnet-smoke.json', 'ml_dsa_transfer'],
   ['Swap on Soroswap (vault signs, 1 hop)', 'mainnet-smoke.json', 'swap_xlm_usdc'],
   ['Swap on Aquarius (vault signs, XLM → USDC → ETH)', 'mainnet-crypto-smoke.json', 'crypto_xlm_eth'],
   ['Swap on SushiSwap v3 (vault signs)', 'mainnet-sushi-smoke.json', 'sushi_xlm_usdc'],
   ['Swap on Curve (vault signs)', 'mainnet-curve-smoke.json', 'curve_usdc_usdt0'],
-  ['NFT transfer out of the vault (ML-DSA-65 signed)', 'mainnet-nft-smoke.json', 'nft_transfer'],
+  ['NFT transfer out of the vault (ML-DSA-87 signed)', 'mainnet-nft-smoke.json', 'nft_transfer'],
 ];
 
 async function horizonTx(hash) {
@@ -46,13 +46,27 @@ function resourcesOf(envelopeB64) {
   };
 }
 
+// CPU instructions the transaction actually used, from the RPC's diagnostic
+// core_metrics event. Courier submissions declare 20% more than simulated (headroom
+// for pool state that moves), so the declared figure overstates the real cost.
+async function cpuUsed(hash) {
+  const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getTransaction', params: { hash, xdrFormat: 'json' } });
+  const r = await fetch([].concat(cfg.rpc ?? 'https://mainnet.sorobanrpc.com')[0], { method: 'POST', headers: { 'content-type': 'application/json' }, body }).then((x) => x.json());
+  for (const e of r.result?.diagnosticEventsJson ?? []) {
+    const t = e.event?.body?.v0?.topics ?? [];
+    if (t[0]?.symbol === 'core_metrics' && t[1]?.symbol === 'cpu_insn') return Number(e.event.body.v0.data.u64);
+  }
+  return null;
+}
+
 const rows = [];
 for (const [label, file, key] of ROWS) {
   const hash = rec(file)[key];
   const h = await horizonTx(hash);
   const r = resourcesOf(h.envelope_xdr);
-  rows.push({ label, hash, feeXlm: Number(h.fee_charged) / 1e7, ...r });
-  console.log(`${label}: ${Number(h.fee_charged) / 1e7} XLM, ${r.instructions.toLocaleString('en-US')} instructions`);
+  const used = await cpuUsed(hash);
+  rows.push({ label, hash, feeXlm: Number(h.fee_charged) / 1e7, ...r, instructionsUsed: used });
+  console.log(`${label}: ${Number(h.fee_charged) / 1e7} XLM, ${(used ?? r.instructions).toLocaleString('en-US')} instructions${used ? ' used' : ' declared'}`);
 }
 
 // Baseline: the same 1 XLM SAC transfer, authorized by a plain Ed25519 account

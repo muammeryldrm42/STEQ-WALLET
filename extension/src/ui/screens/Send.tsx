@@ -67,7 +67,7 @@ export function Send({
           <p className="font-display text-2xl font-semibold">
             {preview.amount} {preview.code}
           </p>
-          <p className="text-[13px] text-soft">signed with ML-DSA-65 and confirmed on chain</p>
+          <p className="text-[13px] text-soft">signed with ML-DSA-87 and confirmed on chain</p>
           <TxLink explorer={explorer} hash={hash} />
           {!preview.contactName && !savedAs && (
             <div className="mt-2 flex w-full flex-col gap-2 rounded-xl border border-line p-3 text-left">

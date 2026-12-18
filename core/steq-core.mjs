@@ -2,7 +2,7 @@
 //
 // Shared by the scripts and the browser extension. No secrets are stored here:
 // every function receives the keys it needs and returns plain data.
-import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
+import { ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { hkdf } from '@noble/hashes/hkdf.js';
 import { utf8ToBytes } from '@noble/hashes/utils.js';
@@ -10,14 +10,14 @@ import { xdr, Address, StrKey, authorizeEntry, scValToNative } from '@stellar/st
 
 /** Domain separation context. Must match SIGNING_CONTEXT in the vault contract. */
 export const SIGNING_CONTEXT = utf8ToBytes('steq/v1');
-/** ML-DSA-65 sizes (FIPS 204). */
-export const PUBLIC_KEY_BYTES = 1952;
-export const SIGNATURE_BYTES = 3309;
+/** ML-DSA-87 sizes (FIPS 204). */
+export const PUBLIC_KEY_BYTES = 2592;
+export const SIGNATURE_BYTES = 4627;
 /** How long a vault signature stays valid, in ledgers (about 5 minutes). */
 export const SIGNATURE_TTL_LEDGERS = 60;
 
 /**
- * Derives the vault's ML-DSA-65 key pair from a 64-byte BIP39 seed (or any
+ * Derives the vault's ML-DSA-87 key pair from a 64-byte BIP39 seed (or any
  * high-entropy seed). Deterministic: the same seed always gives the same keys.
  * @param {Uint8Array} seed
  * @param {number} [index=0] key index, bumped when the vault key is rotated
@@ -26,9 +26,9 @@ export function deriveVaultKeys(seed, index = 0) {
   if (!(seed instanceof Uint8Array) || seed.length < 32) {
     throw new Error('seed must be at least 32 bytes');
   }
-  const info = utf8ToBytes(`steq/ml-dsa-65/${index}`);
+  const info = utf8ToBytes(`steq/ml-dsa-87/${index}`);
   const keySeed = hkdf(sha256, seed, undefined, info, 32);
-  return ml_dsa65.keygen(keySeed);
+  return ml_dsa87.keygen(keySeed);
 }
 
 /** Address credentials of an entry, for every credential form the network accepts. */
@@ -55,10 +55,10 @@ export function entryAddress(entry) {
  * Signs one Soroban authorization entry for the vault. The SDK builds the
  * preimage exactly as the host does (network id, nonce, expiration ledger,
  * invocation tree) and hands us sha256(preimage); we sign that payload with
- * ML-DSA-65 and the `steq/v1` context, and the vault's __check_auth verifies it.
+ * ML-DSA-87 and the `steq/v1` context, and the vault's __check_auth verifies it.
  *
  * @param {xdr.SorobanAuthorizationEntry} entry entry from simulation
- * @param {Uint8Array} secretKey ML-DSA-65 secret key
+ * @param {Uint8Array} secretKey ML-DSA-87 secret key
  * @param {number} validUntilLedger last ledger the signature is valid for
  * @param {string} networkPassphrase
  * @param {string} vaultAddress the vault's C... address
@@ -69,7 +69,7 @@ export async function signVaultAuthEntry(entry, secretKey, validUntilLedger, net
     entry,
     async (_preimage, payload) => {
       if (payload.length !== 32) throw new Error('unexpected payload length');
-      const signature = ml_dsa65.sign(payload, secretKey, { context: SIGNING_CONTEXT });
+      const signature = ml_dsa87.sign(payload, secretKey, { context: SIGNING_CONTEXT });
       if (signature.length !== SIGNATURE_BYTES) throw new Error(`unexpected signature length ${signature.length}`);
       return { signatureScVal: xdr.ScVal.scvBytes(signature), address: vaultAddress };
     },
@@ -139,7 +139,7 @@ export function describeInvocation(invocation, depth = 0) {
 const SEP53_PREFIX = utf8ToBytes('Stellar Signed Message:\n');
 
 /**
- * Signs a SEP-53 message with the vault's ML-DSA-65 key:
+ * Signs a SEP-53 message with the vault's ML-DSA-87 key:
  * signature over sha256("Stellar Signed Message:\n" || message), context "steq/v1".
  * Anyone can check it against the key returned by the vault's public_key().
  */
@@ -148,7 +148,7 @@ export function signVaultMessage(message, secretKey) {
   const buf = new Uint8Array(SEP53_PREFIX.length + bytes.length);
   buf.set(SEP53_PREFIX, 0);
   buf.set(bytes, SEP53_PREFIX.length);
-  return ml_dsa65.sign(sha256(buf), secretKey, { context: SIGNING_CONTEXT });
+  return ml_dsa87.sign(sha256(buf), secretKey, { context: SIGNING_CONTEXT });
 }
 
 /** Verifies a signature made by signVaultMessage. */
@@ -157,13 +157,13 @@ export function verifyVaultMessage(message, signature, publicKey) {
   const buf = new Uint8Array(SEP53_PREFIX.length + bytes.length);
   buf.set(SEP53_PREFIX, 0);
   buf.set(bytes, SEP53_PREFIX.length);
-  return ml_dsa65.verify(signature, sha256(buf), publicKey, { context: SIGNING_CONTEXT });
+  return ml_dsa87.verify(signature, sha256(buf), publicKey, { context: SIGNING_CONTEXT });
 }
 
 /**
  * Signs a Soroban authorization preimage (HashIdPreimage, envelope type
- * SorobanAuthorization) for the vault: ML-DSA-65 over sha256(preimage XDR).
- * Returns the raw 3309-byte signature; it goes into the entry's credentials
+ * SorobanAuthorization) for the vault: ML-DSA-87 over sha256(preimage XDR).
+ * Returns the raw 4627-byte signature; it goes into the entry's credentials
  * as scvBytes, exactly like the wallet's own entries.
  */
 export function signVaultPreimage(preimage, secretKey, networkPassphrase, vaultAddress) {
@@ -177,7 +177,7 @@ export function signVaultPreimage(preimage, secretKey, networkPassphrase, vaultA
   if (body.address && Address.fromScAddress(body.address).toString() !== vaultAddress) {
     throw new Error('this authorization is for another address');
   }
-  const signature = ml_dsa65.sign(sha256(preimage.toXdr()), secretKey, { context: SIGNING_CONTEXT });
+  const signature = ml_dsa87.sign(sha256(preimage.toXdr()), secretKey, { context: SIGNING_CONTEXT });
   if (signature.length !== SIGNATURE_BYTES) throw new Error(`unexpected signature length ${signature.length}`);
   return signature;
 }

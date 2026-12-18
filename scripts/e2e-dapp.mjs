@@ -6,10 +6,10 @@
 //   1. deploy a vault, fund it with 20 XLM
 //   2. signTransaction: a "dApp" builds a transfer out of the vault with its own
 //      placeholder source; the wallet keeps only the contract call, simulates it
-//      again with the courier, signs the vault's auth with ML-DSA-65 and returns
+//      again with the courier, signs the vault's auth with ML-DSA-87 and returns
 //      a ready transaction; the "dApp" submits it
 //   3. signAuthEntry: the "dApp" sends only the authorization preimage; the wallet
-//      returns the raw ML-DSA-65 signature and the dApp puts it in the entry
+//      returns the raw ML-DSA-87 signature and the dApp puts it in the entry
 //   4. signMessage (SEP-53): signature checked against the vault's on-chain public_key()
 //   5. refusals: a call into the vault itself (rotate_key) and a call that needs the
 //      courier's own authorization are both rejected before anything is signed
@@ -97,7 +97,7 @@ async function main() {
     const ready = await server.prepareTransaction(tx);
     ready.sign(payer);
     log('sign_auth_entry_transfer', (await sendAndWait(server, ready)).hash);
-    report.checks.sign_auth_entry = 'transfer authorized by a detached ML-DSA-65 signature, fee paid by the dApp';
+    report.checks.sign_auth_entry = 'transfer authorized by a detached ML-DSA-87 signature, fee paid by the dApp';
   }
 
   console.log('signMessage (SEP-53): checked against the vault public_key() on chain...');
@@ -114,7 +114,7 @@ async function main() {
 
   console.log('Refusals...');
   for (const [label, op] of [
-    ['rotate_key', Operation.invokeContractFunction({ contract: vault, function: 'rotate_key', args: [xdr.ScVal.scvBytes(Buffer.alloc(1952, 1))] })],
+    ['rotate_key', Operation.invokeContractFunction({ contract: vault, function: 'rotate_key', args: [xdr.ScVal.scvBytes(Buffer.alloc(2592, 1))] })],
     [
       'courier_auth',
       Operation.invokeContractFunction({

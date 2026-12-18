@@ -1,27 +1,27 @@
 {
   "network": "mainnet",
-  "factory": "CAWBADD2BOGOIUPXXAF34ESOGBFEFRP6VP64JYUTH7DT4D3MCEHRLJC7",
+  "factory": "CC6L5TTRBTRTW3MZ4UDE7HSGZSIER7GWZJMGMWKXUWKFGTOZOYQFIUSA",
   "courier": "GDW5XLKAARS4DJA6ZT323ZFWCBOZJP7YF3T7IAOQQRWLJVVCZUPC6SUJ",
-  "at": "2026-12-16T12:21:30.327Z",
+  "at": "2026-12-18T12:40:55.797Z",
   "tx": {
-    "deploy_vault": "3c57164f9666299ecef985dd5d58328e159096101d2671395eb894a411824ff9",
-    "deposit": "d72afdc83e77a5e34a2d1a0c4173265376a6d470dba9a68100dad56ba8cd5549",
-    "buy_usdc": "941651837664bd6c03e406d37e6086c501f49f3f2f96699d257d619c4f1d78b0",
-    "curve_usdc_usdt0": "45dc92ba35ca8cd4ec47a8b319b4035f1ba8d2aad86f0d262b160be7588a3e5a",
-    "curve_usdt0_usdc": "14cdba878b134f88afb61d2683342f4b21df0964351538ce0cbc0227bf1e20c6",
-    "sell_usdc": "9f1c5910a25f5073b07f09c3766036d1caa750d3d7d775567c2f6a1a9a475765",
-    "empty_vault": "89be21b06a68ed4e4b7b452e210a84b7c7f727495147793ffb3ce27504bd4e17"
+    "deploy_vault": "2bfa496bc181e3b1c1bb2b140288dbdd8d4c3f02fb77732f677c7fda685228f3",
+    "deposit": "2a5bf21200cbbf26729cab74e7bfb5a142bfe7b0bfa420c2e4fa339083060bfd",
+    "buy_usdc": "e651e6cc8b728918bfc83e79e501e1695f0541ed07fa99f168b2f67f2f3db40b",
+    "curve_usdc_usdt0": "a55ba1815797436c50ce741eeea4fa75b1718751b4b59cd7e00e083ee299ccf0",
+    "curve_usdt0_usdc": "0cea880e3aa83bd87c6dc99498444a86838f3e73ce7104ae18526aded2e729ac",
+    "sell_usdc": "c04f1ce8f366cbf2021895896f4f21d929857aab21c6fbbf22547eda8d2b77eb",
+    "empty_vault": "2cbf4c5c9ada57021a68067c013abb4085b59fc4065c3936d2310b7aa21c3269"
   },
   "swaps": {
     "buy_usdc": {
-      "venue": "aquarius",
+      "venue": "sushi",
       "route": [
         "XLM",
         "USDC"
       ],
       "in": "2.5",
-      "quoted": "0.2864526",
-      "received": "0.2864526"
+      "quoted": "0.2899906",
+      "received": "0.2899906"
     },
     "curve_usdc_usdt0": {
       "venue": "curve",
@@ -29,9 +29,9 @@
         "USDC",
         "USDT0"
       ],
-      "in": "0.2864526",
-      "quoted": "0.2867176",
-      "received": "0.2867176"
+      "in": "0.2899906",
+      "quoted": "0.2902243",
+      "received": "0.2902243"
     },
     "curve_usdt0_usdc": {
       "venue": "curve",
@@ -39,9 +39,9 @@
         "USDT0",
         "USDC"
       ],
-      "in": "0.2867176",
-      "quoted": "0.2864545",
-      "received": "0.2864545"
+      "in": "0.2902243",
+      "quoted": "0.2900054",
+      "received": "0.2900054"
     },
     "sell_usdc": {
       "venue": "aquarius",
@@ -49,10 +49,10 @@
         "USDC",
         "XLM"
       ],
-      "in": "0.2864545",
-      "quoted": "2.4950177",
-      "received": "2.4950177"
+      "in": "0.2900054",
+      "quoted": "2.4956518",
+      "received": "2.4956518"
     }
   },
-  "vault": "CCVQB7G5XZPB4OC6LZXRFCTDN2H6GLELQPMNFBNEH7PDQUHA5O256A27"
+  "vault": "CCS3EVR4MKFQRYAIHRUYSVCHITSK257O2SLME7L7ESBWOBDZRYPRB6Z5"
 }

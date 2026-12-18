@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ml_dsa65 } from '@noble/post-quantum/ml-dsa.js';
+import { ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
 import { generateMnemonic, isValidMnemonic, seedFromMnemonic, courierKeypair, vaultKeys, normalizeMnemonic } from './keys.mjs';
 import { seal, open } from './crypto-box.mjs';
 import { SIGNING_CONTEXT } from './steq-core.mjs';
@@ -33,7 +33,7 @@ describe('courier keys (SEP-0005)', () => {
   });
 });
 
-describe('vault keys (ML-DSA-65)', () => {
+describe('vault keys (ML-DSA-87)', () => {
   it('are deterministic per seed and index', () => {
     const seed = seedFromMnemonic(generateMnemonic());
     const a = vaultKeys(seed, 0);
@@ -41,15 +41,15 @@ describe('vault keys (ML-DSA-65)', () => {
     const c = vaultKeys(seed, 1);
     expect(a.publicKey).toEqual(b.publicKey);
     expect(a.publicKey).not.toEqual(c.publicKey);
-    expect(a.publicKey).toHaveLength(1952);
+    expect(a.publicKey).toHaveLength(2592);
   });
 
   it('sign with the steq/v1 context', () => {
     const { publicKey, secretKey } = vaultKeys(seedFromMnemonic(generateMnemonic()));
     const msg = new Uint8Array(32).fill(1);
-    const sig = ml_dsa65.sign(msg, secretKey, { context: SIGNING_CONTEXT });
-    expect(ml_dsa65.verify(sig, msg, publicKey, { context: SIGNING_CONTEXT })).toBe(true);
-    expect(ml_dsa65.verify(sig, msg, publicKey)).toBe(false);
+    const sig = ml_dsa87.sign(msg, secretKey, { context: SIGNING_CONTEXT });
+    expect(ml_dsa87.verify(sig, msg, publicKey, { context: SIGNING_CONTEXT })).toBe(true);
+    expect(ml_dsa87.verify(sig, msg, publicKey)).toBe(false);
   });
 });
 
@@ -82,7 +82,7 @@ describe('importing another Stellar wallet', () => {
     expect(SEP5_PHRASE.split(' ')).toHaveLength(12);
     const seed = seedFromMnemonic(SEP5_PHRASE);
     expect(courierKeypair(seed, 0).publicKey()).toBe('GDRXE2BQUC3AZNPVFSCEZ76NJ3WWL25FYFK6RGZGIEKWE4SOOHSUJUJ6');
-    // the same phrase also gives a full ML-DSA-65 vault key
-    expect(vaultKeys(seed, 0).publicKey).toHaveLength(1952);
+    // the same phrase also gives a full ML-DSA-87 vault key
+    expect(vaultKeys(seed, 0).publicKey).toHaveLength(2592);
   });
 });

@@ -1,0 +1,14 @@
+{
+  "network": "testnet",
+  "rpc": "https://soroban-testnet.stellar.org",
+  "deployer": "GCSARV5XWPNXAQIBDDY7V6NQZHTRSZJRI4X22JD5PZNJRHAQIEQX6EX2",
+  "at": "2026-12-14T16:09:04.403Z",
+  "tx": {
+    "upload_vault": "d4a5f1f4d333e72eda42e812167b96f2a0f76256922efee55a90840fd858a85a",
+    "upload_factory": "6ebe594eed80b9d58c1c050a1c31f0a434aa7fb3c7a886a03fc3f3d6bb4bf1c8",
+    "create_factory": "91454e34eb88ee0b169ee7d8bd42fd10a82f819327d68da1febc3b515544c5ba"
+  },
+  "vault_wasm_hash": "ab4ae28465785c606e2bcda07e5e4ed0ca6b97e03ec52d2296099abdf8d73b15",
+  "factory_wasm_hash": "eaf8ed484d762af14b9e3b97493b4c95a9a2f7282efd36e70a33b1df652ac8eb",
+  "factory": "CB4EIOBXB2XUJ67QLRA2XDRHK36CNIAYTDWRDEXRPITGPNNDP6FZYHJR"
+}

@@ -172,7 +172,7 @@ export function Security({
       <Card className="flex flex-col gap-2 border-accent/35 bg-accent/5 p-4">
         <span className="font-semibold text-accent">Vault is quantum-safe</span>
         <p className="text-[13px] leading-relaxed text-soft">
-          Funds sit in a Soroban smart account. Only an ML-DSA-65 signature from your seed can move them. The courier below cannot.
+          Funds sit in a Soroban smart account. Only an ML-DSA-87 signature from your seed can move them. The courier below cannot.
         </p>
       </Card>
 

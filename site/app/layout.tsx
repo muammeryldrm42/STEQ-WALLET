@@ -11,7 +11,7 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'STEQ Wallet: the post-quantum Stellar wallet',
   description:
-    'STEQ keeps your Stellar funds in a vault that only obeys ML-DSA-65 signatures, verified on chain. Send, swap and receive, quantum-safe.',
+    'STEQ keeps your Stellar funds in a vault that only obeys ML-DSA-87 signatures, verified on chain. Send, swap and receive, quantum-safe.',
   icons: { icon: '/icon.png' },
 };
 

@@ -1,7 +1,7 @@
 // Seed phrase and key derivation.
 //
 // One 24-word BIP39 phrase produces:
-//   - the vault key: ML-DSA-65, via HKDF-SHA256 (info "steq/ml-dsa-65/<n>")
+//   - the vault key: ML-DSA-87, via HKDF-SHA256 (info "steq/ml-dsa-87/<n>")
 //   - courier keys: Ed25519, SEP-0005 path m/44'/148'/<n>' (SLIP-0010),
 //     so a courier can also be opened in any SEP-0005 Stellar wallet.
 import { generateMnemonic as bip39Generate, validateMnemonic as bip39Validate, mnemonicToSeedSync } from '@scure/bip39';
@@ -61,7 +61,7 @@ export function courierKeypair(seed, index = 0) {
   return Keypair.fromRawEd25519Seed(slip10Ed25519(seed, [44, 148, index]));
 }
 
-/** Vault key pair (ML-DSA-65) number `index`. */
+/** Vault key pair (ML-DSA-87) number `index`. */
 export function vaultKeys(seed, index = 0) {
   return deriveVaultKeys(seed, index);
 }

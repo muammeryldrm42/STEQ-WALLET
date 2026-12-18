@@ -16,7 +16,7 @@ interface SteqProvider {
   isSteq: true;
   getAddress(p?: { skipRequestAccess?: boolean }): Promise<{ address: string }>;
   getNetwork(): Promise<{ network: string; networkPassphrase: string }>;
-  getPublicKey(): Promise<{ publicKey: string; algorithm: 'ML-DSA-65' }>;
+  getPublicKey(): Promise<{ publicKey: string; algorithm: 'ML-DSA-87' }>;
   getCourier(): Promise<{ address: string }>;
   signTransaction(xdr: string, opts?: Opts): Promise<{ signedTxXdr: string; signerAddress: string }>;
   signAuthEntry(authEntry: string, opts?: Opts): Promise<{ signedAuthEntry: string; signerAddress: string }>;

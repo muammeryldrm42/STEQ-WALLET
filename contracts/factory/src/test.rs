@@ -13,8 +13,8 @@ fn setup(env: &Env) -> FactoryClient<'static> {
     FactoryClient::new(env, &id)
 }
 
-fn pk(env: &Env, byte: u8) -> BytesN<1952> {
-    BytesN::from_array(env, &[byte; 1952])
+fn pk(env: &Env, byte: u8) -> BytesN<2592> {
+    BytesN::from_array(env, &[byte; 2592])
 }
 
 #[test]

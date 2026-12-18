@@ -1,0 +1,61 @@
+{
+  "network": "mainnet",
+  "factory": "CAWBADD2BOGOIUPXXAF34ESOGBFEFRP6VP64JYUTH7DT4D3MCEHRLJC7",
+  "courier": "GDW5XLKAARS4DJA6ZT323ZFWCBOZJP7YF3T7IAOQQRWLJVVCZUPC6SUJ",
+  "at": "2026-12-16T12:45:23.939Z",
+  "tx": {
+    "deploy_vault": "922de7180fc28e67dc6581a2d9cc9a0314d0a69ce59f079f617c21bcd5faefb3",
+    "deposit": "2df5b35fc1475d3395e57173cc0d33a7c326fb173e99fe1774956e950443e9c6",
+    "crypto_xlm_eth": "3357fea3d6eb0ee5b8464699bc2a486fa551cdff855d8fe36a6c38532a32ab0d",
+    "crypto_eth_xlm": "429b3bee90d8d8ac1c4b7d06ed0017b0aad01a742530da1e6a24ef968790e518",
+    "crypto_xlm_btc": "05f2f7a466657b7927d288a26a931b31e148563a01008833d78d204c13b79cc4",
+    "crypto_btc_xlm": "e1a9025aad6cab51106c158dc55d087a0a08c077328c078e6edbcc911416b2b2",
+    "empty_vault": "e5b1033621c922bc72a2f235759fa16151ff807101584a67754d86e2e01384c3"
+  },
+  "swaps": {
+    "crypto_xlm_eth": {
+      "venue": "aquarius",
+      "route": [
+        "XLM",
+        "USDC",
+        "ETH"
+      ],
+      "in": "0.6",
+      "quoted": "0.0000499",
+      "received": "0.0000499"
+    },
+    "crypto_eth_xlm": {
+      "venue": "aquarius",
+      "route": [
+        "ETH",
+        "USDC",
+        "XLM"
+      ],
+      "in": "0.0000499",
+      "quoted": "0.5937141",
+      "received": "0.5937141"
+    },
+    "crypto_xlm_btc": {
+      "venue": "aquarius",
+      "route": [
+        "XLM",
+        "BTC"
+      ],
+      "in": "0.6",
+      "quoted": "0.0000015",
+      "received": "0.0000015"
+    },
+    "crypto_btc_xlm": {
+      "venue": "aquarius",
+      "route": [
+        "BTC",
+        "USDC",
+        "XLM"
+      ],
+      "in": "0.0000015",
+      "quoted": "0.5362559",
+      "received": "0.5362559"
+    }
+  },
+  "vault": "CCQ3QOH3GXR4YYBCAGJKU5HSMY26VMEARR2IC4PFKI4BJ7JEOVN3ZP55"
+}

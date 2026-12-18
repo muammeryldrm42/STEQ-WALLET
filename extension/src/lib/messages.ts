@@ -198,6 +198,9 @@ export interface RotationResult {
   hash: string;
   movedXlm: string;
   courier: string;
+  oldCourier: string;
+  /** what is still on the old courier (controlled by the old words), or null when it was closed */
+  leftover: string | null;
 }
 
 export interface Contact {

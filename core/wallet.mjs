@@ -558,6 +558,41 @@ export async function moveCourierXlm(server, cfg, from, to) {
   return { hash, units };
 }
 
+/** Removes the courier's trustline for `code` (it must hold none of it). Returns the hash, or null if there was nothing to remove. */
+export async function removeCourierTrustline(server, cfg, courier, code = 'USDC') {
+  const asset = knownAssets(cfg).find((a) => a.code === code)?.asset;
+  if (!asset) return null;
+  try {
+    const { hash } = await courierSubmit(server, cfg, courier, Operation.changeTrust({ asset, limit: '0' }), { classic: true });
+    return hash;
+  } catch {
+    return null; // no such trustline, or it still holds a balance
+  }
+}
+
+/**
+ * Closes the `from` courier into `to` (account merge), so its last XLM, the
+ * account reserve included, moves too and nothing is left behind on the old key.
+ * Only works when `from` has no trustlines or other subentries and `to` exists;
+ * returns null otherwise (nothing is sent when the account clearly cannot merge).
+ */
+export async function closeCourierInto(server, cfg, from, to) {
+  try {
+    await server.getAccount(to);
+  } catch {
+    return null;
+  }
+  const holds = await balances(server, cfg, from.publicKey()).catch(() => []);
+  if (holds.some((a) => a.code !== 'XLM' && BigInt(a.units ?? 0) > 0n)) return null;
+  const before = await accountXlm(server, cfg, from.publicKey());
+  try {
+    const { hash } = await courierSubmit(server, cfg, from, Operation.accountMerge({ destination: to }), { classic: true });
+    return { hash, units: before ?? 0n };
+  } catch {
+    return null; // trustlines or other subentries: the account cannot be closed
+  }
+}
+
 /** Pays `units` XLM from one courier to another G address, creating the account if needed. */
 export async function payCourier(server, cfg, from, to, units) {
   let exists = true;

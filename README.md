@@ -136,7 +136,7 @@ Seed phrase exposed? **Security → Change vault key** moves the vault to 24 new
 
 - 🏠 **Same vault, nothing moves.** The address, balances, NFTs and marketplace listings stay where they are. With an ordinary wallet the only answer to a leaked seed is to move every asset to a new address, one transaction each, racing whoever has the old words.
 - 🔐 **The change itself is post-quantum.** `rotate_key` needs a signature from the current key, so a quantum computer that breaks Ed25519 still cannot hijack the vault this way. Websites can never ask for it: STEQ refuses any dApp request that calls the vault contract itself.
-- 🚚 **The courier moves too.** The courier key also comes from the words, so its XLM goes to a courier from the new words in the same flow.
+- 🚚 **The courier moves too, and the old one is closed.** The courier key also comes from the words, so its XLM goes to a courier from the new words in the same flow. STEQ then removes an empty USDC trustline and closes the old courier (account merge), so its reserve moves as well and nothing is left on the old words. If the old courier still holds tokens or other trustlines it cannot be closed: the review screen warns before you sign, and the last screen says exactly what is left on the old courier.
 - 🧭 **Restoring later.** A vault keeps the address it was created with, so the new words alone do not lead to it. The last screen shows the vault address to write down next to the new words; on restore, **Already have a vault?** takes the address and STEQ checks on chain (`public_key()`) that the vault is controlled by these words before using it.
 - ⚠️ One network at a time: a vault on the other network keeps the old words, and the review screen says so.
 

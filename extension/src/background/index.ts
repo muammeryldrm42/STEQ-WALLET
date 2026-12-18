@@ -784,7 +784,23 @@ async function handle(req: Request): Promise<unknown> {
         `Write down the vault address (${vault.slice(0, 6)}…${vault.slice(-6)}, shown in full when you finish) with your new words. A vault keeps the address it was created with, so the new words alone do not lead to it. To restore later, enter the new words, then add this address under "Already have a vault?".`,
       ];
       const courierAssets = ((await w.balances(server, cfg, courier.publicKey()).catch(() => [])) as { code: string; units: bigint; decimals: number }[]).filter((a) => a.code !== 'XLM' && BigInt(a.units ?? 0) > 0n);
-      if (courierAssets.length) warnings.push(`Your courier also holds ${courierAssets.map((a) => `${fmt(BigInt(a.units), a.decimals)} ${a.code}`).join(', ')}. Only its XLM moves to the new courier: move the rest into the vault first.`);
+      let subEntries = 0;
+      try {
+        subEntries = Number(((await (server as { getAccountEntry: (a: string) => Promise<{ numSubEntries: number }> }).getAccountEntry(courier.publicKey())).numSubEntries) ?? 0);
+      } catch {
+        /* unknown: the done screen reports anything left behind */
+      }
+      if (!courierAssets.length && subEntries > 0) {
+        warnings.push(
+          `Your courier has ${subEntries} trustline${subEntries === 1 ? '' : 's'} or other entries. STEQ removes an empty USDC trustline and then closes the old courier, so every XLM moves. Any other trustline (for example from an imported wallet) keeps its reserve, about 0.5 XLM each plus 1 XLM, on the old courier, which the old words still control; the last screen will say what is left.`,
+        );
+      } else if (courierAssets.length) {
+        warnings.push(
+          `Your courier also holds ${courierAssets.map((a) => `${fmt(BigInt(a.units), a.decimals)} ${a.code}`).join(', ')}. These stay on the old courier, which the old words still control, and so does its XLM reserve (about 1 XLM, plus 0.5 XLM per trustline). Move them into the vault first (Move to vault); then STEQ can remove the empty trustlines it knows and close the old courier, so every XLM moves.`,
+        );
+      } else {
+        warnings.push('The old courier is closed at the end: all of its XLM, the account reserve included, moves to the new courier, so nothing is left on the old words.');
+      }
       const other: NetworkName = r.network === 'mainnet' ? 'testnet' : 'mainnet';
       try {
         const o = await net(other);
@@ -840,18 +856,35 @@ async function handle(req: Request): Promise<unknown> {
       pending.clear();
       rotations.delete(req.id);
       // 3. the old courier came from the old words: move its XLM to the new courier
-      let movedXlm = '0';
+      let movedUnits = 0n;
+      let leftover: string | null = null;
       try {
         const moved = (await w.moveCourierXlm(server, cfg, courier, newCourier.publicKey())) as { hash: string; units: bigint } | null;
         if (moved) {
-          movedXlm = fmt(moved.units);
-          await pushHistory(r.network, { at: Date.now(), kind: 'courier', hash: moved.hash, summary: `Moved ${movedXlm} XLM from the old courier to the new one`, ok: true });
+          movedUnits += moved.units;
+          await pushHistory(r.network, { at: Date.now(), kind: 'courier', hash: moved.hash, summary: `Moved ${fmt(moved.units)} XLM from the old courier to the new one`, ok: true });
+        }
+        // an empty USDC trustline (the one STEQ adds) would block closing the old courier: remove it
+        const usdcLeft = ((await w.balances(server, cfg, courier.publicKey()).catch(() => [])) as { code: string; units: bigint }[]).find((a) => a.code === 'USDC');
+        if (!usdcLeft || BigInt(usdcLeft.units ?? 0) === 0n) await w.removeCourierTrustline(server, cfg, courier, 'USDC');
+        // then close the old courier into the new one, so its reserve moves too
+        const closed = (await w.closeCourierInto(server, cfg, courier, newCourier.publicKey())) as { hash: string; units: bigint } | null;
+        if (closed) {
+          movedUnits += closed.units;
+          await pushHistory(r.network, { at: Date.now(), kind: 'courier', hash: closed.hash, summary: `Closed the old courier, its last ${fmt(closed.units)} XLM moved to the new one`, ok: true });
         }
       } catch {
-        /* the key change is done; the old courier's XLM can still be moved later with the old words */
+        /* the key change is done; anything still on the old courier is reported below */
       }
+      try {
+        const left = ((await w.balances(server, cfg, courier.publicKey())) as { code: string; units: bigint; decimals: number }[]).filter((a) => BigInt(a.units ?? 0) > 0n);
+        if (left.length) leftover = left.map((a) => `${fmt(BigInt(a.units), a.decimals)} ${a.code}`).join(', ');
+      } catch {
+        /* closed accounts have no balances to read */
+      }
+      const movedXlm = fmt(movedUnits);
       await pushHistory(r.network, { at: Date.now(), kind: 'send', hash, summary: 'Vault key changed to new words (same vault address)', ok: true });
-      return { vault, hash, movedXlm, courier: newCourier.publicKey() };
+      return { vault, hash, movedXlm, courier: newCourier.publicKey(), oldCourier: courier.publicKey(), leftover };
     }
 
     case 'adoptVault': {

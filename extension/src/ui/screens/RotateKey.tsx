@@ -146,8 +146,15 @@ export function RotateKey({ explorer, onClose, onDone }: { explorer: string; onC
               <p className="text-[12px] text-mute">To restore on another computer: enter the new words, then add this address under "Already have a vault?".</p>
             </Card>
             <p className="text-[12.5px] text-soft">
-              {result.movedXlm !== '0' ? `${result.movedXlm} XLM moved to your new courier.` : 'Nothing moved from the old courier.'} Throw away the old paper: the old words no longer control this vault.
+              {result.movedXlm !== '0' ? `${result.movedXlm} XLM moved to your new courier.` : 'Nothing moved from the old courier.'} The old words no longer control this vault.
             </p>
+            {result.leftover ? (
+              <WarnNote>
+                Still on the old courier ({result.oldCourier.slice(0, 5)}…{result.oldCourier.slice(-4)}), which the old words control: {result.leftover}. Restore the old words in another wallet (or as an extra account here) and move it out soon, before whoever has those words does.
+              </WarnNote>
+            ) : (
+              <p className="text-[12.5px] text-good">The old courier was closed: nothing is left on the old words. You can throw away the old paper.</p>
+            )}
             <Button onClick={onDone}>Done</Button>
           </div>
         )}

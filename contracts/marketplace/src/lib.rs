@@ -13,6 +13,9 @@
 //! No fees, no admin, no owner, no upgrade: nobody but the seller can move a listed
 //! NFT except a buyer who pays the listed price. Active listings are kept in
 //! contract storage (not only in events), so wallets can read them without an indexer.
+//! The index has no size limit: it is stored in pages of 100 ids, once for all
+//! listings and once per collection, so flooding the market with listings of a junk
+//! collection can neither block new listings nor hide another collection's listings.
 #![no_std]
 
 use soroban_sdk::{
@@ -21,8 +24,8 @@ use soroban_sdk::{
 
 const TTL_THRESHOLD: u32 = 17_280; // about a day
 const TTL_EXTEND: u32 = 535_680; // about 31 days
-/// Active listings kept in the index at once; keeps every storage entry small.
-pub const MAX_ACTIVE: u32 = 300;
+/// Listing ids per index page (one storage entry each, so every entry stays small).
+pub const PAGE_SIZE: u32 = 100;
 /// Most listings returned by one `listings` call.
 pub const MAX_PAGE: u32 = 100;
 
@@ -34,7 +37,6 @@ pub enum Error {
     NotSeller = 2,
     BadPrice = 3,
     PriceChanged = 4,
-    Full = 5,
     NotEscrowed = 6,
     NotDelivered = 7,
     OwnListing = 8,
@@ -60,12 +62,25 @@ pub struct Stats {
     pub volume: Map<Address, i128>,
 }
 
+/// An index of active listings: every listing, or the listings of one collection.
+#[contracttype]
+#[derive(Clone)]
+pub enum Scope {
+    All,
+    Nft(Address),
+}
+
 #[contracttype]
 enum Key {
     NextId,
-    Active,
     Listing(u64),
     Stats(Address),
+    /// number of pages in a scope's index
+    Pages(Scope),
+    /// one page of listing ids
+    Page(Scope, u32),
+    /// which page of a scope holds a listing id
+    Where(Scope, u64),
 }
 
 /// `list` event: topics ("list", nft, seller), data the listing.
@@ -122,13 +137,95 @@ fn bump_instance(env: &Env) {
     env.storage().instance().extend_ttl(TTL_THRESHOLD, TTL_EXTEND);
 }
 
-fn active(env: &Env) -> Vec<u64> {
-    env.storage().persistent().get(&Key::Active).unwrap_or(Vec::new(env))
+fn persist<V: soroban_sdk::IntoVal<Env, soroban_sdk::Val>>(env: &Env, key: &Key, v: &V) {
+    env.storage().persistent().set(key, v);
+    env.storage().persistent().extend_ttl(key, TTL_THRESHOLD, TTL_EXTEND);
 }
 
-fn set_active(env: &Env, list: &Vec<u64>) {
-    env.storage().persistent().set(&Key::Active, list);
-    env.storage().persistent().extend_ttl(&Key::Active, TTL_THRESHOLD, TTL_EXTEND);
+fn pages(env: &Env, scope: &Scope) -> u32 {
+    env.storage().persistent().get(&Key::Pages(scope.clone())).unwrap_or(0)
+}
+
+fn page(env: &Env, scope: &Scope, n: u32) -> Vec<u64> {
+    env.storage().persistent().get(&Key::Page(scope.clone(), n)).unwrap_or(Vec::new(env))
+}
+
+/// Active listings in a scope: full pages plus the last one.
+fn scope_count(env: &Env, scope: &Scope) -> u32 {
+    let n = pages(env, scope);
+    if n == 0 {
+        0
+    } else {
+        (n - 1) * PAGE_SIZE + page(env, scope, n - 1).len()
+    }
+}
+
+/// Appends `id` to the last page of the scope, opening a new page when it is full.
+fn index_add(env: &Env, scope: &Scope, id: u64) {
+    let mut n = pages(env, scope);
+    let mut last = if n == 0 { Vec::new(env) } else { page(env, scope, n - 1) };
+    if n == 0 || last.len() >= PAGE_SIZE {
+        n += 1;
+        persist(env, &Key::Pages(scope.clone()), &n);
+        last = Vec::new(env);
+    }
+    last.push_back(id);
+    persist(env, &Key::Page(scope.clone(), n - 1), &last);
+    persist(env, &Key::Where(scope.clone(), id), &(n - 1));
+}
+
+/// Removes `id` and keeps the pages dense: the last id of the last page fills the gap.
+fn index_remove(env: &Env, scope: &Scope, id: u64) {
+    let wkey = Key::Where(scope.clone(), id);
+    let p: u32 = match env.storage().persistent().get(&wkey) {
+        Some(p) => p,
+        None => return,
+    };
+    env.storage().persistent().remove(&wkey);
+    let n = pages(env, scope);
+    let mut last = page(env, scope, n - 1);
+    let tail = last.pop_back().unwrap();
+    if tail != id {
+        let mut target = if p == n - 1 { last.clone() } else { page(env, scope, p) };
+        let i = target.first_index_of(id).unwrap();
+        target.set(i, tail);
+        if p == n - 1 {
+            last = target;
+        } else {
+            persist(env, &Key::Page(scope.clone(), p), &target);
+        }
+        persist(env, &Key::Where(scope.clone(), tail), &p);
+    }
+    if last.is_empty() {
+        env.storage().persistent().remove(&Key::Page(scope.clone(), n - 1));
+        if n == 1 {
+            env.storage().persistent().remove(&Key::Pages(scope.clone()));
+        } else {
+            persist(env, &Key::Pages(scope.clone()), &(n - 1));
+        }
+    } else {
+        persist(env, &Key::Page(scope.clone(), n - 1), &last);
+    }
+}
+
+/// Listings of a scope from position `start` (at most `MAX_PAGE`).
+fn scope_listings(env: &Env, scope: &Scope, start: u32, limit: u32) -> Vec<Listing> {
+    let mut out = Vec::new(env);
+    let end = core::cmp::min(scope_count(env, scope), start.saturating_add(core::cmp::min(limit, MAX_PAGE)));
+    let mut i = start;
+    let mut cached: Option<(u32, Vec<u64>)> = None;
+    while i < end {
+        let pn = i / PAGE_SIZE;
+        if cached.as_ref().map(|c| c.0) != Some(pn) {
+            cached = Some((pn, page(env, scope, pn)));
+        }
+        let id = cached.as_ref().unwrap().1.get_unchecked(i % PAGE_SIZE);
+        if let Some(l) = env.storage().persistent().get::<Key, Listing>(&Key::Listing(id)) {
+            out.push_back(l);
+        }
+        i += 1;
+    }
+    out
 }
 
 fn load(env: &Env, id: u64) -> Listing {
@@ -144,13 +241,10 @@ fn save(env: &Env, l: &Listing) {
     env.storage().persistent().extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND);
 }
 
-fn remove(env: &Env, id: u64) {
-    env.storage().persistent().remove(&Key::Listing(id));
-    let mut list = active(env);
-    if let Some(i) = list.first_index_of(id) {
-        list.remove(i);
-    }
-    set_active(env, &list);
+fn remove(env: &Env, l: &Listing) {
+    env.storage().persistent().remove(&Key::Listing(l.id));
+    index_remove(env, &Scope::All, l.id);
+    index_remove(env, &Scope::Nft(l.nft.clone()), l.id);
 }
 
 #[contractimpl]
@@ -161,10 +255,6 @@ impl Marketplace {
         seller.require_auth();
         if price <= 0 {
             panic_with_error!(&env, Error::BadPrice);
-        }
-        let mut ids = active(&env);
-        if ids.len() >= MAX_ACTIVE {
-            panic_with_error!(&env, Error::Full);
         }
         let me = env.current_contract_address();
         let c = NftClient::new(&env, &nft);
@@ -177,8 +267,8 @@ impl Marketplace {
         bump_instance(&env);
         let l = Listing { id, seller: seller.clone(), nft: nft.clone(), token_id, pay_token, price, listed_at: env.ledger().timestamp() };
         save(&env, &l);
-        ids.push_back(id);
-        set_active(&env, &ids);
+        index_add(&env, &Scope::All, id);
+        index_add(&env, &Scope::Nft(nft.clone()), id);
         Listed { nft, seller, listing: l }.publish(&env);
         id
     }
@@ -194,7 +284,7 @@ impl Marketplace {
         if buyer == l.seller {
             panic_with_error!(&env, Error::OwnListing);
         }
-        remove(&env, id);
+        remove(&env, &l);
         token::Client::new(&env, &l.pay_token).transfer(&buyer, &l.seller, &l.price);
         let c = NftClient::new(&env, &l.nft);
         c.transfer(&env.current_contract_address(), &buyer, &l.token_id);
@@ -216,7 +306,7 @@ impl Marketplace {
     pub fn cancel(env: Env, id: u64) {
         let l = load(&env, id);
         l.seller.require_auth();
-        remove(&env, id);
+        remove(&env, &l);
         NftClient::new(&env, &l.nft).transfer(&env.current_contract_address(), &l.seller, &l.token_id);
         bump_instance(&env);
         Cancelled { nft: l.nft, seller: l.seller, id }.publish(&env);
@@ -241,22 +331,23 @@ impl Marketplace {
 
     /// Number of active listings.
     pub fn count(env: Env) -> u32 {
-        active(&env).len()
+        scope_count(&env, &Scope::All)
     }
 
-    /// Active listings, oldest first, from position `start` (at most 100 per call).
+    /// Active listings from position `start` (at most 100 per call). Positions are
+    /// dense; a removal moves the last listing into the freed position.
     pub fn listings(env: Env, start: u32, limit: u32) -> Vec<Listing> {
-        let ids = active(&env);
-        let mut out = Vec::new(&env);
-        let end = core::cmp::min(ids.len(), start.saturating_add(core::cmp::min(limit, MAX_PAGE)));
-        let mut i = start;
-        while i < end {
-            if let Some(l) = env.storage().persistent().get::<Key, Listing>(&Key::Listing(ids.get_unchecked(i))) {
-                out.push_back(l);
-            }
-            i += 1;
-        }
-        out
+        scope_listings(&env, &Scope::All, start, limit)
+    }
+
+    /// Number of active listings of one collection.
+    pub fn count_of(env: Env, nft: Address) -> u32 {
+        scope_count(&env, &Scope::Nft(nft))
+    }
+
+    /// Active listings of one collection from position `start` (at most 100 per call).
+    pub fn listings_of(env: Env, nft: Address, start: u32, limit: u32) -> Vec<Listing> {
+        scope_listings(&env, &Scope::Nft(nft), start, limit)
     }
 
     /// Sales count and volume per payment token for one collection.

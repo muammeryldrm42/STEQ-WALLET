@@ -39,6 +39,7 @@ export function Market({ explorer, network }: { explorer: string; network: strin
   const [view, setView] = useState<View>({ kind: 'home' });
   const [open, setOpen] = useState<MarketListing | null>(null);
   const [pay, setPay] = useState<'all' | string>('all');
+  const [scope, setScope] = useState<'steq' | 'all'>('steq');
 
   const load = () =>
     call<MarketData>({ type: 'market' }).then(
@@ -71,8 +72,10 @@ export function Market({ explorer, network }: { explorer: string; network: strin
     );
   if (!data.market) return <p className="py-16 text-center text-mute">The marketplace is not deployed on {network} yet.</p>;
 
-  const listings = data.listings.filter((l) => pay === 'all' || l.payCode === pay);
-  const featured = [...data.collections].sort((a, b) => b.listed + b.sales - (a.listed + a.sales)).slice(0, 4);
+  const inScope = <T extends { known: boolean }>(x: T) => scope === 'all' || x.known;
+  const listings = data.listings.filter((l) => inScope(l) && (pay === 'all' || l.payCode === pay));
+  const collections = data.collections.filter(inScope);
+  const featured = [...collections].sort((a, b) => b.listed + b.sales - (a.listed + a.sales)).slice(0, 4);
 
   return (
     <div className="flex flex-col gap-7">
@@ -111,7 +114,20 @@ export function Market({ explorer, network }: { explorer: string; network: strin
           )}
 
           <section className="flex flex-col gap-3">
-            <h2 className="font-display text-xl font-semibold">Collections</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="mr-auto font-display text-xl font-semibold">Collections</h2>
+              {(
+                [
+                  ['steq', 'STEQ collections'],
+                  ['all', 'All collections'],
+                ] as const
+              ).map(([k, label]) => (
+                <button key={k} type="button" onClick={() => setScope(k)} className={`rounded-full px-3 py-1.5 text-xs ${scope === k ? 'bg-card2 font-semibold text-ink' : 'text-mute hover:text-ink'}`}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            {scope === 'all' && <p className="text-xs text-mute">Anyone can list any NFT contract here. Collections that STEQ does not ship are not checked by us.</p>}
             <div className="overflow-x-auto rounded-2xl border border-line">
               <table className="w-full min-w-[640px] text-left text-[13px]">
                 <thead className="text-xs text-mute">
@@ -124,7 +140,14 @@ export function Market({ explorer, network }: { explorer: string; network: strin
                   </tr>
                 </thead>
                 <tbody>
-                  {data.collections.map((c) => (
+                  {collections.length === 0 && (
+                    <tr>
+                      <td colSpan={5} className="px-4 py-6 text-center text-mute">
+                        No collections to show.
+                      </td>
+                    </tr>
+                  )}
+                  {collections.map((c) => (
                     <tr key={c.contract} className="cursor-pointer border-b border-line last:border-0 hover:bg-card2/50" onClick={() => setView({ kind: 'collection', contract: c.contract })}>
                       <td className="px-4 py-3">
                         <span className="font-semibold">{c.name}</span> {c.known && <span className="ml-1 rounded-full bg-accent/15 px-2 py-0.5 text-[10.5px] text-accent">STEQ</span>}
@@ -151,6 +174,7 @@ export function Market({ explorer, network }: { explorer: string; network: strin
               ))}
             </div>
             <ListingGrid listings={listings} onOpen={setOpen} empty="Nothing is listed yet. List one of your NFTs from the Sell tab." />
+            {data.total > data.shown && <p className="text-xs text-mute">Showing {data.shown} of {data.total} active listings. STEQ collections are always loaded in full.</p>}
           </section>
         </>
       )}

@@ -163,6 +163,9 @@ export interface MarketData {
   collections: MarketCollection[];
   listings: MarketListing[];
   payTokens: { code: string; sac: string }[];
+  /** active listings in the whole market, and how many of them were loaded */
+  total: number;
+  shown: number;
 }
 export type MarketAction =
   | { action: 'list'; contract: string; tokenId: number; payCode: string; price: string; name?: string }

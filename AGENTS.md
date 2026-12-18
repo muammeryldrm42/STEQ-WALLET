@@ -32,7 +32,7 @@ Contracts (optional):
 
 ```bash
 stellar contract build
-cargo test             # 39 tests (vault 20, factory 5, NFT 5, marketplace 9)
+cargo test             # 41 tests (vault 20, factory 5, NFT 5, marketplace 11)
 ```
 
 The committed `wasm/` files are byte-identical to a fresh build; CI checks the hashes.

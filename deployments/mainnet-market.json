@@ -1,29 +1,29 @@
 {
   "network": "mainnet",
-  "market": "CCAUW2WXBU27PHDIBJE4C5SMODL4BJBH6NQTLQFM2YJX6UQELCEU4V43",
+  "market": "CCVEFCI7LWS34NAFIIQG3GNLXUX5QKQZPPW2MMHALEPUV6EVGSMMNZCM",
   "collection": "CC3SNEOJKUYWNSZEYCPJ2UP4W76ETV3DYTO7RQSCJURKL4X36FH4CDFC",
   "courier": "GDW5XLKAARS4DJA6ZT323ZFWCBOZJP7YF3T7IAOQQRWLJVVCZUPC6SUJ",
-  "at": "2026-12-18T13:38:14.949Z",
+  "at": "2026-12-18T14:25:04.560Z",
   "tx": {
-    "deploy_seller_vault": "3366979096eba2da3ad7394405363ab1f07bba315c6487557220b8c68be605e4",
-    "deploy_buyer_vault": "4db4eeaf2b9b257f950ee46641dfa455fa69ad8b9c6566f13d94befbe57edbb6",
-    "deposit_buyer": "48293d59e6b32bc09b6913f4dfa84334a0aecda51008c262cd6a67aa5173b080",
-    "mint": "8b8ea6055ca0166c46a2ee1d4a8adfe0b24f874d312ec4a974f88b13b45d205d",
-    "list": "4a85131e47da198e633e40db2783aaf0a02ec6a902727c2ccd8f663b24e88596",
-    "set_price": "812929c1a62f8509dce3380a89a0981a2edcd495bed071d8153dd1f2ab5f6f81",
-    "buy": "345ecaf9cd2151ef2ed4e7919f43c094ccc510260a690d5639e83a1d84fb1831",
-    "relist": "aaf1483ea2d018245b1888c9975e43a7ecb7a278869799aa817a83aa14d2c536",
-    "cancel": "07773f230f40976befbb89188ccd9febcab3a70c17cc42d87d4fb6e627aa5db0",
-    "empty_seller": "598f81daf3ed4a2c1ceb4ffbd239421a554c1cdb39d6f6d85662f9a71bb3b7e5",
-    "empty_buyer": "9e3927bacc6074b9cdfb8f6651f2945306c4a64d2c18e4770e1df4c00c810310"
+    "deploy_seller_vault": "eda36206444821555d4e0675c0538bcc000ba06c79a386fe0e34d895dc1ea4da",
+    "deploy_buyer_vault": "bd20aa8f28e08569017cc9398f2a5da95bff0e70e898bbb62ea35f01507d63f1",
+    "deposit_buyer": "31f113b14f76f08201bffaa534e4b700ef0fde3b3d1b19fe4e8221a1966472ed",
+    "mint": "6e44c29f5cfc211c3f3d3fa76598a2ed0aa220d32d3a675cf680516c3035b5e1",
+    "list": "82800cec7a1faa8fd0edb9126aa29e8d01e7d17555817bde91eaafd98bb4147f",
+    "set_price": "54a8c5dd3f382058ae631724bbb2bc3f2034d1eb5404c49df2152f9c527b6ed0",
+    "buy": "7c2daa4c6e9e5e597d9fc96399b00ed8dae7869a2f641b063bb43359b850d42f",
+    "relist": "a63b9aecc8f835ba726214f099730a8d4bbfb307425291ac60901e91d4f809b9",
+    "cancel": "0dc78066b4d71fc986ec1faddfca57f2ea3d8a942c947859cf9e50623e82db9c",
+    "empty_seller": "9755a1419ee9236b924cefe10d991bd625019b82a7b282df34b3a405754efcae",
+    "empty_buyer": "c9195e6a2ce9c19a737ba015a254d2e1b424aedd30594cc7e08752fa424bee19"
   },
   "checks": {
-    "list": "listing #0 read back from the contract; NFT #2 held by the marketplace",
+    "list": "listing #0 read back from the contract; NFT #3 held by the marketplace",
     "old_price_refused": "buying at the old price fails with PriceChanged (contract error #4)",
-    "buy": "seller vault received exactly 0.5 XLM (no fee); NFT #2 now in the buyer vault; collection sales 1",
+    "buy": "seller vault received exactly 0.5 XLM (no fee); NFT #3 now in the buyer vault; collection sales 1",
     "cancel": "listing #1 cancelled; NFT back in the buyer vault"
   },
-  "seller_vault": "CA446DN5A6VW6HZ23XLQS2RLSGKDNHOB572IP4UPE6T4ADNCFAF23FJ4",
-  "buyer_vault": "CA53NLF3S3NGQVOFXLXTFYOFAAXUKMINL56LLRDASB5GKQ5SBAEEYE6C",
+  "seller_vault": "CCJ46Q6JVE3DTCQY7R7DHCVWZG3ADNCQKUFLTJN2CXQVAU2DSSBPUPJ3",
+  "buyer_vault": "CAM4VGE5N3PKU5ZZXAGURNGT6FI7OJYQ7DF6INZJYS4UVQTCQMTYOCKY",
   "listing_id": "0"
 }

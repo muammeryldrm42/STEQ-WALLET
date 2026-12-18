@@ -141,7 +141,7 @@ fn listing_someone_elses_nft_fails() {
 }
 
 #[test]
-fn listings_page_and_keep_order() {
+fn listings_page_and_stay_dense_after_removals() {
     let t = setup();
     for _ in 0..3 {
         t.nft.mint(&t.seller);
@@ -156,10 +156,90 @@ fn listings_page_and_keep_order() {
     let p2 = t.m.listings(&2, &2);
     assert_eq!(p1.len(), 2);
     assert_eq!(p2.len(), 2);
-    assert_eq!(p1.get(0).unwrap().token_id, 0);
-    assert_eq!(p1.get(1).unwrap().token_id, 2);
-    assert_eq!(p2.get(1).unwrap().token_id, 4);
+    // the last listing (token 4) moved into the freed position
+    let toks: std::vec::Vec<u32> = p1.iter().chain(p2.iter()).map(|l| l.token_id).collect();
+    assert_eq!(toks, std::vec![0, 4, 2, 3]);
     assert_eq!(t.m.listings(&10, &5).len(), 0);
+    assert_eq!(t.m.count_of(&t.nft.address), 4);
+}
+
+/// A second collection anyone can deploy, standing in for spam.
+fn junk(t: &T) -> nft::Client<'static> {
+    let id = t.env.register(nft::WASM, (String::from_str(&t.env, "Junk"), String::from_str(&t.env, "JUNK"), 0u32, u32::MAX));
+    nft::Client::new(&t.env, &id)
+}
+
+#[test]
+fn no_cap_and_spam_cannot_hide_another_collection() {
+    let t = setup();
+    t.env.cost_estimate().budget().reset_unlimited();
+    let spam = junk(&t);
+    let spammer = Address::generate(&t.env);
+    // more than the old 300 limit, across several index pages
+    for i in 0..320u32 {
+        spam.mint(&spammer);
+        t.m.list(&spammer, &spam.address, &i, &t.xlm.address, &1);
+    }
+    // a real listing still goes through, and its collection index holds only it
+    let id = t.m.list(&t.seller, &t.nft.address, &0, &t.xlm.address, &25);
+    assert_eq!(t.m.count(), 321);
+    assert_eq!(t.m.count_of(&spam.address), 320);
+    assert_eq!(t.m.count_of(&t.nft.address), 1);
+    let mine = t.m.listings_of(&t.nft.address, &0, &100);
+    assert_eq!(mine.len(), 1);
+    assert_eq!(mine.get(0).unwrap().id, id);
+    t.m.buy(&t.buyer, &id, &t.xlm.address, &25);
+    assert_eq!(t.m.count_of(&t.nft.address), 0);
+    assert_eq!(t.m.count(), 320);
+}
+
+#[test]
+fn removals_across_pages_keep_every_listing_exactly_once() {
+    let t = setup();
+    t.env.cost_estimate().budget().reset_unlimited();
+    let spam = junk(&t);
+    let s = Address::generate(&t.env);
+    let mut ids = std::vec::Vec::new();
+    for i in 0..230u32 {
+        spam.mint(&s);
+        ids.push(t.m.list(&s, &spam.address, &i, &t.xlm.address, &(i as i128 + 1)));
+    }
+    // cancel from the first, middle and last pages, including the very last listing
+    let gone: std::vec::Vec<u64> = std::vec![ids[0], ids[57], ids[99], ids[100], ids[150], ids[229], ids[228]];
+    for g in &gone {
+        t.m.cancel(g);
+    }
+    let mut seen = std::vec::Vec::new();
+    let n = t.m.count();
+    assert_eq!(n, 230 - gone.len() as u32);
+    let mut start = 0;
+    while start < n {
+        for l in t.m.listings(&start, &100).iter() {
+            seen.push(l.id);
+        }
+        start += 100;
+    }
+    seen.sort();
+    let mut expect: std::vec::Vec<u64> = ids.iter().copied().filter(|i| !gone.contains(i)).collect();
+    expect.sort();
+    assert_eq!(seen, expect);
+    // and the same through the collection index
+    let mut seen2 = std::vec::Vec::new();
+    let mut start = 0;
+    while start < n {
+        for l in t.m.listings_of(&spam.address, &start, &100).iter() {
+            seen2.push(l.id);
+        }
+        start += 100;
+    }
+    seen2.sort();
+    assert_eq!(seen2, expect);
+    // empty the market completely; the index shrinks back to nothing
+    for i in expect {
+        t.m.cancel(&i);
+    }
+    assert_eq!(t.m.count(), 0);
+    assert_eq!(t.m.listings(&0, &100).len(), 0);
 }
 
 #[test]

@@ -29,6 +29,8 @@ import {
   knownAssets,
   marketCalls,
   marketListings,
+  marketListingsPage,
+  marketListing,
   marketStats,
   nftCall,
   parseUnits,
@@ -90,7 +92,7 @@ async function main() {
 
   console.log(`Seller lists #${tokenId} for ${formatUnits(price1)} XLM (NFT moves into escrow)...`);
   await vaultCall('list', s, marketCalls.list(market, { vault: s.vault, nft, tokenId, payToken: XLM.sac, price: price1 }));
-  const listing = (await marketListings(server, cfg, market)).find((l) => l.nft === nft && l.tokenId === tokenId);
+  const listing = (await marketListingsPage(server, cfg, market, { nft })).items.find((l) => l.tokenId === tokenId);
   if (!listing || listing.seller !== s.vault || listing.price !== price1) throw new Error('listing not found in contract storage');
   if ((await owner(tokenId)) !== market) throw new Error('the NFT is not in escrow');
   report.listing_id = listing.id;
@@ -118,10 +120,11 @@ async function main() {
 
   console.log('Buyer relists it and cancels...');
   await vaultCall('relist', b, marketCalls.list(market, { vault: b.vault, nft, tokenId, payToken: XLM.sac, price: price1 }));
-  const relisted = (await marketListings(server, cfg, market)).find((l) => l.nft === nft && l.tokenId === tokenId);
+  const relisted = (await marketListingsPage(server, cfg, market, { nft })).items.find((l) => l.tokenId === tokenId);
   await vaultCall('cancel', b, marketCalls.cancel(market, { id: relisted.id }));
   if ((await owner(tokenId)) !== b.vault) throw new Error('cancel did not return the NFT');
-  if ((await marketListings(server, cfg, market)).some((l) => l.id === relisted.id)) throw new Error('cancelled listing still active');
+  if ((await marketListing(server, cfg, market, relisted.id)) !== null) throw new Error('cancelled listing still active');
+  if ((await marketListings(server, cfg, market)).some((l) => l.id === relisted.id)) throw new Error('cancelled listing still in the index');
   report.checks.cancel = `listing #${relisted.id} cancelled; NFT back in the buyer vault`;
 
   if (network === 'mainnet') {

@@ -1212,30 +1212,46 @@ export function nftCall(contract, fn, args) {
  * so each one is authorized with the vault's ML-DSA-87 signature.
  */
 export const MARKETPLACE = {
-  testnet: 'CAS354ZJ6QPGRLDQOGE2XDP5WARGQCMH5QRQALBEJH5A2KEQ7QP6UCN5',
-  mainnet: 'CCAUW2WXBU27PHDIBJE4C5SMODL4BJBH6NQTLQFM2YJX6UQELCEU4V43',
+  testnet: 'CC4ZPSRAC3CP75QBGYEQ7QCOW2HNWUHWZXK2L5NMVMZI723DTJRDPCAI',
+  mainnet: 'CCVEFCI7LWS34NAFIIQG3GNLXUX5QKQZPPW2MMHALEPUV6EVGSMMNZCM',
 };
 const MARKET_PAGE = 100;
 
-/** Every active listing: { id, seller, nft, tokenId, payToken, price (units), listedAt (unix seconds) }. */
-export async function marketListings(server, cfg, market) {
-  const count = Number((await readCall(server, cfg, market, 'count')) ?? 0);
-  const out = [];
-  for (let start = 0; start < count; start += MARKET_PAGE) {
-    const page = (await readCall(server, cfg, market, 'listings', [xdr.ScVal.scvU32(start), xdr.ScVal.scvU32(MARKET_PAGE)])) ?? [];
-    for (const l of page) {
-      out.push({
-        id: String(l.id),
-        seller: String(l.seller),
-        nft: String(l.nft),
-        tokenId: Number(l.token_id),
-        payToken: String(l.pay_token),
-        price: BigInt(l.price),
-        listedAt: Number(l.listed_at),
-      });
-    }
+const toListing = (l) => ({
+  id: String(l.id),
+  seller: String(l.seller),
+  nft: String(l.nft),
+  tokenId: Number(l.token_id),
+  payToken: String(l.pay_token),
+  price: BigInt(l.price),
+  listedAt: Number(l.listed_at),
+});
+
+/**
+ * Active listings: { id, seller, nft, tokenId, payToken, price (units), listedAt (unix seconds) }.
+ * With `nft`, only that collection (its own index, which other collections cannot crowd out).
+ * Reads at most `max` listings; returns { items, total }.
+ */
+export async function marketListingsPage(server, cfg, market, { nft, max = 500 } = {}) {
+  const scope = nft ? [Address.fromString(nft).toScVal()] : [];
+  const total = Number((await readCall(server, cfg, market, nft ? 'count_of' : 'count', scope)) ?? 0);
+  const items = [];
+  for (let start = 0; start < Math.min(total, max); start += MARKET_PAGE) {
+    const page = (await readCall(server, cfg, market, nft ? 'listings_of' : 'listings', [...scope, xdr.ScVal.scvU32(start), xdr.ScVal.scvU32(MARKET_PAGE)])) ?? [];
+    for (const l of page) items.push(toListing(l));
   }
-  return out;
+  return { items, total };
+}
+
+/** Every active listing (up to 500). */
+export async function marketListings(server, cfg, market) {
+  return (await marketListingsPage(server, cfg, market)).items;
+}
+
+/** One listing by id, or null when it is sold or cancelled. */
+export async function marketListing(server, cfg, market, id) {
+  const l = await readCall(server, cfg, market, 'get_listing', [nativeToScVal(BigInt(id), { type: 'u64' })]);
+  return l ? toListing(l) : null;
 }
 
 /** Sales count and volume per payment token (units) for one collection. */

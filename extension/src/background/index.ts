@@ -1611,10 +1611,19 @@ async function handle(req: Request): Promise<unknown> {
       const { server, cfg } = await net(network);
       const assets = w.knownAssets(cfg) as { code: string; sac: string; decimals: number }[];
       const payTokens = assets.filter((a) => a.code === 'XLM' || a.code === 'USDC').map((a) => ({ code: a.code, sac: a.sac }));
-      if (!market) return { market: null, vault, collections: [], listings: [], payTokens };
-      const raw = (await w.marketListings(server, cfg, market)) as RawListing[];
-      const prices = (network === 'mainnet' ? await w.usdPrices(server, cfg, ['XLM', 'USDC']).catch(() => ({})) : {}) as Record<string, { usd: number }>;
+      if (!market) return { market: null, vault, collections: [], listings: [], payTokens, total: 0, shown: 0 };
+      // Collections STEQ ships are read from their own index, so no amount of
+      // listings elsewhere can push them out; everything else up to 500 listings.
       const known = knownCollections(network);
+      const pages = (await Promise.all([
+        w.marketListingsPage(server, cfg, market, { max: 500 }),
+        ...[...known].map((nft) => w.marketListingsPage(server, cfg, market, { nft, max: 1000 }).catch(() => ({ items: [], total: 0 }))),
+      ])) as { items: RawListing[]; total: number }[];
+      const byId = new Map<string, RawListing>();
+      for (const p of pages) for (const l of p.items) byId.set(l.id, l);
+      const raw = [...byId.values()];
+      const totalAll = pages[0].total;
+      const prices = (network === 'mainnet' ? await w.usdPrices(server, cfg, ['XLM', 'USDC']).catch(() => ({})) : {}) as Record<string, { usd: number }>;
       const demo = (w.DEMO_NFT as Record<string, string>)[network];
       const contracts = [...new Set([...(demo ? [demo] : []), ...raw.map((l) => l.nft)])];
       const info = await Promise.all(contracts.map((c) => collectionInfo(server, cfg, network, c)));
@@ -1648,7 +1657,7 @@ async function handle(req: Request): Promise<unknown> {
         const volume = Object.entries(stats[i].volume).map(([sac, units]) => `${fmt(BigInt(units), tokenOf(sac)?.decimals ?? 7)} ${tokenOf(sac)?.code ?? short(sac)}`);
         return { contract: c, name: info[i]?.name ?? short(c), symbol: info[i]?.symbol ?? '', listed: mine.length, floor, sales: stats[i].sales, volume, known: known.has(c) };
       });
-      return { market, vault, collections, listings, payTokens };
+      return { market, vault, collections, listings, payTokens, total: totalAll, shown: raw.length };
     }
 
     case 'nftTokenUri': {
@@ -1679,7 +1688,7 @@ async function handle(req: Request): Promise<unknown> {
       let title: string;
       let summary: string;
       const findListing = async (id: string) => {
-        const l = ((await w.marketListings(server, cfg, market)) as RawListing[]).find((x) => x.id === String(id));
+        const l = (await w.marketListing(server, cfg, market, String(id))) as RawListing | null;
         if (!l) throw new Error('this listing is no longer active (sold or cancelled)');
         return l;
       };

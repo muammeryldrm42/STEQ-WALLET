@@ -40,6 +40,10 @@ interface Meta {
   contacts: Contact[];
   /** NFT contracts the user added, per network */
   nftCollections: Record<NetworkName, string[]>;
+  /** Signature scheme the cached vault addresses belong to. Missing on wallets from STEQ 0.3 and earlier (ML-DSA-65). */
+  vaultScheme?: string;
+  /** ML-DSA-65 vaults remembered from before the switch to ML-DSA-87 (STEQ 0.4), for reference. */
+  legacyVaults?: { account: string; network: NetworkName; vault: string }[];
 }
 
 interface Contact {
@@ -59,6 +63,8 @@ interface Account {
 }
 
 const PRIMARY = 'primary';
+/** Vault keys are ML-DSA-87 since STEQ 0.4 (ML-DSA-65 before). */
+const VAULT_SCHEME = 'ml-dsa-87';
 const COURIER_STRIDE = 1000;
 
 const DEFAULT_META: Meta = {
@@ -74,6 +80,7 @@ const DEFAULT_META: Meta = {
   activeAccount: 'a0',
   contacts: [],
   nftCollections: { mainnet: [], testnet: [] },
+  vaultScheme: VAULT_SCHEME,
 };
 
 // ---------- storage ----------
@@ -85,6 +92,24 @@ async function getMeta(): Promise<Meta> {
     // Wallets created before multi-account support become "Account 1".
     m.accounts = [{ id: 'a0', name: 'Account 1', seedId: PRIMARY, index: 0, courierIndex: m.courierIndex, vault: m.vault, history: m.history }];
     m.activeAccount = 'a0';
+  }
+  if (meta && meta.vaultScheme !== VAULT_SCHEME) {
+    // Updated from STEQ 0.3 or earlier: the cached vault addresses are ML-DSA-65
+    // vaults, which this version's ML-DSA-87 keys cannot sign for. Forget them so
+    // the ML-DSA-87 vault is computed again, and remember the old ones.
+    const legacy = [...(m.legacyVaults ?? [])];
+    for (const a of accountsSynced(m)) {
+      for (const network of ['testnet', 'mainnet'] as NetworkName[]) {
+        const v = a.vault?.[network];
+        if (v) legacy.push({ account: a.name, network, vault: v });
+      }
+    }
+    const empty = { testnet: null, mainnet: null };
+    m.accounts = m.accounts.map((a) => ({ ...a, vault: { ...empty } }));
+    m.vault = { ...empty };
+    m.legacyVaults = legacy;
+    m.vaultScheme = VAULT_SCHEME;
+    await chrome.storage.local.set({ meta: m });
   }
   return m;
 }

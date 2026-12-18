@@ -3,7 +3,7 @@ name = "steq-factory"
 version = "0.1.0"
 edition = "2021"
 publish = false
-description = "STEQ factory: deploys one vault per ML-DSA-65 public key at a deterministic address"
+description = "STEQ factory: deploys one vault per ML-DSA-87 public key at a deterministic address"
 
 [lib]
 crate-type = ["cdylib", "rlib"]

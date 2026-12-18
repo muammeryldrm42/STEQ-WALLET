@@ -3,7 +3,7 @@ name = "steq-vault"
 version = "0.1.0"
 edition = "2021"
 publish = false
-description = "STEQ vault: a Soroban custom account that only authorizes with ML-DSA-65 signatures"
+description = "STEQ vault: a Soroban custom account that only authorizes with ML-DSA-87 signatures"
 
 [lib]
 crate-type = ["cdylib", "rlib"]

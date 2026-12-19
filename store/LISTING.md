@@ -30,6 +30,7 @@ WHAT YOU CAN DO
 • Receive from exchanges through the courier address, then move funds into the vault
 • NFTs: see and send what your vault holds, and mint a free STEQ Genesis NFT whose art is drawn on chain
 • NFT marketplace in the full-page view: buy and sell NFTs from your vault for XLM or USDC, with no marketplace fees
+• Spam filter: scam NFTs sent to your vault and scam marketplace listings are moved to a separate Spam section
 • See incoming transfers, with warnings for address-poisoning lookalikes and dust
 • Address book that refuses lookalike addresses
 • Connect to Stellar dApps (SEP-43, Stellar Wallets Kit); every request opens an approval window
@@ -40,7 +41,11 @@ Every review screen is decoded from the simulated authorization tree, not from t
 
 SECURITY
 • Your 24 words are encrypted on your device with Argon2id and AES-256-GCM; keys never leave the extension's background worker
-• Auto-lock, growing delays after wrong passwords
+• While unlocked, only the account in use is opened, and it stays encrypted in memory
+• Backups: see your recovery phrase only after your password and a warning; it is blurred until you click and hides itself after 60 seconds
+• Auto-lock that only counts what you do, growing delays after wrong passwords
+• Every fee shown is the most you can pay; if the network fee rises before signing, STEQ asks again
+• STEQ refuses to sign an NFT transfer or purchase that asks for more than the NFT itself, the trick scam NFTs use
 • Websites can never obtain the fee payer's authorization or call the vault contract itself
 • No accounts, no servers, no analytics, no remote code
 • Open source (MIT): https://github.com/muammeryldrm42/STEQ-WALLET
@@ -72,7 +77,7 @@ STEQ Wallet is a self-custodial wallet for the Stellar network: it holds the use
 
 | Permission | Justification |
 | --- | --- |
-| `storage` | Stores the encrypted recovery phrase, settings, address book, connected sites and transaction history locally on the device. `chrome.storage.session` keeps the unlocked phrase in memory only. |
+| `storage` | Stores the encrypted recovery phrase, settings, address book, connected sites and transaction history locally on the device. While unlocked, `chrome.storage.session` keeps only the active account's phrase, in memory and encrypted with a session key; IndexedDB holds that non-exportable session key until the wallet locks. |
 | `sidePanel` | The wallet's main interface opens in Chrome's side panel. |
 | `alarms` | Locks the wallet automatically after the inactivity period the user chose. |
 | Host permissions (Stellar RPC servers and friendbot) | The wallet reads balances and contract state and submits transactions through public Stellar RPC servers (mainnet.sorobanrpc.com, rpc.lightsail.network, stellar.api.onfinality.io, soroban-rpc.mainnet.stellar.gateway.fm, soroban-rpc.creit.tech, rpc.ankr.com, soroban-testnet.stellar.org, soroban-rpc.testnet.stellar.gateway.fm). friendbot.stellar.org funds testnet accounts on request. No other hosts are contacted. |

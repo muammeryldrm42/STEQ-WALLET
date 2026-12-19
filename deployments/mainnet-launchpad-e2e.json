@@ -1,0 +1,37 @@
+{
+  "network": "mainnet",
+  "launchpad": "CB3NZHYFSDHB7NBXFVNQLU52SEQB222GSFX4ZY62HJWKCRT4E3N4M2TD",
+  "courier": "GDW5XLKAARS4DJA6ZT323ZFWCBOZJP7YF3T7IAOQQRWLJVVCZUPC6SUJ",
+  "at": "2026-12-19T18:23:58.565Z",
+  "tx": {
+    "deploy_creator_vault": "1ca6fa4b5e7b43c830795d86c682c8f30f22ae1147947927257897723532c52b",
+    "deploy_trader_vault": "5f8d9c901579557e62bb911ce7809aad0504fab8ab604da01034e40a7f526e97",
+    "deposit_creator": "93f30a75bf447ff9a63752b95a36f3ded08d7e6f34ed2de0bdfe881c63549bac",
+    "deposit_trader": "bf4987427172bb9ebcdffc7094ed8d2dab74ade11357bcfaf3fb1fc9eb61a946",
+    "launch": "0a2d80e5a5982127edc04a3474514c2f4bde76f41569c25397e8f17e08596998",
+    "buy": "3f7fcfadf9a37fe27f6a2da63db74d3d6ad94d099bade773fb6d1e7a4ba42048",
+    "claim": "2095f58c2e726e9e41fbf2d06f8ebbf079ad3ac423ffefa409dd25dbce644932",
+    "sell_trader": "57e3de788cf76bc95cec252f6af6994fa97ef25a27dd4942d396645e703daced",
+    "sell_creator": "e98f0449545c46ce1026209b0b407b1f835c835afa7344d8538a29f96886bb56",
+    "redirect_fees": "31d8456c3184e3739df8b502125a87258aad8da80b745d71322ea1ed5fcef8b1",
+    "claim_after_redirect": "8855b0bea55213fd1c1319b2c0a844bcc042c43e1dc96ec3be3f25a31e88c481",
+    "launch_usdc": "a0de2300eae06f607288483653e826e5da024bd3d0a1a18e95929dab554febf2",
+    "launch_eurc": "51e040d494b445e777ce6131a2af2055382b24ded5713b3e62c1bac6bee67e83",
+    "empty_creator": "959e473e0f758c48f97cf0fd17d320483aa9c277dfdc2502b3cdbc84a919e81c",
+    "empty_trader": "a5ebc8373b9a3eea8ec9fafab3f57be272ecac62bd931f9618788dd310fd595d"
+  },
+  "checks": {
+    "launch": "token CDYXCGEZVBZVQ35KSGM5OSORPYGQWVA6ISMGNL6K3AEXBYZ35KBTTRJC launched; creator vault holds 36625.287926 SMOKE from the first buy; price 2.6950e-5 XLM",
+    "slippage": "a buy asking for twice the quote fails with Slippage (contract error #104)",
+    "buy": "trader got 73242.5198183 SMOKE (quote 73242.5198183); the dev claimed exactly the 0.03 XLM booked (first buy + trader 1%); a second claim fails with NothingToClaim (#112)",
+    "logo": "3417-byte logo and description/links stored by the launch and read back; a second logo write fails with LogoAlreadySet (contract error #110)",
+    "books": "all sold back; pool keeps 0.0178821 XLM of fees; launchpad balance 0.0474921 XLM = sum of pool books",
+    "events": "4 trade events read back for the chart",
+    "redirect": "dev redirected its fees for good (a second redirect fails with #124); the new wallet claimed 0.02961 XLM with no signature",
+    "start_usdc": "USDC pool SMOKEUD8B9 starts at $3200.00 (3198.868234 USDC virtual at Reflector $1.0004)",
+    "start_eurc": "EURC pool SMOKEEC3E8 starts at $3200.00 (2996.7418396 EURC virtual at Reflector $1.0678)"
+  },
+  "creator_vault": "CABPSJXDTAC32YTPCX4I66PPJL2BBHQ3CDEVRZZE656LF5B5ANC36FOU",
+  "trader_vault": "CCJPKHQTSAGL3AXWDXT2G7U5HPLCPIBEGFH6D2ML5NH5FJKSZFBRIQ6B",
+  "token": "CDYXCGEZVBZVQ35KSGM5OSORPYGQWVA6ISMGNL6K3AEXBYZ35KBTTRJC"
+}

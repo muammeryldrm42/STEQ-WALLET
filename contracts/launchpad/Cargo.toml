@@ -1,0 +1,16 @@
+[package]
+name = "steq-launchpad"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "STEQ launchpad: launch fixed-supply tokens that trade on their own constant-product XLM pool, liquidity locked forever"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }

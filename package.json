@@ -31,7 +31,10 @@
     "smoke:market": "node scripts/e2e-market.mjs mainnet",
     "e2e:rotate": "node scripts/e2e-rotate.mjs",
     "smoke:rotate": "node scripts/e2e-rotate.mjs mainnet",
-    "deploy:directory": "node scripts/deploy-directory.mjs"
+    "deploy:directory": "node scripts/deploy-directory.mjs",
+    "deploy:launchpad": "node scripts/deploy-launchpad.mjs",
+    "e2e:launchpad": "node scripts/e2e-launchpad.mjs testnet",
+    "smoke:launchpad": "node scripts/e2e-launchpad.mjs mainnet"
   },
   "dependencies": {
     "@fontsource/inter": "5.3.2",

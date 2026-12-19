@@ -1,0 +1,38 @@
+{
+  "network": "testnet",
+  "at": "2026-12-19T12:27:29.894Z",
+  "issuer": "GBQUKL5XMI44GFXAGZGCTZVY55MDSEOH6QK7V2HSY3VZ4BLIRNRUM4PQ",
+  "quotes": [
+    {
+      "code": "XLM",
+      "oracle": "XLM",
+      "sac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
+    },
+    {
+      "code": "USDC",
+      "oracle": "USDC",
+      "sac": "CBXTF6ISHSHJIYXXRXRCI43HPBFCR2ZKHZCV6VADRY5FDI27HM4UFGRO"
+    },
+    {
+      "code": "EURC",
+      "oracle": "EURC",
+      "sac": "CCXCV7O3G55ZWBG7DW6XOJMOWJ7ECHACIME6E6KDNCQHICVLJC3IFTFI"
+    },
+    {
+      "code": "USDT0",
+      "oracle": "USDT",
+      "sac": "CCCRJB7HLT5OAAEYUJ4VJWBG6QWB2DVOTXUS427B4CYKKRK3D77LN4AK"
+    },
+    {
+      "code": "BTC",
+      "oracle": "BTC",
+      "sac": "CDB3BHWZSR256GPPO5WM5NAOL5W2FW5XJNOJP34D6Y4YM37GYBNLBHFH"
+    },
+    {
+      "code": "ETH",
+      "oracle": "ETH",
+      "sac": "CCM727FADG22IQZ4JV6KHW2HGIV4UOP6Y4VXMTPIQS5ZU4FDJ2EB24AD"
+    }
+  ],
+  "oracle": "CBR4P7HGGLJPIW3BGGGZTOLFO234Y2WFC2FBWACDIOYPEHF26JJIRZU6"
+}

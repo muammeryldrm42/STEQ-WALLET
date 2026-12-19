@@ -191,6 +191,131 @@ export interface MarketPreview {
   warnings: string[];
 }
 
+export interface LaunchPool {
+  token: string;
+  creator: string;
+  name: string;
+  symbol: string;
+  image: string;
+  createdAt: number;
+  index: number;
+  /** the quote asset the pool trades against: its contract and code (XLM, USDC, ...) */
+  quote: string;
+  quoteCode: string;
+  /** USD price of the quote asset, where known */
+  quoteUsd: number | null;
+  /** quote per whole token */
+  priceQuote: number;
+  /** value of the whole supply, in the quote asset and in USD */
+  mcapQuote: number;
+  mcapUsd: number | null;
+  volumeQuote: string;
+  trades: number;
+  creatorFeeBps: number;
+  /** dev fees earned and not claimed yet, and claimed so far, formatted in the quote asset */
+  devFeesQuote: string;
+  devFeesClaimedQuote: string;
+  /** real quote in the pool (the curve's, or the graduation pair's), formatted */
+  liquidityQuote: string;
+  /** moved into its STEQ DEX pair */
+  graduated: boolean;
+  /** where the dev fees go if the dev redirected them (for good); null: to the dev */
+  feeTo: string | null;
+  /** the dev fees were redirected to this vault */
+  feesToMe: boolean;
+  /** how far the curve is to graduation, 0 to 1 */
+  bonded: number;
+  /** real quote the curve must hold to graduate, formatted */
+  lineQuote: string;
+  /** the STEQ DEX graduation pair, once graduated, with this vault's position */
+  pair: LaunchPairInfo | null;
+  /** launched by this vault */
+  mine: boolean;
+  /** this vault's balance, formatted, and in units */
+  holding: string;
+  holdingUnits: string;
+  /** why this token looks like an impersonation, or null */
+  spam: string | null;
+  /** the on-chain logo as a data: URI, or null */
+  logo: string | null;
+}
+export interface LaunchPairInfo {
+  quoteReserve: string;
+  tokenReserve: string;
+  /** all shares and the shares nobody owns (locked forever), as integers */
+  shares: string;
+  locked: string;
+  lockedPct: number;
+  /** this vault's shares, its percent of the pair and what they are worth now */
+  myShares: string;
+  myPct: number;
+  myToken: string;
+  myQuote: string;
+}
+export interface LaunchQuote {
+  code: string;
+  sac: string;
+  usd: number | null;
+  /** what the vault holds, formatted */
+  balance: string;
+}
+export interface LaunchData {
+  launchpad: string | null;
+  vault: string;
+  quotes: LaunchQuote[];
+  pools: LaunchPool[];
+  total: number;
+  /** most US dollars one buy may spend in the app on this network, or null */
+  maxBuyUsd: number | null;
+  /** symbols nobody may launch */
+  reserved?: string[];
+  startUsd: number;
+}
+export interface LaunchTrade {
+  at: number;
+  hash: string;
+  trader: string;
+  buy: boolean;
+  /** quote paid or received, formatted */
+  amount: string;
+  tokens: string;
+  /** quote per whole token after the trade */
+  priceQuote: number;
+  /** a trade on the STEQ DEX pair (after graduation) */
+  dex?: boolean;
+}
+export interface LaunchInfo {
+  description: string;
+  website: string;
+  x: string;
+  telegram: string;
+  other: string;
+}
+export interface LaunchDetail {
+  pool: LaunchPool;
+  info: LaunchInfo | null;
+  /** what the vault can spend in the pool's quote asset, formatted */
+  quoteBalance: string;
+  /** what the dev's own address holds now, formatted, and as a percent of the supply */
+  devHolding: string;
+  devShare: number;
+  trades: LaunchTrade[];
+  /** price after every trade, oldest first, starting at launch: unix seconds, quote per token */
+  points: { t: number; price: number }[];
+  /** trades older than the RPC keeps are not in the chart */
+  partial: boolean;
+}
+export type LaunchAction =
+  | { action: 'launch'; name: string; symbol: string; quote: string; feeBps: number; firstBuy: string; logo?: string; info?: Partial<LaunchInfo> }
+  | { action: 'claim'; token: string }
+  | { action: 'redirectFees'; token: string; to: string }
+  | { action: 'send'; token: string; to: string; amount: string }
+  | { action: 'logo'; token: string; logo: string }
+  | { action: 'buy'; token: string; amount: string; slippageBps: number }
+  | { action: 'sell'; token: string; amount: string; slippageBps: number }
+  | { action: 'addLiquidity'; token: string; amount: string; slippageBps: number }
+  | { action: 'removeLiquidity'; token: string; percent: number; slippageBps: number };
+
 export interface RotationPreview {
   network: NetworkName;
   vault: string;
@@ -299,6 +424,12 @@ export type Request =
   | { type: 'nftTokenUri'; contract: string; tokenId: number }
   | ({ type: 'prepareMarket' } & MarketAction)
   | { type: 'confirmMarket'; id: string; acceptFee?: string }
+  | { type: 'launchpad' }
+  | { type: 'launchDetail'; token: string }
+  | { type: 'launchQuote'; token: string; side: 'buy' | 'sell'; amount: string }
+  | { type: 'launchSymbol'; symbol: string }
+  | ({ type: 'prepareLaunch' } & LaunchAction)
+  | { type: 'confirmLaunch'; id: string; acceptFee?: string }
   | { type: 'listContacts' }
   | { type: 'saveContact'; id?: string; name: string; address: string }
   | { type: 'removeContact'; id: string }
@@ -331,7 +462,7 @@ export async function call<T>(req: Request, opts: { passive?: boolean } = {}): P
   return res.data;
 }
 
-const FEE_UP_TYPES = new Set<Request['type']>(['confirmSend', 'confirmSwap', 'confirmMarket', 'confirmNftSend', 'createVault', 'rotationConfirm', 'dappDecide', 'mintDemoNft']);
+const FEE_UP_TYPES = new Set<Request['type']>(['confirmSend', 'confirmSwap', 'confirmMarket', 'confirmLaunch', 'confirmNftSend', 'createVault', 'rotationConfirm', 'dappDecide', 'mintDemoNft']);
 
 const xlm = (stroops: string) => {
   const s = BigInt(stroops);

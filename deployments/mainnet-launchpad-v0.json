@@ -1,0 +1,13 @@
+{
+  "network": "mainnet",
+  "at": "2026-12-19T11:44:41.721Z",
+  "token_wasm_hash": "781c261fa2433f8c7fa440f108ffeac83a467093e15a5d37cdd102e9fd88ec25",
+  "launchpad_wasm_hash": "1add7323b546724626e28f988b101a8756c75e9d2cd75a2f0767d938c6b2ac43",
+  "xlm": "CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA",
+  "tx": {
+    "upload_token": "d9e73a18fa4d1b1e20b7b3a01fc5800a67aec907fa621d1f54204983f063d421",
+    "upload_launchpad": "022157a1a9af6ce8580cb84b80675b5ca3b4b31286a1b93cb17f699cfc49ad0e",
+    "create": "a15bcba6c8a7ebdf36e31917fa1ee17951a541671832b6610dea9bc17cce44b6"
+  },
+  "contract": "CDRKWMWDDRWT4JTV5ZWMBG7BHI3XZJ5GZOYJDDG7ZAMMFG2J74YE2G7R"
+}

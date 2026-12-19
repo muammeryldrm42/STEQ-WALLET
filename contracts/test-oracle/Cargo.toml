@@ -1,0 +1,13 @@
+[package]
+name = "steq-test-oracle"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "Testnet and test-only stand-in for the Reflector price oracle (SEP-40 lastprice/decimals). Never used on mainnet."
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }

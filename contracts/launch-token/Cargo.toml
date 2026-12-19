@@ -1,0 +1,16 @@
+[package]
+name = "steq-launch-token"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "STEQ launch token: SEP-41 token with a fixed supply minted once, no admin, no mint"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+doctest = false
+
+[dependencies]
+soroban-sdk = { workspace = true }
+
+[dev-dependencies]
+soroban-sdk = { workspace = true, features = ["testutils"] }

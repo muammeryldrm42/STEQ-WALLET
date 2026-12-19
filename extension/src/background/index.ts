@@ -19,9 +19,9 @@ import { chargedFee, connect, friendbot, networkConfig } from '../../../core/net
 import * as w from '../../../core/wallet.mjs';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { spotUsd } from '../lib/market';
-import type { DappApproval, HistoryItem, NetworkName, Overview, Reply, Request, SendPreview, SwapPreview, WalletState } from '../lib/messages';
+import type { DappApproval, HistoryItem, LaunchPool, LaunchTrade, NetworkName, Overview, Reply, Request, SendPreview, SwapPreview, WalletState } from '../lib/messages';
 import { COURIER_MIN_XLM, FACTORY } from '../lib/config';
-import { Address, Keypair, StrKey, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
+import { Address, Keypair, StrKey, TransactionBuilder, scValToNative, xdr } from '@stellar/stellar-sdk';
 // @ts-expect-error JS module without types
 import { decodeInvocation, matchesExpectedCalls, preimageBody, signVaultMessage, signVaultPreimage } from '../../../core/steq-core.mjs';
 
@@ -557,7 +557,7 @@ function incomingToHistory(items: Incoming[], vault: string, known: string[]): H
 // ---------- pending sends ----------
 
 interface Pending {
-  kind: 'send' | 'swap' | 'nft' | 'market';
+  kind: 'send' | 'swap' | 'nft' | 'market' | 'launch';
   summary: string;
   needsAck?: boolean;
   ttlMs: number;
@@ -579,6 +579,19 @@ const SWAP_TTL_MS = 30_000;
 const MAX_SLIPPAGE_BPS = 500;
 
 const MARKETS = new Set(Object.values(w.MARKETPLACE as Record<string, string | null>).filter(Boolean) as string[]);
+const LAUNCHPADS = new Set(Object.values(w.LAUNCHPAD as Record<string, string | null>).filter(Boolean) as string[]);
+/** Symbols of launch tokens the wallet has read, so their transfers read as "123 QCAT". */
+const launchSymbols = new Map<string, string>();
+/** The quote asset code of each launch token's pool (XLM, USDC, ...). */
+const launchQuoteCodes = new Map<string, string>();
+/** The code of a launchpad quote asset contract, on any network. */
+function quoteCode(sac: string): string {
+  for (const list of Object.values(w.LAUNCH_QUOTES as Record<string, { code: string; sac: string }[]>)) {
+    const q = list.find((x) => x.sac === sac);
+    if (q) return q.code;
+  }
+  return short(sac);
+}
 const SUSHI_ROUTERS = new Set(Object.values(w.SUSHI_V3 as Record<string, { router: string }>).map((s) => s.router));
 
 /** Human-readable lines for what the vault signs, decoded from the simulated invocation tree. */
@@ -625,6 +638,52 @@ function prettyCalls(decoded: Decoded[], assets: { code: string; sac: string; de
       const b = tok(coins[Number(c.args[2])]);
       poolLabel = `the Curve ${coins.map((x) => tok(x)?.code ?? short(x)).join('/')} pool`;
       line = `${pad}Curve pool ${c.contract}: swap ${a ? fmt(BigInt(c.args[3] as bigint), a.decimals) : String(c.args[3])} ${a?.code ?? '?'} for at least ${b ? fmt(BigInt(c.args[4] as bigint), b.decimals) : String(c.args[4])} ${b?.code ?? '?'}, paid to ${name(String(c.args[5]))}`;
+    } else if (LAUNCHPADS.has(String(c.contract)) && c.fn === 'launch' && c.args.length === 10) {
+      const firstBuy = BigInt(c.args[8] as bigint);
+      const logo = c.args[5] as Uint8Array | undefined;
+      const q = quoteCode(String(c.args[3]));
+      line = `${pad}STEQ launchpad: launch ${String(c.args[2])} ("${String(c.args[1])}"), 1,000,000,000 tokens into a locked ${q} pool starting at $3,200, dev fee (fixed forever) ${(Number(c.args[4]) / 100).toFixed(2)}% to ${name(String(c.args[0]))}${logo && logo.length ? `, with a ${(logo.length / 1024).toFixed(1)} KB logo stored on chain` : ''}${firstBuy > 0n ? `, then buy with ${fmt(firstBuy)} ${q} for at least ${fmt(BigInt(c.args[9] as bigint))} ${String(c.args[2])}` : ''}${(() => {
+        const i = c.args[6] as Record<string, unknown> | undefined;
+        const n = i ? Object.values(i).filter((v) => String(v ?? '')).length : 0;
+        return n ? `, with a description/links stored on chain (${n} field${n === 1 ? '' : 's'})` : '';
+      })()}`;
+    } else if (LAUNCHPADS.has(String(c.contract)) && c.fn === 'claim' && c.args.length === 1) {
+      line = `${pad}STEQ launchpad: pay the ${launchSymbols.get(String(c.args[0])) ?? short(String(c.args[0]))} dev fees earned so far (in ${launchQuoteCodes.get(String(c.args[0])) ?? 'the pool asset'}) to the dev, or to the wallet the dev redirected them to`;
+    } else if (LAUNCHPADS.has(String(c.contract)) && c.fn === 'redirect_fees' && c.args.length === 2) {
+      line = `${pad}STEQ launchpad: send all ${launchSymbols.get(String(c.args[0])) ?? short(String(c.args[0]))} dev fees (in ${launchQuoteCodes.get(String(c.args[0])) ?? 'the pool asset'}) to ${name(String(c.args[1]))} from now on, for good (once only, never changed back)`;
+    } else if (LAUNCHPADS.has(String(c.contract)) && c.fn === 'set_logo' && c.args.length === 2) {
+      const logo = c.args[1] as Uint8Array | undefined;
+      line = `${pad}STEQ launchpad: store a ${((logo?.length ?? 0) / 1024).toFixed(1)} KB image as the logo of ${launchSymbols.get(String(c.args[0])) ?? short(String(c.args[0]))} (once; it can never be replaced)`;
+    } else if (LAUNCHPADS.has(String(c.contract)) && (c.fn === 'buy' || c.fn === 'sell') && c.args.length === 4) {
+      const sym = launchSymbols.get(String(c.args[1])) ?? short(String(c.args[1]));
+      const q = launchQuoteCodes.get(String(c.args[1])) ?? 'quote';
+      line =
+        c.fn === 'buy'
+          ? `${pad}STEQ launchpad: buy ${sym} with ${fmt(BigInt(c.args[2] as bigint))} ${q} for at least ${fmt(BigInt(c.args[3] as bigint))} ${sym}, for ${name(String(c.args[0]))}`
+          : `${pad}STEQ launchpad: sell ${fmt(BigInt(c.args[2] as bigint))} ${sym} for at least ${fmt(BigInt(c.args[3] as bigint))} ${q}, paid to ${name(String(c.args[0]))}`;
+    } else if (LAUNCHPADS.has(String(c.contract)) && c.fn === 'swap' && c.args.length === 6) {
+      const sym = launchSymbols.get(String(c.args[1])) ?? short(String(c.args[1]));
+      const q = quoteCode(String(c.args[2]));
+      line = c.args[3]
+        ? `${pad}STEQ DEX: buy ${sym} on the ${sym}/${q} pair with ${fmt(BigInt(c.args[4] as bigint))} ${q} for at least ${fmt(BigInt(c.args[5] as bigint))} ${sym}, for ${name(String(c.args[0]))}`
+        : `${pad}STEQ DEX: sell ${fmt(BigInt(c.args[4] as bigint))} ${sym} on the ${sym}/${q} pair for at least ${fmt(BigInt(c.args[5] as bigint))} ${q}, paid to ${name(String(c.args[0]))}`;
+    } else if (LAUNCHPADS.has(String(c.contract)) && c.fn === 'add_liquidity' && c.args.length === 6) {
+      const sym = launchSymbols.get(String(c.args[1])) ?? short(String(c.args[1]));
+      const q = quoteCode(String(c.args[2]));
+      line = `${pad}STEQ DEX: add liquidity to the ${sym}/${q} pair from ${name(String(c.args[0]))}, using at most ${fmt(BigInt(c.args[3] as bigint))} ${sym} and ${fmt(BigInt(c.args[4] as bigint))} ${q} at the pair's ratio, for at least ${String(c.args[5])} shares that only you can take out`;
+    } else if (LAUNCHPADS.has(String(c.contract)) && c.fn === 'remove_liquidity' && c.args.length === 6) {
+      const sym = launchSymbols.get(String(c.args[1])) ?? short(String(c.args[1]));
+      const q = quoteCode(String(c.args[2]));
+      line = `${pad}STEQ DEX: take ${String(c.args[3])} of your liquidity shares out of the ${sym}/${q} pair, for at least ${fmt(BigInt(c.args[4] as bigint))} ${sym} and ${fmt(BigInt(c.args[5] as bigint))} ${q}, paid to ${name(String(c.args[0]))}`;
+    } else if (LAUNCHPADS.has(String(c.contract)) && c.fn === 'create_pair' && c.args.length === 5) {
+      const sym = launchSymbols.get(String(c.args[1])) ?? short(String(c.args[1]));
+      const q = quoteCode(String(c.args[2]));
+      line = `${pad}STEQ DEX: open a new ${sym}/${q} pair with ${fmt(BigInt(c.args[3] as bigint))} ${sym} and ${fmt(BigInt(c.args[4] as bigint))} ${q} from ${name(String(c.args[0]))} (a small part of the shares stays locked forever)`;
+    } else if (LAUNCHPADS.has(String(c.contract)) && c.fn === 'claim_pair' && c.args.length === 2) {
+      line = `${pad}STEQ DEX: pay the ${launchSymbols.get(String(c.args[0])) ?? short(String(c.args[0]))} dev fees of the ${quoteCode(String(c.args[1]))} pair to the dev`;
+    } else if (c.fn === 'transfer' && c.args.length === 3 && typeof c.args[2] === 'bigint' && launchSymbols.has(String(c.contract))) {
+      const sym = launchSymbols.get(String(c.contract))!;
+      line = `${pad}${sym} token: transfer ${fmt(BigInt(c.args[2] as bigint))} ${sym} from ${name(String(c.args[0]))} to ${name(String(c.args[1]))}`;
     } else if (MARKETS.has(String(c.contract)) && c.fn === 'list' && c.args.length === 5) {
       const t = tok(String(c.args[3]));
       line = `${pad}STEQ marketplace: list NFT ${c.args[1]} token #${c.args[2]} for ${t ? fmt(BigInt(c.args[4] as bigint), t.decimals) : String(c.args[4])} ${t?.code ?? String(c.args[3])}, sold by ${name(String(c.args[0]))} (the NFT is held by the marketplace until it sells or you cancel)`;
@@ -651,6 +710,278 @@ function prettyCalls(decoded: Decoded[], assets: { code: string; sac: string; de
   return decoded.flatMap((c) => walk(c, 0));
 }
 
+
+// ---------- launchpad helpers ----------
+
+interface RawPool {
+  token: string;
+  creator: string;
+  name: string;
+  symbol: string;
+  image: string;
+  createdAt: number;
+  index: number;
+  quote: string;
+  virtualReserve: bigint;
+  quoteReserve: bigint;
+  tokenReserve: bigint;
+  creatorFeeBps: number;
+  devFees: bigint;
+  devFeesClaimed: bigint;
+  volume: bigint;
+  trades: number;
+  graduated: boolean;
+  /** where the dev fees go if redirected (for good), else null */
+  feeTo: string | null;
+  /** the STEQ DEX graduation pair, once graduated */
+  pair: RawPair | null;
+  /** supply left after the graduation burn */
+  supply: bigint;
+}
+
+interface RawPair {
+  token: string;
+  quote: string;
+  dev: string;
+  devFeeBps: number;
+  quoteReserve: bigint;
+  tokenReserve: bigint;
+  shares: bigint;
+  locked: bigint;
+  devFees: bigint;
+  devFeesClaimed: bigint;
+  volume: bigint;
+  trades: number;
+}
+
+/** Dev fees not claimed yet: the curve's plus, once graduated, the graduation pair's (same asset, one claim). */
+const unclaimedOf = (p: RawPool) => p.devFees + (p.pair?.devFees ?? 0n);
+
+/**
+ * USD prices of the launchpad's quote assets, from the launchpad's own oracle
+ * (the prices a launch uses). Testnet test assets have no real value, but their
+ * stand-in oracle mirrors mainnet prices so the testnet launchpad reads the same.
+ */
+async function quoteUsdPrices(network: NetworkName, server: unknown, cfg: unknown): Promise<Record<string, number>> {
+  const out: Record<string, number> = {};
+  await Promise.all(
+    (w.LAUNCH_QUOTES[network] as { code: string }[]).map(async (q) => {
+      const p = (await w.launchOraclePrice(server, cfg, network, q.code).catch(() => null)) as { usd: number } | null;
+      if (p && p.usd > 0) out[q.code] = p.usd;
+    }),
+  );
+  return out;
+}
+
+/** About the most `quote` a dev's first buy can spend and stay within 5% of the supply. */
+function maxFirstBuy(quoteUsd: number | undefined, feeBps: number): number | null {
+  if (!quoteUsd) return null;
+  const v = Number(w.LAUNCH_START_USD) / quoteUsd;
+  const share = Number(w.LAUNCH_MAX_FIRST_BUY_BPS) / 10_000;
+  const net = (v * share) / (1 - share);
+  return (net / (1 - feeBps / 10_000 - Number(w.LAUNCH_POOL_FEE_BPS) / 10_000)) * 0.995;
+}
+
+/** Most US dollars one launchpad buy may spend from the app while the launchpad is new (null: no limit). */
+const MAX_LAUNCH_BUY_USD: Record<NetworkName, number | null> = { mainnet: 150, testnet: null };
+
+/** Why a launch token looks like it pretends to be something else, or null. */
+function launchSpam(symbol: string, name: string, network: NetworkName): string | null {
+  const s = symbol.toUpperCase();
+  void network;
+  const known = new Set(['XLM', 'USDC', 'EURC', 'BTC', 'ETH', 'USDT', 'USDT0', 'AQUA', 'YXLM', 'PYUSD', 'SOL', 'USD', 'EUR']);
+  if (known.has(s)) return `This token uses the ticker ${s}, but it is not ${s}: it is a launchpad token anyone could create.`;
+  if (/\bsteq\b/i.test(name) || /^STEQ/.test(s)) return 'STEQ does not launch tokens of its own: this is not an official STEQ token.';
+  return null;
+}
+
+function toLaunchPool(p: RawPool, vault: string, usd: Record<string, number>, held: bigint, network: NetworkName, myShares = 0n): LaunchPool {
+  launchSymbols.set(p.token, p.symbol);
+  const code = quoteCode(p.quote);
+  launchQuoteCodes.set(p.token, code);
+  const mcapQuote = w.launchMcap(p) as number;
+  const quoteUsd = usd[code] ?? null;
+  return {
+    token: p.token,
+    creator: p.creator,
+    name: p.name,
+    symbol: p.symbol,
+    image: p.image,
+    createdAt: p.createdAt,
+    index: p.index,
+    quote: p.quote,
+    quoteCode: code,
+    quoteUsd,
+    priceQuote: w.launchPrice(p) as number,
+    mcapQuote,
+    mcapUsd: quoteUsd === null ? null : mcapQuote * quoteUsd,
+    volumeQuote: fmt(p.volume + (p.pair?.volume ?? 0n)),
+    trades: p.trades + (p.pair?.trades ?? 0),
+    creatorFeeBps: p.creatorFeeBps,
+    devFeesQuote: fmt(unclaimedOf(p)),
+    devFeesClaimedQuote: fmt(p.devFeesClaimed + (p.pair?.devFeesClaimed ?? 0n)),
+    liquidityQuote: fmt(w.launchLiquidity(p) as bigint),
+    graduated: p.graduated,
+    feeTo: p.feeTo,
+    feesToMe: p.feeTo === vault,
+    bonded: w.launchBonded(p) as number,
+    lineQuote: fmt(p.virtualReserve * (w.LAUNCH_GRAD_MULT as bigint)),
+    pair: p.pair
+      ? {
+          quoteReserve: fmt(p.pair.quoteReserve),
+          tokenReserve: fmt(p.pair.tokenReserve),
+          shares: p.pair.shares.toString(),
+          locked: p.pair.locked.toString(),
+          lockedPct: Number((p.pair.locked * 10_000n) / p.pair.shares) / 100,
+          myShares: myShares.toString(),
+          myPct: Number((myShares * 1_000_000n) / p.pair.shares) / 10_000,
+          myToken: fmt((myShares * p.pair.tokenReserve) / p.pair.shares),
+          myQuote: fmt((myShares * p.pair.quoteReserve) / p.pair.shares),
+        }
+      : null,
+    mine: p.creator === vault,
+    holding: fmt(held),
+    holdingUnits: held.toString(),
+    spam: launchSpam(p.symbol, p.name, network),
+    logo: null,
+  };
+}
+
+/**
+ * Trades of a launch token from the launchpad's events, kept per token and read
+ * on from where the last read stopped. Public RPCs keep about a week of events:
+ * older trades are not shown (`partial`).
+ */
+const launchTradeCache = new Map<string, { trades: LaunchTrade[]; last: number; partial: boolean }>();
+const LEDGER_SECONDS = 5;
+const EVENT_WINDOW = 120_000;
+async function launchTradesOf(network: NetworkName, server: unknown, cfg: unknown, lp: string, p: RawPool) {
+  const key = `${network}:${p.token}`;
+  const latest = (await (server as { getLatestLedger: () => Promise<{ sequence: number }> }).getLatestLedger()).sequence;
+  let entry = launchTradeCache.get(key);
+  if (!entry) {
+    const age = Math.max(0, Math.floor(Date.now() / 1000) - p.createdAt);
+    const start = latest - Math.ceil(age / LEDGER_SECONDS) - 60;
+    entry = { trades: [], last: Math.max(start, latest - EVENT_WINDOW) - 1, partial: start < latest - EVENT_WINDOW };
+  }
+  if (latest > entry.last) {
+    let from = entry.last + 1;
+    let fresh: { at: number; hash: string; trader: string; buy: boolean; amount: bigint; tokens: bigint; quoteReserve: bigint; tokenReserve: bigint }[] = [];
+    try {
+      fresh = await w.launchpadTrades(server, cfg, lp, p.token, { startLedger: from, endLedger: latest });
+    } catch (e) {
+      // the RPC keeps fewer ledgers than asked for: start at its oldest one
+      const m = /(\d{5,})\D+(\d{5,})/.exec(String((e as Error).message ?? e));
+      if (!m) throw e;
+      from = Number(m[1]) + 1;
+      entry.partial = true;
+      fresh = await w.launchpadTrades(server, cfg, lp, p.token, { startLedger: from, endLedger: latest });
+    }
+    const v = Number(p.virtualReserve);
+    for (const t of fresh as (typeof fresh[number] & { dex?: boolean; quote?: string | null })[]) {
+      // pair swaps count only on the graduation pair (same quote asset as the curve)
+      if (t.dex && t.quote !== p.quote) continue;
+      if (entry.trades.some((x) => x.hash === t.hash && x.buy === t.buy && x.tokens === fmt(t.tokens))) continue;
+      entry.trades.push({
+        at: t.at,
+        hash: t.hash,
+        trader: t.trader,
+        buy: t.buy,
+        amount: fmt(t.amount),
+        tokens: fmt(t.tokens),
+        priceQuote: t.dex ? Number(t.quoteReserve) / Number(t.tokenReserve) : (v + Number(t.quoteReserve)) / Number(t.tokenReserve),
+        dex: Boolean(t.dex),
+      });
+    }
+    entry.last = latest;
+    launchTradeCache.set(key, entry);
+  }
+  return entry;
+}
+
+/** On-chain logos as data: URIs. A logo can never change, so a found one is kept for good. */
+const logoCache = new Map<string, { uri: string | null; at: number }>();
+async function logosOf(network: NetworkName, server: unknown, tokens: string[], fresh = false): Promise<Record<string, string | null>> {
+  const logos = (w.LAUNCHPAD as Record<string, string | null>)[network];
+  const out: Record<string, string | null> = {};
+  if (!logos) return out;
+  const want = tokens.filter((t) => {
+    const hit = logoCache.get(`${network}:${t}`);
+    if (hit && !fresh && (hit.uri || Date.now() - hit.at < 60_000)) {
+      out[t] = hit.uri;
+      return false;
+    }
+    return true;
+  });
+  if (want.length) {
+    const got = (await w.launchLogos(server, logos, want).catch(() => ({}))) as Record<string, Uint8Array | null>;
+    for (const t of want) {
+      const b = got[t];
+      const mime = b ? (w.logoMime(b) as string | null) : null;
+      const uri = b && mime ? `data:${mime};base64,${bytesToBase64(b)}` : null;
+      logoCache.set(`${network}:${t}`, { uri, at: Date.now() });
+      out[t] = uri;
+    }
+  }
+  return out;
+}
+
+function base64ToBytes(b64: string): Uint8Array {
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+function bytesToBase64(b: Uint8Array): string {
+  let s = '';
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(s);
+}
+
+/** A logo the contract will take: a PNG, JPEG, GIF or WebP of at most LAUNCH_LOGO_MAX_BYTES. Returns it as base64. */
+function checkLogo(b64: string): string {
+  let bytes: Uint8Array;
+  try {
+    bytes = base64ToBytes(String(b64));
+  } catch {
+    throw new Error('the logo could not be read');
+  }
+  if (bytes.length > (w.LAUNCH_LOGO_MAX_BYTES as number)) throw new Error(`the logo must be at most ${(w.LAUNCH_LOGO_MAX_BYTES as number) / 1024} KB`);
+  if (!w.logoMime(bytes)) throw new Error('the logo must be a PNG, JPEG, GIF or WebP image');
+  return String(b64);
+}
+
+/**
+ * Description and links for a launch: trimmed, within the contract's limits, and links
+ * only as https:// (X and Telegram may also be given as @handle).
+ */
+function checkInfo(raw: unknown): Record<'description' | 'website' | 'x' | 'telegram' | 'other', string> {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  const text = (k: string) => String(r[k] ?? '').trim().replace(/\s+/g, ' ');
+  const description = text('description');
+  if (description.length > (w.LAUNCH_MAX_DESCRIPTION as number)) throw new Error(`the description is at most ${w.LAUNCH_MAX_DESCRIPTION} characters`);
+  const link = (k: string, label: string, handle?: (h: string) => string) => {
+    let v = text(k);
+    if (!v) return '';
+    if (handle && /^@?[A-Za-z0-9_]{2,32}$/.test(v)) v = handle(v.replace(/^@/, ''));
+    if (!/^https:\/\/[^\s<>"']+$/.test(v)) throw new Error(`${label} must be an https:// link`);
+    if (v.length > (w.LAUNCH_MAX_LINK as number)) throw new Error(`${label} is at most ${w.LAUNCH_MAX_LINK} characters`);
+    return v;
+  };
+  return {
+    description,
+    website: link('website', 'the website'),
+    x: link('x', 'the X link', (h) => `https://x.com/${h}`),
+    telegram: link('telegram', 'the Telegram link', (h) => `https://t.me/${h}`),
+    other: link('other', 'the other link'),
+  };
+}
+
+/** Two byte strings from a decoded call and from us are the same. */
+function sameBytes(got: unknown, want: Uint8Array): boolean {
+  if (!(got instanceof Uint8Array)) return want.length === 0 && (got === undefined || got === null);
+  return got.length === want.length && got.every((x, i) => x === want[i]);
+}
 
 // ---------- vault key rotation ----------
 
@@ -2293,6 +2624,409 @@ async function handle(req: Request): Promise<unknown> {
         return { contract: c, name: info[i]?.name ?? short(c), symbol: info[i]?.symbol ?? '', listed: mine.length, floor, sales: stats[i].sales, volume, known: known.has(c), spam: spamOf.get(c) ?? null };
       });
       return { market, vault, collections, listings, payTokens, total: totalAll, shown: raw.length };
+    }
+
+    case 'launchpad': {
+      const meta = await getMeta();
+      const network = meta.network;
+      const lp = (w.LAUNCHPAD as Record<string, string | null>)[network] ?? null;
+      const vault = await vaultAddress(network);
+      const { server, cfg } = await net(network);
+      const list = w.LAUNCH_QUOTES[network] as { code: string; sac: string }[];
+      const [usd, bals] = await Promise.all([
+        quoteUsdPrices(network, server, cfg),
+        w.launchBalances(server, list.map((q) => q.sac), vault).catch(() => ({})) as Promise<Record<string, bigint>>,
+      ]);
+      // the vault's XLM lives in the account-like SAC balance; read it the usual way
+      const xlmQ = list.find((q) => q.code === 'XLM');
+      if (xlmQ) bals[xlmQ.sac] = (await w.tokenBalance(server, cfg, xlmQ.sac, vault).catch(() => 0n)) as bigint;
+      const quotes = list.map((q) => ({ code: q.code, sac: q.sac, usd: usd[q.code] ?? null, balance: fmt(bals[q.sac] ?? 0n) }));
+      const base = { vault, quotes, maxBuyUsd: MAX_LAUNCH_BUY_USD[network], reserved: w.LAUNCH_RESERVED_SYMBOLS as string[], startUsd: w.LAUNCH_START_USD as number };
+      if (!lp) return { launchpad: null, ...base, pools: [], total: 0 };
+      const { items, total } = (await w.launchpadPools(server, cfg, lp)) as { items: RawPool[]; total: number };
+      const held = (await w.launchBalances(server, items.map((p) => p.token), vault).catch(() => ({}))) as Record<string, bigint>;
+      const logos = await logosOf(network, server, items.map((p) => p.token));
+      // this vault's liquidity shares in each graduation pair
+      const shares: Record<string, bigint> = {};
+      await Promise.all(
+        items.filter((p) => p.graduated).map(async (p) => {
+          shares[p.token] = ((await w.launchpadShare(server, cfg, lp, p.token, p.quote, vault).catch(() => 0n)) as bigint) ?? 0n;
+        }),
+      );
+      const pools = items.map((p) => ({ ...toLaunchPool(p, vault, usd, held[p.token] ?? 0n, network, shares[p.token] ?? 0n), logo: logos[p.token] ?? null }));
+      return { launchpad: lp, ...base, pools, total };
+    }
+
+    case 'launchDetail': {
+      const meta = await getMeta();
+      const network = meta.network;
+      const lp = (w.LAUNCHPAD as Record<string, string | null>)[network];
+      if (!lp) throw new Error('the launchpad is not deployed on this network yet');
+      const vault = await vaultAddress(network);
+      const { server, cfg } = await net(network);
+      const raw = (await w.launchpadPool(server, cfg, lp, req.token)) as RawPool | null;
+      if (!raw) throw new Error('this token was not launched on the STEQ launchpad');
+      const usd = await quoteUsdPrices(network, server, cfg);
+      const held = ((await w.launchBalances(server, [raw.token], vault).catch(() => ({}))) as Record<string, bigint>)[raw.token] ?? 0n;
+      const myShares = raw.graduated ? ((await w.launchpadShare(server, cfg, lp, raw.token, raw.quote, vault).catch(() => 0n)) as bigint) : 0n;
+      const pool = { ...toLaunchPool(raw, vault, usd, held, network, myShares), logo: (await logosOf(network, server, [raw.token]))[raw.token] ?? null };
+      const { trades, partial } = await launchTradesOf(network, server, cfg, lp, raw);
+      const start = { t: raw.createdAt, price: Number(raw.virtualReserve) / Number(w.LAUNCH_SUPPLY) };
+      const info = (await w.launchpadInfo(server, cfg, lp, raw.token).catch(() => null)) as Record<string, string> | null;
+      const devHeld = ((await w.launchBalances(server, [raw.token], raw.creator).catch(() => ({}))) as Record<string, bigint>)[raw.token] ?? 0n;
+      // what the vault can spend in this pool's quote asset
+      const qBal = pool.quoteCode === 'XLM' ? ((await w.tokenBalance(server, cfg, raw.quote, vault).catch(() => 0n)) as bigint) : (((await w.launchBalances(server, [raw.quote], vault).catch(() => ({}))) as Record<string, bigint>)[raw.quote] ?? 0n);
+      return {
+        pool,
+        info,
+        quoteBalance: fmt(qBal),
+        devHolding: fmt(devHeld),
+        devShare: Number((devHeld * 1_000_000n) / (w.LAUNCH_SUPPLY as bigint)) / 10_000,
+        trades: [...trades].reverse().slice(0, 50),
+        points: partial ? trades.map((t) => ({ t: Math.floor(t.at / 1000), price: t.priceQuote })) : [start, ...trades.map((t) => ({ t: Math.floor(t.at / 1000), price: t.priceQuote }))],
+        partial,
+      };
+    }
+
+    case 'launchSymbol': {
+      const meta = await getMeta();
+      const lp = (w.LAUNCHPAD as Record<string, string | null>)[meta.network];
+      const symbol = String(req.symbol ?? '').trim().toUpperCase();
+      if (!lp || !symbol) return { taken: null, reserved: false };
+      if ((w.LAUNCH_RESERVED_SYMBOLS as string[]).includes(symbol)) return { taken: null, reserved: true };
+      const { server, cfg } = await net(meta.network);
+      return { taken: ((await w.launchTokenOf(server, cfg, lp, symbol).catch(() => null)) as string | null) ?? null, reserved: false };
+    }
+
+    case 'launchQuote': {
+      const meta = await getMeta();
+      const lp = (w.LAUNCHPAD as Record<string, string | null>)[meta.network];
+      if (!lp) throw new Error('the launchpad is not deployed on this network yet');
+      const { server, cfg } = await net(meta.network);
+      const units = w.parseUnits(req.amount, 7) as bigint;
+      return fmt((await w.launchpadQuote(server, cfg, lp, req.side, req.token, units)) as bigint);
+    }
+
+    case 'prepareLaunch': {
+      const meta = await getMeta();
+      const network = meta.network;
+      const lp = (w.LAUNCHPAD as Record<string, string | null>)[network];
+      if (!lp) throw new Error('the launchpad is not deployed on this network yet');
+      const { courier } = await keysFor(network);
+      const vault = await vaultAddress(network);
+      const { server, cfg } = await net(network);
+      const known = w.knownAssets(cfg) as { code: string; sac: string; decimals: number }[];
+      // the launchpad's quote assets read by name in the review (testnet ones are test versions)
+      const assets = [...known, ...(w.LAUNCH_QUOTES[network] as { code: string; sac: string }[]).filter((q) => !known.some((k) => k.sac === q.sac)).map((q) => ({ code: q.code, sac: q.sac, decimals: 7 }))];
+      const capUsd = MAX_LAUNCH_BUY_USD[network];
+      const warnings: string[] = [];
+      const details: { label: string; value: string }[] = [];
+      let func: unknown;
+      let title: string;
+      let summary: string;
+      let check: (calls: Decoded[]) => boolean;
+      const slip = (bps: number) => {
+        if (!Number.isInteger(bps) || bps < 1 || bps > MAX_SLIPPAGE_BPS) throw new Error(`slippage must be between 0.01% and ${MAX_SLIPPAGE_BPS / 100}%`);
+        return BigInt(bps);
+      };
+      const usdOf = async (code: string) => ((await w.launchOraclePrice(server, cfg, network, code).catch(() => null)) as { usd: number } | null)?.usd ?? null;
+      const capCheck = (units: bigint, code: string, usd: number | null) => {
+        if (capUsd === null || usd === null) return;
+        if ((Number(units) / 1e7) * usd > capUsd) throw new Error(`the launchpad is new: one buy can spend at most $${capUsd} (about ${(capUsd / usd).toPrecision(4)} ${code}) for now`);
+      };
+      const have = async (sac: string) => (await w.tokenBalance(server, cfg, sac, vault)) as bigint;
+      if (req.action === 'launch') {
+        const q = (w.LAUNCH_QUOTES[network] as { code: string; sac: string }[]).find((x) => x.code === String(req.quote ?? 'XLM'));
+        if (!q) throw new Error('choose what the pool trades against: XLM, USDC, EURC or USDT0');
+        const qUsd = await usdOf(q.code);
+        if (!qUsd) throw new Error(`the price oracle has no fresh ${q.code} price right now, so the launch cannot start at $3,200; try again in a few minutes or pick another asset`);
+        const name = String(req.name ?? '').trim().replace(/\s+/g, ' ');
+        const symbol = String(req.symbol ?? '').trim().toUpperCase();
+        if (!name || name.length > 32) throw new Error('give the token a name of 1 to 32 characters');
+        if (!/^[A-Z0-9]{1,12}$/.test(symbol)) throw new Error('the symbol is 1 to 12 letters A-Z or digits');
+        if ((w.LAUNCH_RESERVED_SYMBOLS as string[]).includes(symbol)) throw new Error(`${symbol} is the symbol of a real asset: the launchpad does not allow it`);
+        const taken = (await w.launchTokenOf(server, cfg, lp, symbol)) as string | null;
+        if (taken) throw new Error(`a token with the symbol ${symbol} was already launched (${short(taken)}); every symbol can be launched once`);
+        const feeBps = Number(req.feeBps);
+        if (!Number.isInteger(feeBps) || feeBps < 0 || feeBps > w.LAUNCH_MAX_CREATOR_FEE_BPS) throw new Error('the dev fee is 0% to 1%');
+        const firstBuy = req.firstBuy && Number(req.firstBuy) > 0 ? (w.parseUnits(req.firstBuy, 7) as bigint) : 0n;
+        capCheck(firstBuy, q.code, qUsd);
+        const qHave = await have(q.sac);
+        if (firstBuy > qHave) throw new Error(`your vault has ${fmt(qHave)} ${q.code}`);
+        // the first buy runs on a fresh pool: its result follows from the oracle price the
+        // launch will read (a tick of the price can move it a little, hence 1% room)
+        const virtual = BigInt(Math.floor(((w.LAUNCH_START_USD as number) / qUsd) * 1e7));
+        const creatorFee = (firstBuy * BigInt(feeBps)) / 10_000n; // booked for the dev (you), claimable later
+        const net_ = firstBuy - creatorFee - (firstBuy * BigInt(w.LAUNCH_POOL_FEE_BPS)) / 10_000n;
+        const out = firstBuy > 0n ? ((w.LAUNCH_SUPPLY as bigint) * net_) / (virtual + net_) : 0n;
+        if (out * 10_000n > (w.LAUNCH_SUPPLY as bigint) * (w.LAUNCH_MAX_FIRST_BUY_BPS as bigint)) {
+          throw new Error(`your first buy can take at most 5% of the supply: about ${maxFirstBuy(qUsd, feeBps)!.toPrecision(4)} ${q.code} with a ${(feeBps / 100).toFixed(2)}% dev fee`);
+        }
+        const minOut = (out * 99n) / 100n;
+        const logo = req.logo ? base64ToBytes(checkLogo(req.logo)) : new Uint8Array(0);
+        const info = checkInfo(req.info);
+        const salt = crypto.getRandomValues(new Uint8Array(32));
+        func = w.launchpadCalls.launch(lp, { vault, name, symbol, quote: q.sac, feeBps, logo, info, salt, firstBuy, minOut });
+        check = (calls) => {
+          if (calls.length !== 1) return false;
+          const c = calls[0];
+          if (c.contract !== lp || c.fn !== 'launch' || c.args.length !== 10) return false;
+          if (String(c.args[0]) !== vault || String(c.args[1]) !== name || String(c.args[2]) !== symbol || String(c.args[3]) !== q.sac || Number(c.args[4]) !== feeBps) return false;
+          if (!sameBytes(c.args[5], logo) || BigInt(c.args[8] as bigint) !== firstBuy || BigInt(c.args[9] as bigint) !== minOut) return false;
+          const gotInfo = (c.args[6] ?? {}) as Record<string, unknown>;
+          if ((Object.keys(info) as (keyof typeof info)[]).some((k) => String(gotInfo[k] ?? '') !== info[k])) return false;
+          if (firstBuy === 0n) return c.subs.length === 0;
+          const pay = { contract: q.sac, fn: 'transfer', args: [vault, lp, firstBuy] };
+          return matchesExpectedCalls([{ ...c, args: [] }], [{ contract: lp, fn: 'launch', args: [], subs: [pay] }]);
+        };
+        title = `Launch ${symbol}`;
+        summary = `Launched ${symbol} (${q.code} pool)${firstBuy > 0n ? ` and bought with ${fmt(firstBuy)} ${q.code}` : ''}`;
+        details.push(
+          { label: 'Token', value: `${name} (${symbol})` },
+          { label: 'Supply', value: '1,000,000,000, fixed: no mint, no admin' },
+          { label: 'Pool trades against', value: q.code },
+          { label: 'Starting market value', value: `$3,200 (about ${fmt(virtual)} ${q.code} of virtual liquidity at $${qUsd.toPrecision(5)})` },
+          { label: 'Your dev fee', value: `${(feeBps / 100).toFixed(2)}% of every trade, in ${q.code}, claimable by you, fixed forever` },
+          { label: 'Pool fee', value: '0.3%, stays in the pool' },
+        );
+        if (firstBuy > 0n) details.push({ label: 'Your first buy', value: `${fmt(firstBuy)} ${q.code} → about ${fmt(out)} ${symbol} (at least ${fmt(minOut)})` });
+        if (logo.length) details.push({ label: 'Logo', value: `${(logo.length / 1024).toFixed(1)} KB image, stored on chain, never replaceable` });
+        if (info.description) details.push({ label: 'Description', value: info.description });
+        for (const [k, label] of [['website', 'Website'], ['x', 'X'], ['telegram', 'Telegram'], ['other', 'Other link']] as const) if (info[k]) details.push({ label, value: info[k] });
+        warnings.push(`The pool is locked: nobody, you included, can withdraw its liquidity. Anyone can trade the token. Once it holds about ${fmt(virtual * (w.LAUNCH_GRAD_MULT as bigint))} ${q.code} of real liquidity it graduates to the STEQ DEX, where that liquidity stays locked forever and anyone can add more.`);
+      } else if (req.action === 'buy' || req.action === 'sell') {
+        const raw = (await w.launchpadPool(server, cfg, lp, req.token)) as RawPool | null;
+        if (!raw) throw new Error('this token was not launched on the STEQ launchpad');
+        launchSymbols.set(raw.token, raw.symbol);
+        const qc = quoteCode(raw.quote);
+        launchQuoteCodes.set(raw.token, qc);
+        const bps = slip(req.slippageBps);
+        const units = w.parseUnits(req.amount, 7) as bigint;
+        const feeBps = BigInt(raw.creatorFeeBps);
+        const spam = launchSpam(raw.symbol, raw.name, network);
+        if (spam) warnings.push(spam);
+        if (req.action === 'buy') {
+          capCheck(units, qc, await usdOf(qc));
+          const qHave = await have(raw.quote);
+          if (units > qHave) throw new Error(`your vault has ${fmt(qHave)} ${qc}`);
+          const q = (await w.launchpadQuote(server, cfg, lp, 'buy', raw.token, units)) as bigint;
+          // the buy that reaches the graduation line is cut there; the rest stays in the vault
+          const used = raw.graduated ? units : ((await w.launchpadQuoteUsed(server, cfg, lp, raw.token, units)) as bigint);
+          const minOut = (q * (10_000n - bps)) / 10_000n;
+          const fee = (used * feeBps) / 10_000n;
+          func = w.launchpadCalls.buy(lp, { vault, token: raw.token, amount: units, minOut });
+          const expected = [{ contract: lp, fn: 'buy', args: [vault, raw.token, units, minOut], subs: [{ contract: raw.quote, fn: 'transfer', args: [vault, lp, used] }] }];
+          if (used < units) {
+            warnings.push(`This buy graduates ${raw.symbol} to the STEQ DEX. Only ${fmt(used)} ${qc} is needed to reach the line, so only that is spent; the other ${fmt(units - used)} ${qc} stays in your vault.`);
+          }
+          if (raw.graduated) details.push({ label: 'Where', value: `STEQ DEX ${raw.symbol}/${qc} pair (graduated)` });
+          check = (calls) => matchesExpectedCalls(calls, expected);
+          title = `Buy ${raw.symbol}`;
+          summary = `Bought ${raw.symbol} with ${fmt(units)} ${qc}`;
+          details.push(
+            { label: 'You pay', value: `${fmt(used)} ${qc}` },
+            { label: 'You receive (expected)', value: `${fmt(q)} ${raw.symbol}` },
+            { label: 'Minimum', value: `${fmt(minOut)} ${raw.symbol} at ${(Number(bps) / 100).toFixed(2)}% slippage` },
+            { label: 'Fees', value: `0.3% pool${feeBps > 0n ? ` + ${(Number(feeBps) / 100).toFixed(2)}% dev (${fmt(fee)} ${qc})` : ''}` },
+          );
+        } else {
+          const tHave = ((await w.launchBalances(server, [raw.token], vault)) as Record<string, bigint>)[raw.token] ?? 0n;
+          if (units > tHave) throw new Error(`your vault has ${fmt(tHave)} ${raw.symbol}`);
+          const q = (await w.launchpadQuote(server, cfg, lp, 'sell', raw.token, units)) as bigint;
+          const minOut = (q * (10_000n - bps)) / 10_000n;
+          func = w.launchpadCalls.sell(lp, { vault, token: raw.token, amount: units, minOut });
+          const expected = [{ contract: lp, fn: 'sell', args: [vault, raw.token, units, minOut], subs: [{ contract: raw.token, fn: 'transfer', args: [vault, lp, units] }] }];
+          check = (calls) => matchesExpectedCalls(calls, expected);
+          if (raw.graduated) details.push({ label: 'Where', value: `STEQ DEX ${raw.symbol}/${qc} pair (graduated)` });
+          title = `Sell ${raw.symbol}`;
+          summary = `Sold ${fmt(units)} ${raw.symbol}`;
+          details.push(
+            { label: 'You sell', value: `${fmt(units)} ${raw.symbol}` },
+            { label: 'You receive (expected)', value: `${fmt(q)} ${qc}` },
+            { label: 'Minimum', value: `${fmt(minOut)} ${qc} at ${(Number(bps) / 100).toFixed(2)}% slippage` },
+            { label: 'Fees', value: `0.3% pool${feeBps > 0n ? ` + ${(Number(feeBps) / 100).toFixed(2)}% dev` : ''}` },
+          );
+        }
+      } else if (req.action === 'send') {
+        const raw = (await w.launchpadPool(server, cfg, lp, req.token)) as RawPool | null;
+        if (!raw) throw new Error('this token was not launched on the STEQ launchpad');
+        launchSymbols.set(raw.token, raw.symbol);
+        const to = String(req.to ?? '').trim();
+        if (!StrKey.isValidEd25519PublicKey(to) && !StrKey.isValidContract(to)) throw new Error('not a valid Stellar address (G... or C...)');
+        if (to === vault) throw new Error('that is your own vault');
+        if (to === lp) throw new Error('to sell, use Sell: tokens sent to the launchpad contract are lost');
+        const units = w.parseUnits(req.amount, 7) as bigint;
+        const have = ((await w.launchBalances(server, [raw.token], vault)) as Record<string, bigint>)[raw.token] ?? 0n;
+        if (units > have) throw new Error(`your vault has ${fmt(have)} ${raw.symbol}`);
+        func = w.launchTokenTransferCall(raw.token, { vault, to, units });
+        const expected = [{ contract: raw.token, fn: 'transfer', args: [vault, to, units] }];
+        check = (calls) => matchesExpectedCalls(calls, expected);
+        title = `Send ${raw.symbol}`;
+        summary = `Sent ${fmt(units)} ${raw.symbol} to ${to}`;
+        details.push({ label: 'Amount', value: `${fmt(units)} ${raw.symbol}` }, { label: 'To', value: to }, { label: 'Token contract', value: raw.token });
+        const meta2 = await getMeta();
+        const contact = meta2.contacts.find((c) => c.address === to);
+        if (contact) details.push({ label: 'Contact', value: contact.name });
+        if (to === courier.publicKey()) warnings.push('This is your courier: its tokens are not protected by ML-DSA-87.');
+        else if (!contact && !meta2.sentTo[network].includes(to)) warnings.push('You have never sent to this address. Check the first and last characters.');
+        const cache = await readIncoming(network, vault);
+        const twin = knownAddresses(meta2, network, cache, [vault, courier.publicKey()]).find((k) => lookalike(k, to));
+        if (twin) warnings.unshift(`Danger: this address starts and ends like ${short(twin)}, an address you used before, but it is a different address. This is how address-poisoning scams work.`);
+      } else if (req.action === 'claim') {
+        const raw = (await w.launchpadPool(server, cfg, lp, req.token)) as RawPool | null;
+        if (!raw) throw new Error('this token was not launched on the STEQ launchpad');
+        // before a redirect only the dev claims; after it anyone may (the money only goes to the chosen wallet)
+        if (!raw.feeTo && raw.creator !== vault) throw new Error('only the dev of this token can claim its dev fees');
+        const owed = unclaimedOf(raw);
+        if (owed <= 0n) throw new Error('there are no dev fees to claim yet');
+        launchSymbols.set(raw.token, raw.symbol);
+        launchQuoteCodes.set(raw.token, quoteCode(raw.quote));
+        func = w.launchpadCalls.claim(lp, { token: raw.token });
+        // after a redirect nobody signs: the contract pays only the chosen wallet
+        const expected = raw.feeTo ? [] : [{ contract: lp, fn: 'claim', args: [raw.token] }];
+        check = (calls) => matchesExpectedCalls(calls, expected);
+        title = `Claim ${raw.symbol} dev fees`;
+        const cq = quoteCode(raw.quote);
+        const toMe = !raw.feeTo || raw.feeTo === vault;
+        summary = toMe ? `Claimed ${fmt(owed)} ${cq} of ${raw.symbol} dev fees` : `Claimed ${fmt(owed)} ${cq} of ${raw.symbol} dev fees to ${short(raw.feeTo!)}`;
+        details.push(
+          toMe ? { label: 'You receive', value: `${fmt(owed)} ${cq}, into your vault` } : { label: 'Paid to', value: `${fmt(owed)} ${cq} to ${raw.feeTo} (the fees were redirected there for good)` },
+          { label: 'Claimed before', value: `${fmt(raw.devFeesClaimed + (raw.pair?.devFeesClaimed ?? 0n))} ${cq}` },
+        );
+        if (raw.feeTo) details.push({ label: 'Signature', value: 'none needed: the launchpad can only pay the chosen wallet. Your courier pays the network fee.' });
+        if (raw.graduated) details.push({ label: 'Includes', value: `the STEQ DEX ${raw.symbol}/${cq} pair's dev fees` });
+      } else if (req.action === 'redirectFees') {
+        const raw = (await w.launchpadPool(server, cfg, lp, req.token)) as RawPool | null;
+        if (!raw) throw new Error('this token was not launched on the STEQ launchpad');
+        if (raw.creator !== vault) throw new Error('only the dev of this token can redirect its dev fees');
+        if (raw.feeTo) throw new Error(`the dev fees of ${raw.symbol} already go to ${short(raw.feeTo)}; that can only be set once`);
+        const to = String(req.to ?? '').trim();
+        if (!StrKey.isValidEd25519PublicKey(to) && !StrKey.isValidContract(to)) throw new Error('enter a Stellar address: G... or C...');
+        if (to === lp || to === vault || to === raw.token) throw new Error('choose another wallet: not the launchpad, the token or your own vault');
+        const cq = quoteCode(raw.quote);
+        // the wallet must be able to receive the quote asset, or every future claim would fail
+        const cannot = (await w.canReceive(server, cfg, raw.quote, to)) as string | null;
+        if (cannot) throw new Error(`${short(to)} cannot receive ${cq}: ${cannot}`);
+        launchSymbols.set(raw.token, raw.symbol);
+        launchQuoteCodes.set(raw.token, cq);
+        func = w.launchpadCalls.redirectFees(lp, { token: raw.token, to });
+        const expected = [{ contract: lp, fn: 'redirect_fees', args: [raw.token, to] }];
+        check = (calls) => matchesExpectedCalls(calls, expected);
+        title = `Redirect ${raw.symbol} dev fees`;
+        summary = `${raw.symbol} dev fees now go to ${short(to)}, for good`;
+        details.push(
+          { label: 'Dev fees go to', value: to },
+          { label: 'Includes', value: `the ${fmt(unclaimedOf(raw))} ${cq} not claimed yet, and every fee from now on (curve and STEQ DEX)` },
+          { label: 'You stay', value: `the dev of ${raw.symbol}` },
+        );
+        warnings.push(`This is permanent: it can be done only once and never changed back, not even to your own vault. Check the address carefully.`);
+      } else if (req.action === 'addLiquidity' || req.action === 'removeLiquidity') {
+        const raw = (await w.launchpadPool(server, cfg, lp, req.token)) as RawPool | null;
+        if (!raw) throw new Error('this token was not launched on the STEQ launchpad');
+        if (!raw.graduated || !raw.pair) throw new Error(`${raw.symbol} has not graduated to the STEQ DEX yet: liquidity opens at graduation`);
+        launchSymbols.set(raw.token, raw.symbol);
+        const qc = quoteCode(raw.quote);
+        launchQuoteCodes.set(raw.token, qc);
+        const pr = raw.pair;
+        const bps = slip(req.slippageBps);
+        if (req.action === 'addLiquidity') {
+          const maxToken = w.parseUnits(req.amount, 7) as bigint;
+          if (maxToken <= 0n) throw new Error('enter how many tokens to add');
+          const tHave = ((await w.launchBalances(server, [raw.token], vault)) as Record<string, bigint>)[raw.token] ?? 0n;
+          if (maxToken > tHave) throw new Error(`your vault has ${fmt(tHave)} ${raw.symbol}`);
+          // the quote it needs at the pair's ratio now, with room for the price to move by the slippage
+          const needed = (w.launchAddLiquidity(pr, maxToken, 2n ** 120n) as { quote: bigint }).quote;
+          const qHave = await have(raw.quote);
+          const maxQuote = (needed * (10_000n + bps)) / 10_000n;
+          if (needed > qHave) throw new Error(`adding ${fmt(maxToken)} ${raw.symbol} needs about ${fmt(needed)} ${qc}; your vault has ${fmt(qHave)} ${qc}`);
+          const cappedMax = maxQuote > qHave ? qHave : maxQuote;
+          const plan = w.launchAddLiquidity(pr, maxToken, cappedMax) as { token: bigint; quote: bigint; shares: bigint };
+          if (plan.shares <= 0n) throw new Error('that is too little to add');
+          const minShares = (plan.shares * (10_000n - bps)) / 10_000n;
+          capCheck(plan.quote * 2n, qc, await usdOf(qc));
+          func = w.launchpadCalls.addLiquidity(lp, { vault, token: raw.token, quote: raw.quote, maxToken, maxQuote: cappedMax, minShares });
+          check = (calls) => {
+            if (calls.length !== 1) return false;
+            const c = calls[0];
+            if (c.contract !== lp || c.fn !== 'add_liquidity' || c.args.length !== 6) return false;
+            if (String(c.args[0]) !== vault || String(c.args[1]) !== raw.token || String(c.args[2]) !== raw.quote) return false;
+            if (BigInt(c.args[3] as bigint) !== maxToken || BigInt(c.args[4] as bigint) !== cappedMax || BigInt(c.args[5] as bigint) !== minShares) return false;
+            if (c.subs.length !== 2) return false;
+            // exactly two payments from the vault to the launchpad, within the limits signed above
+            const [a, b] = c.subs;
+            const ok = (s: Decoded, contract: string, max: bigint) =>
+              s.contract === contract && s.fn === 'transfer' && s.subs.length === 0 && String(s.args[0]) === vault && String(s.args[1]) === lp && BigInt(s.args[2] as bigint) > 0n && BigInt(s.args[2] as bigint) <= max;
+            return ok(a, raw.token, maxToken) && ok(b, raw.quote, cappedMax);
+          };
+          title = `Add liquidity: ${raw.symbol}/${qc}`;
+          summary = `Added ${fmt(plan.token)} ${raw.symbol} + ${fmt(plan.quote)} ${qc} to the STEQ DEX`;
+          details.push(
+            { label: 'You add', value: `${fmt(plan.token)} ${raw.symbol} + about ${fmt(plan.quote)} ${qc} (at most ${fmt(cappedMax)})` },
+            { label: 'Your new share', value: `${((Number(plan.shares) / Number(pr.shares + plan.shares)) * 100).toPrecision(3)}% of the pair` },
+            { label: 'You earn', value: 'your share of the 0.3% pool fee on every trade, kept in the pair' },
+          );
+          warnings.push('You can take your own share out at any time. The price can move while you are in the pair, so what you take out can differ from what you put in.');
+        } else {
+          const myShares = (await w.launchpadShare(server, cfg, lp, raw.token, raw.quote, vault)) as bigint;
+          if (myShares <= 0n) throw new Error('you have no liquidity in this pair');
+          const pct = Number(req.percent);
+          if (!Number.isInteger(pct) || pct < 1 || pct > 100) throw new Error('choose how much to take out: 1% to 100%');
+          const shares = pct === 100 ? myShares : (myShares * BigInt(pct)) / 100n;
+          if (shares <= 0n) throw new Error('that is too little to take out');
+          const out = w.launchRemoveLiquidity(pr, shares) as { token: bigint; quote: bigint };
+          const minToken = (out.token * (10_000n - bps)) / 10_000n;
+          const minQuote = (out.quote * (10_000n - bps)) / 10_000n;
+          func = w.launchpadCalls.removeLiquidity(lp, { vault, token: raw.token, quote: raw.quote, shares, minToken, minQuote });
+          const expected = [{ contract: lp, fn: 'remove_liquidity', args: [vault, raw.token, raw.quote, shares, minToken, minQuote] }];
+          check = (calls) => matchesExpectedCalls(calls, expected);
+          title = `Remove liquidity: ${raw.symbol}/${qc}`;
+          summary = `Took ${fmt(out.token)} ${raw.symbol} + ${fmt(out.quote)} ${qc} out of the STEQ DEX`;
+          details.push(
+            { label: 'You take out', value: `${pct}% of your share` },
+            { label: 'You receive (about)', value: `${fmt(out.token)} ${raw.symbol} + ${fmt(out.quote)} ${qc}` },
+            { label: 'Minimum', value: `${fmt(minToken)} ${raw.symbol} + ${fmt(minQuote)} ${qc} at ${(Number(bps) / 100).toFixed(2)}% slippage` },
+          );
+        }
+      } else if (req.action === 'logo') {
+        const raw = (await w.launchpadPool(server, cfg, lp, req.token)) as RawPool | null;
+        if (!raw) throw new Error('this token was not launched on the STEQ launchpad');
+        if (raw.creator !== vault) throw new Error('only the dev can set the logo');
+        if ((await logosOf(network, server, [raw.token], true))[raw.token]) throw new Error('this token already has its logo; it can never be replaced');
+        const bytes = base64ToBytes(checkLogo(req.logo));
+        func = w.launchLogoCall(lp, raw.token, bytes);
+        check = (calls) => calls.length === 1 && calls[0].contract === lp && calls[0].fn === 'set_logo' && calls[0].subs.length === 0 && String(calls[0].args[0]) === raw.token && sameBytes(calls[0].args[1], bytes);
+        title = `Logo for ${raw.symbol}`;
+        summary = `Set the ${raw.symbol} logo`;
+        details.push({ label: 'Image', value: `${(bytes.length / 1024).toFixed(1)} KB, stored on chain` });
+        warnings.push('The logo can be written once. It can never be changed or replaced, by you or anyone.');
+      } else {
+        throw new Error('unknown launchpad action');
+      }
+      const prep = await w.prepareDappCall(server, cfg, { courierPub: courier.publicKey(), vault, func });
+      if (!check(prep.calls as Decoded[])) throw new Error('the launchpad call asked your vault to authorize something other than this trade. STEQ refused to sign it.');
+      const id = crypto.randomUUID();
+      pending.set(id, { kind: 'launch', summary, ttlMs: ['buy', 'sell', 'addLiquidity', 'removeLiquidity'].includes(req.action) ? SWAP_TTL_MS : SEND_TTL_MS, network, vault, to: lp, code: 'XLM', amount: '0', hostFnXdr: prep.hostFnXdr, authXdr: prep.authXdr, createdAt: Date.now(), maxFee: prep.feeStroops as bigint });
+      const lines = prettyCalls(prep.calls as Decoded[], assets, vault, null, courier.publicKey());
+      if (network === 'mainnet') warnings.push('Launchpad tokens are not checked by anyone: they can lose all their value. Only use small amounts.');
+      return { id, title, details, calls: lines, feeXlm: fmt(prep.feeStroops as bigint), warnings: withFeeWarning(warnings, prep.feeStroops as bigint) };
+    }
+
+    case 'confirmLaunch': {
+      const p = pending.get(req.id);
+      pending.delete(req.id);
+      if (!p || p.kind !== 'launch' || Date.now() - p.createdAt > p.ttlMs) throw new Error('this preview expired, review it again');
+      const meta = await getMeta();
+      if (meta.network !== p.network) throw new Error('the network changed, review it again');
+      const { courier, vk } = await keysFor(p.network);
+      const { server, cfg } = await net(p.network);
+      const { hash } = await keepOnFeeUp<{ hash: string }>(req.id, p, () => w.sendPreparedVaultTx(server, cfg, { courier, vault: p.vault, mlDsaSecret: vk.secretKey, hostFnXdr: p.hostFnXdr, authXdr: p.authXdr, maxFee: approvedFee(p.maxFee, req) }));
+      await pushHistory(p.network, { at: Date.now(), kind: 'send', hash, summary: p.summary, ok: true });
+      const sentTo = /^Sent .* to ([GC][A-Z2-7]{55})$/.exec(p.summary)?.[1];
+      if (sentTo) {
+        const fresh = await getMeta();
+        if (!fresh.sentTo[p.network].includes(sentTo)) await setMeta({ sentTo: { ...fresh.sentTo, [p.network]: [...fresh.sentTo[p.network], sentTo] } });
+      }
+      return hash;
     }
 
     case 'nftTokenUri': {

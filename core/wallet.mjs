@@ -1159,10 +1159,39 @@ export async function oraclePrices(server, cfg, codes) {
   return out;
 }
 
+// STEQ launchpad errors (numbered from 101 so they never clash with a token's own)
+const LAUNCHPAD_ERRORS = {
+  101: 'this token was not launched on the STEQ launchpad',
+  102: 'enter an amount greater than zero',
+  103: 'the dev fee is at most 1%',
+  104: 'the price moved beyond your slippage limit, get a new quote',
+  107: 'the pool cannot pay that much; try a smaller amount',
+  108: 'the logo is too large',
+  109: 'the logo must be a PNG, JPEG, GIF or WebP image',
+  110: 'this token already has its logo; it can never be replaced',
+  111: 'the description or a link is too long',
+  112: 'there are no dev fees to claim yet',
+  113: 'the symbol must be 1 to 12 letters A-Z or digits, and not the symbol of a real asset (XLM, USDC, BTC...)',
+  114: 'a token with this symbol was already launched; every symbol can be launched once',
+  115: 'your first buy can take at most 5% of the supply; buy less',
+  116: 'this asset cannot be used as a quote asset',
+  117: 'the price oracle has no fresh price right now; try again in a few minutes',
+  118: 'this token has not graduated to the STEQ DEX yet',
+  119: 'this pair already exists on the STEQ DEX; add liquidity to it instead',
+  120: 'there is no STEQ DEX pair for this token and asset',
+  121: 'too little liquidity; add more',
+  122: 'you do not hold that many liquidity shares',
+  123: 'choose another wallet: not the launchpad, the token or the dev itself',
+  124: 'the dev fees of this token were already redirected; that can only be done once',
+};
+
 function simulationError(sim) {
   const raw = String(sim.error ?? 'simulation failed');
+  const lp = /Error\(Contract, #(1(0[1-9]|1[0-9]|2[0-4]))\)/.exec(raw);
+  if (lp && LAUNCHPAD_ERRORS[lp[1]]) return LAUNCHPAD_ERRORS[lp[1]];
   if (raw.includes('balance is not sufficient') || raw.includes('#10')) return 'not enough balance in the vault';
-  if (raw.includes('trustline')) return 'the recipient cannot receive this token (no trustline)';
+  // SAC error #13: the receiving account has no trustline for the asset (or does not exist yet)
+  if (raw.includes('trustline') || /Error\(Contract, #13\)/.test(raw)) return 'the receiving wallet cannot receive this asset: it has no trustline for it, or the account does not exist yet';
   if (raw.includes('InsufficientOutputAmount') || raw.includes('#507') || raw.includes('Error(Contract, #2')) {
     return 'the price moved beyond your slippage limit, get a new quote';
   }
@@ -1443,4 +1472,491 @@ export function directoryRegisterCall(cfg, vault) {
   const dir = DIRECTORY[cfg.name];
   if (!dir) return null;
   return nftCall(dir, 'register', [Address.fromString(vault).toScVal()]);
+}
+
+// ---------- launchpad (contracts/launchpad) ----------
+
+/**
+ * STEQ launchpad: anyone can launch a fixed-supply token (1,000,000,000, no admin,
+ * no mint) that trades on its own pool in the launchpad contract, against the quote
+ * asset the dev picks (XLM, USDC, EURC or USDT0). The pool is a
+ * constant-product curve with a virtual reserve worth $3,200 at launch, liquidity is locked
+ * forever, a 0.3% pool fee stays in the pool and the dev (who launched it) may take
+ * 0% to 1%, fixed at launch.
+ * Launches and trades from a vault are authorized with ML-DSA-87.
+ */
+export const LAUNCHPAD = {
+  testnet: 'CBABWCK6QHI7EKXZ7E64IPCAWUZW7XMBHYVUDW3FC2VEJUFIDJO4JT2V',
+  mainnet: 'CB3NZHYFSDHB7NBXFVNQLU52SEQB222GSFX4ZY62HJWKCRT4E3N4M2TD',
+};
+/**
+ * The price oracle the launchpad reads at each launch to start every token at $3,200:
+ * Reflector on mainnet; on testnet a stand-in (contracts/test-oracle) with mainnet prices.
+ */
+export const LAUNCH_ORACLE = {
+  testnet: 'CBR4P7HGGLJPIW3BGGGZTOLFO234Y2WFC2FBWACDIOYPEHF26JJIRZU6',
+  mainnet: 'CAFJZQWSED6YAWZU3GWRTOCNPPCGBN32L7QV43XX5LZLFTK6JLN34DLN',
+};
+/**
+ * Assets a launch can trade against: { code, oracle (Reflector symbol), sac }.
+ * Mainnet: XLM, Circle USDC, Circle EURC and USDT0.
+ * Testnet: XLM and test versions from scripts/setup-launch-testnet.mjs.
+ */
+export const LAUNCH_QUOTES = {
+  testnet: [
+    { code: 'XLM', oracle: 'XLM', sac: 'CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC' },
+    { code: 'USDC', oracle: 'USDC', sac: 'CBXTF6ISHSHJIYXXRXRCI43HPBFCR2ZKHZCV6VADRY5FDI27HM4UFGRO' },
+    { code: 'EURC', oracle: 'EURC', sac: 'CCXCV7O3G55ZWBG7DW6XOJMOWJ7ECHACIME6E6KDNCQHICVLJC3IFTFI' },
+    { code: 'USDT0', oracle: 'USDT', sac: 'CCCRJB7HLT5OAAEYUJ4VJWBG6QWB2DVOTXUS427B4CYKKRK3D77LN4AK' },
+  ],
+  mainnet: [
+    { code: 'XLM', oracle: 'XLM', sac: 'CAS3J7GYLGXMF6TDJBBYYSE3HQ6BBSMLNUQ34T6TZMYMW2EVH34XOWMA' },
+    { code: 'USDC', oracle: 'USDC', sac: 'CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75' },
+    // Circle EURC: EURC-GDHU6WRG4IEQXM5NZ4BMPKOXHW76MZM4Y2IEMFDVXBSDP6SJY4ITNPP2
+    { code: 'EURC', oracle: 'EURC', sac: 'CDTKPWPLOURQA2SGTKTUQOWRCBZEORB4BWBOMJ3D3ZTQQSGE5F6JBQLV' },
+    { code: 'USDT0', oracle: 'USDT', sac: 'CBSJZEIO5C7KC2SF3MKSNXXJSW5G3VTNBX4ATMKUI3B2MR4JKM4R26YF' },
+  ],
+};
+/** Every launch starts at this market value in US dollars. */
+export const LAUNCH_START_USD = 3_200;
+export const LAUNCH_SUPPLY = 1_000_000_000n * 10_000_000n;
+export const LAUNCH_POOL_FEE_BPS = 30;
+export const LAUNCH_MAX_CREATOR_FEE_BPS = 100;
+// Pools read per simulation: each pool reads two ledger entries.
+const LAUNCH_PAGE = 20;
+
+const toPool = (p) => ({
+  token: String(p.token),
+  creator: String(p.dev),
+  name: String(p.name),
+  symbol: String(p.symbol),
+  image: '',
+  createdAt: Number(p.created_at),
+  index: Number(p.index),
+  quote: String(p.quote),
+  virtualReserve: BigInt(p.virtual_reserve),
+  quoteReserve: BigInt(p.quote_reserve),
+  tokenReserve: BigInt(p.token_reserve),
+  creatorFeeBps: Number(p.dev_fee_bps),
+  devFees: BigInt(p.dev_fees ?? 0),
+  devFeesClaimed: BigInt(p.dev_fees_claimed ?? 0),
+  volume: BigInt(p.volume),
+  trades: Number(p.trades),
+  graduated: Boolean(p.graduated),
+  // where the dev fees go if the dev redirected them (for good); null: to the dev
+  feeTo: p.fee_to ? String(p.fee_to) : null,
+  // filled in by launchpadPools / launchpadPool once graduated: the STEQ DEX pair and the supply left after the burn
+  pair: null,
+  supply: LAUNCH_SUPPLY,
+});
+
+/** A token graduates once its curve holds this many times its virtual reserve in real quote. */
+export const LAUNCH_GRAD_MULT = 3n;
+
+const toPair = (p) => ({
+  token: String(p.token),
+  quote: String(p.quote),
+  dev: String(p.dev),
+  devFeeBps: Number(p.dev_fee_bps),
+  quoteReserve: BigInt(p.quote_reserve),
+  tokenReserve: BigInt(p.token_reserve),
+  shares: BigInt(p.shares),
+  locked: BigInt(p.locked),
+  devFees: BigInt(p.dev_fees),
+  devFeesClaimed: BigInt(p.dev_fees_claimed),
+  volume: BigInt(p.volume),
+  trades: Number(p.trades),
+  createdAt: Number(p.created_at),
+});
+
+/** Price of one whole token in the pool's quote asset: the curve's, or the graduation pair's. */
+export function launchPrice(pool) {
+  if (pool.graduated && pool.pair) return Number(pool.pair.quoteReserve) / Number(pool.pair.tokenReserve);
+  return Number(BigInt(pool.virtualReserve) + BigInt(pool.quoteReserve)) / Number(pool.tokenReserve);
+}
+
+/** Market value of the supply in the pool's quote asset (after graduation the burned tokens are gone). */
+export function launchMcap(pool) {
+  return (launchPrice(pool) * Number(pool.supply ?? LAUNCH_SUPPLY)) / 1e7;
+}
+
+/** How far the curve is to graduation, 0 to 1 (1 once graduated). */
+export function launchBonded(pool) {
+  if (pool.graduated) return 1;
+  const line = BigInt(pool.virtualReserve) * LAUNCH_GRAD_MULT;
+  return line > 0n ? Math.min(1, Number(BigInt(pool.quoteReserve)) / Number(line)) : 0;
+}
+
+/** Real liquidity in a pool, in its quote asset: the curve's real quote, or the pair's quote reserve. */
+export function launchLiquidity(pool) {
+  return pool.graduated && pool.pair ? pool.pair.quoteReserve : BigInt(pool.quoteReserve);
+}
+
+/** Fills in the graduation pair and remaining supply of graduated pools. */
+async function withPairs(server, cfg, launchpad, pools) {
+  for (const p of pools) {
+    if (!p.graduated) continue;
+    const pr = await readCall(server, cfg, launchpad, 'pair', [Address.fromString(p.token).toScVal(), Address.fromString(p.quote).toScVal()]);
+    if (pr) p.pair = toPair(pr);
+    const sup = await readCall(server, cfg, p.token, 'total_supply');
+    if (sup !== undefined) p.supply = BigInt(sup);
+  }
+  return pools;
+}
+
+/**
+ * Whether `to` can receive the asset of Stellar Asset Contract `sac` right now: a contract (C...)
+ * always can; an account (G...) must exist and, for a classic asset other than XLM, hold a
+ * trustline to it. Returns null if it can, or the reason it cannot.
+ */
+export async function canReceive(server, cfg, sac, to) {
+  if (StrKey.isValidContract(to)) return null;
+  if (!StrKey.isValidEd25519PublicKey(to)) return 'not a valid Stellar address';
+  try {
+    await server.getAccount(to);
+  } catch {
+    return 'this account does not exist yet';
+  }
+  const name = await readCall(server, cfg, sac, 'name');
+  if (name === undefined) return 'could not read the asset, try again';
+  const n = String(name);
+  if (n === 'native' || !n.includes(':')) return null; // XLM, or a contract token: no trustline needed
+  const [code, issuer] = n.split(':');
+  try {
+    await server.getTrustline(to, new Asset(code, issuer));
+    return null;
+  } catch {
+    return `this account has no ${code} trustline, so it cannot receive ${code}`;
+  }
+}
+
+/** Every STEQ DEX pair of a token, the graduation pair first. Empty before graduation. */
+export async function launchpadPairs(server, cfg, launchpad, token) {
+  const v = await readCall(server, cfg, launchpad, 'pairs_of', [Address.fromString(token).toScVal()]);
+  if (v === undefined) throw new Error('could not read the STEQ DEX pairs, try again');
+  return v.map(toPair);
+}
+
+/** Liquidity shares `owner` holds in a pair. */
+export async function launchpadShare(server, cfg, launchpad, token, quote, owner) {
+  const v = await readCall(server, cfg, launchpad, 'share', [Address.fromString(token).toScVal(), Address.fromString(quote).toScVal(), Address.fromString(owner).toScVal()]);
+  return v === undefined ? 0n : BigInt(v);
+}
+
+/** What a swap on a pair would pay right now, after fees. */
+export async function launchpadSwapQuote(server, cfg, launchpad, { token, quote, buy, amount }) {
+  const v = await readCall(server, cfg, launchpad, 'quote_swap', [
+    Address.fromString(token).toScVal(),
+    Address.fromString(quote).toScVal(),
+    xdr.ScVal.scvBool(Boolean(buy)),
+    nativeToScVal(BigInt(amount), { type: 'i128' }),
+  ]);
+  if (v === undefined) throw new Error('could not get a quote, try again');
+  return BigInt(v);
+}
+
+/** The part of `amount` a buy would use: all of it, except the buy that reaches the graduation line. */
+export async function launchpadQuoteUsed(server, cfg, launchpad, token, amount) {
+  const v = await readCall(server, cfg, launchpad, 'quote_used', [Address.fromString(token).toScVal(), nativeToScVal(BigInt(amount), { type: 'i128' })]);
+  if (v === undefined) throw new Error('could not get a quote, try again');
+  return BigInt(v);
+}
+
+/**
+ * Adding liquidity at a pair's ratio (as the contract does it): from at most `maxToken` and
+ * `maxQuote`, the amounts taken and the shares made.
+ */
+export function launchAddLiquidity(pair, maxToken, maxQuote) {
+  const rT = pair.tokenReserve;
+  const rQ = pair.quoteReserve;
+  const S = pair.shares;
+  maxToken = BigInt(maxToken);
+  maxQuote = BigInt(maxQuote);
+  if (maxToken <= 0n || maxQuote <= 0n || rT <= 0n || rQ <= 0n) return { token: 0n, quote: 0n, shares: 0n };
+  const qNeed = (maxToken * rQ + rT - 1n) / rT;
+  let t, q;
+  if (qNeed <= maxQuote) {
+    t = maxToken;
+    q = qNeed;
+  } else {
+    const tNeed = (maxQuote * rT + rQ - 1n) / rQ;
+    t = tNeed < maxToken ? tNeed : maxToken;
+    q = maxQuote;
+  }
+  const a = (t * S) / rT;
+  const b = (q * S) / rQ;
+  return { token: t, quote: q, shares: a < b ? a : b };
+}
+
+/** What taking `shares` out of a pair pays: { token, quote }. */
+export function launchRemoveLiquidity(pair, shares) {
+  shares = BigInt(shares);
+  if (pair.shares <= 0n) return { token: 0n, quote: 0n };
+  return { token: (shares * pair.tokenReserve) / pair.shares, quote: (shares * pair.quoteReserve) / pair.shares };
+}
+
+/** The quote asset entry ({ code, oracle, sac }) for a contract address on a network. */
+export function launchQuoteOf(network, sac) {
+  return (LAUNCH_QUOTES[network] ?? []).find((q) => q.sac === sac) ?? null;
+}
+
+/** USD price of a quote asset from the launchpad's own oracle (the price a launch would use), or null. */
+export async function launchOraclePrice(server, cfg, network, code) {
+  const q = (LAUNCH_QUOTES[network] ?? []).find((x) => x.code === code);
+  const oracle = LAUNCH_ORACLE[network];
+  if (!q || !oracle) return null;
+  const dec = await readCall(server, cfg, oracle, 'decimals');
+  const d = await readCall(server, cfg, oracle, 'lastprice', [xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('Other'), xdr.ScVal.scvSymbol(q.oracle)])]);
+  if (!d || dec === undefined) return null;
+  return { usd: Number(d.price) / 10 ** Number(dec), at: Number(d.timestamp) };
+}
+
+/** Every pool, newest last: { items, total, partial }. */
+export async function launchpadPools(server, cfg, launchpad, { max = 500 } = {}) {
+  const count = await readCall(server, cfg, launchpad, 'count');
+  if (count === undefined) throw new Error('could not read the launchpad, try again');
+  const total = Number(count);
+  const items = [];
+  let partial = false;
+  for (let start = 0; start < Math.min(total, max); start += LAUNCH_PAGE) {
+    const page = await readCall(server, cfg, launchpad, 'pools', [xdr.ScVal.scvU32(start), xdr.ScVal.scvU32(LAUNCH_PAGE)]);
+    if (page === undefined) {
+      partial = true;
+      continue;
+    }
+    for (const p of page) items.push(toPool(p));
+  }
+  await withPairs(server, cfg, launchpad, items);
+  return { items, total, partial };
+}
+
+/** One pool, or null if the token was not launched here. */
+export async function launchpadPool(server, cfg, launchpad, token) {
+  const p = await readCall(server, cfg, launchpad, 'pool', [Address.fromString(token).toScVal()]);
+  if (!p) return null;
+  return (await withPairs(server, cfg, launchpad, [toPool(p)]))[0];
+}
+
+/** What a buy (XLM in, stroops) or sell (tokens in, units) would return right now. */
+export async function launchpadQuote(server, cfg, launchpad, side, token, amount) {
+  const v = await readCall(server, cfg, launchpad, side === 'buy' ? 'quote_buy' : 'quote_sell', [
+    Address.fromString(token).toScVal(),
+    nativeToScVal(BigInt(amount), { type: 'i128' }),
+  ]);
+  if (v === undefined) throw new Error('could not get a quote, try again');
+  return BigInt(v);
+}
+
+/** Balances of many launch tokens (or asset contracts) for one holder, in one ledger read. */
+export async function launchBalances(server, tokens, holder) {
+  const keys = tokens.map((t) =>
+    xdr.LedgerKey.contractData(
+      new xdr.LedgerKeyContractData({
+        contract: Address.fromString(t).toScAddress(),
+        key: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('Balance'), Address.fromString(holder).toScVal()]),
+        durability: xdr.ContractDataDurability.persistent,
+      }),
+    ),
+  );
+  const found = new Map();
+  for (let i = 0; i < keys.length; i += 100) {
+    const res = await server.getLedgerEntries(...keys.slice(i, i + 100));
+    for (const e of res.entries ?? []) found.set(e.key.toXdr('base64'), e.val);
+  }
+  const out = {};
+  tokens.forEach((t, i) => {
+    const val = found.get(keys[i].toXdr('base64'));
+    // launch tokens store a bare i128; Stellar Asset Contracts store { amount, authorized, clawback }
+    const v = val ? scValToNative(val.contractData.val) : 0n;
+    out[t] = BigInt(typeof v === 'object' && v !== null && 'amount' in v ? v.amount : v);
+  });
+  return out;
+}
+
+export const LAUNCH_INFO_FIELDS = ['description', 'website', 'x', 'telegram', 'other'];
+export const LAUNCH_MAX_DESCRIPTION = 280;
+export const LAUNCH_MAX_LINK = 120;
+/** The dev's first buy may take at most 5% of the supply. */
+export const LAUNCH_MAX_FIRST_BUY_BPS = 500n;
+/** Symbols the launchpad refuses, so no launch can pose as a real asset (same list as the contract). */
+export const LAUNCH_RESERVED_SYMBOLS = ['XLM', 'USDC', 'EURC', 'USDT', 'BTC', 'ETH', 'SOL', 'AQUA', 'YXLM', 'PYUSD', 'USD', 'EUR'];
+
+/** Host function for sending a launch token from the vault: transfer(vault, to, units). */
+export function launchTokenTransferCall(token, { vault, to, units }) {
+  return nftCall(token, 'transfer', [Address.fromString(vault).toScVal(), Address.fromString(to).toScVal(), nativeToScVal(BigInt(units), { type: 'i128' })]);
+}
+
+/** The token already launched with `symbol`, or null. Every symbol can be launched once. */
+export async function launchTokenOf(server, cfg, launchpad, symbol) {
+  const v = await readCall(server, cfg, launchpad, 'token_of', [nativeToScVal(String(symbol), { type: 'string' })]);
+  return v ? String(v) : null;
+}
+
+/** The launchpad's Info struct as an ScVal (a map with its fields in key order). */
+export function launchInfoScVal(info = {}) {
+  const keys = [...LAUNCH_INFO_FIELDS].sort();
+  return xdr.ScVal.scvMap(keys.map((k) => new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol(k), val: nativeToScVal(String(info[k] ?? ''), { type: 'string' }) })));
+}
+
+/** The description and links a dev wrote at launch, or null. */
+export async function launchpadInfo(server, cfg, launchpad, token) {
+  const v = await readCall(server, cfg, launchpad, 'info', [Address.fromString(token).toScVal()]);
+  if (!v) return null;
+  return Object.fromEntries(LAUNCH_INFO_FIELDS.map((k) => [k, String(v[k] ?? '')]));
+}
+
+/** Host functions for the launchpad calls a vault makes. */
+export const launchpadCalls = {
+  launch: (lp, { vault, name, symbol, quote, feeBps, logo, info, salt, firstBuy, minOut }) =>
+    nftCall(lp, 'launch', [
+      Address.fromString(vault).toScVal(),
+      nativeToScVal(String(name), { type: 'string' }),
+      nativeToScVal(String(symbol), { type: 'string' }),
+      Address.fromString(quote).toScVal(),
+      xdr.ScVal.scvU32(feeBps),
+      nativeToScVal(logo ?? new Uint8Array(0), { type: 'bytes' }),
+      launchInfoScVal(info),
+      nativeToScVal(salt, { type: 'bytes' }),
+      nativeToScVal(BigInt(firstBuy), { type: 'i128' }),
+      nativeToScVal(BigInt(minOut), { type: 'i128' }),
+    ]),
+  buy: (lp, { vault, token, amount, minOut }) =>
+    nftCall(lp, 'buy', [Address.fromString(vault).toScVal(), Address.fromString(token).toScVal(), nativeToScVal(BigInt(amount), { type: 'i128' }), nativeToScVal(BigInt(minOut), { type: 'i128' })]),
+  claim: (lp, { token }) => nftCall(lp, 'claim', [Address.fromString(token).toScVal()]),
+  // sends all of the token's dev fees to `to` from now on, for good (once only; the dev stays the dev)
+  redirectFees: (lp, { token, to }) => nftCall(lp, 'redirect_fees', [Address.fromString(token).toScVal(), Address.fromString(to).toScVal()]),
+  sell: (lp, { vault, token, amount, minOut }) =>
+    nftCall(lp, 'sell', [Address.fromString(vault).toScVal(), Address.fromString(token).toScVal(), nativeToScVal(BigInt(amount), { type: 'i128' }), nativeToScVal(BigInt(minOut), { type: 'i128' })]),
+  // ---- STEQ DEX ----
+  swap: (lp, { vault, token, quote, buy, amount, minOut }) =>
+    nftCall(lp, 'swap', [
+      Address.fromString(vault).toScVal(),
+      Address.fromString(token).toScVal(),
+      Address.fromString(quote).toScVal(),
+      xdr.ScVal.scvBool(Boolean(buy)),
+      nativeToScVal(BigInt(amount), { type: 'i128' }),
+      nativeToScVal(BigInt(minOut), { type: 'i128' }),
+    ]),
+  addLiquidity: (lp, { vault, token, quote, maxToken, maxQuote, minShares }) =>
+    nftCall(lp, 'add_liquidity', [
+      Address.fromString(vault).toScVal(),
+      Address.fromString(token).toScVal(),
+      Address.fromString(quote).toScVal(),
+      nativeToScVal(BigInt(maxToken), { type: 'i128' }),
+      nativeToScVal(BigInt(maxQuote), { type: 'i128' }),
+      nativeToScVal(BigInt(minShares), { type: 'i128' }),
+    ]),
+  removeLiquidity: (lp, { vault, token, quote, shares, minToken, minQuote }) =>
+    nftCall(lp, 'remove_liquidity', [
+      Address.fromString(vault).toScVal(),
+      Address.fromString(token).toScVal(),
+      Address.fromString(quote).toScVal(),
+      nativeToScVal(BigInt(shares), { type: 'i128' }),
+      nativeToScVal(BigInt(minToken), { type: 'i128' }),
+      nativeToScVal(BigInt(minQuote), { type: 'i128' }),
+    ]),
+  createPair: (lp, { vault, token, quote, tokenAmount, quoteAmount }) =>
+    nftCall(lp, 'create_pair', [
+      Address.fromString(vault).toScVal(),
+      Address.fromString(token).toScVal(),
+      Address.fromString(quote).toScVal(),
+      nativeToScVal(BigInt(tokenAmount), { type: 'i128' }),
+      nativeToScVal(BigInt(quoteAmount), { type: 'i128' }),
+    ]),
+  claimPair: (lp, { token, quote }) => nftCall(lp, 'claim_pair', [Address.fromString(token).toScVal(), Address.fromString(quote).toScVal()]),
+};
+
+/**
+ * Trades of one token between two ledgers, from the launchpad's `trade` events:
+ * [{ ledger, at, hash, trader, buy, amount, tokens, creatorFee, quoteReserve, tokenReserve }] (amounts in the pool's quote asset).
+ */
+export async function launchpadTrades(server, cfg, launchpad, token, { startLedger, endLedger }) {
+  const filters = [
+    {
+      type: 'contract',
+      contractIds: [launchpad],
+      topics: [[xdr.ScVal.scvSymbol('trade').toXDR('base64'), Address.fromString(token).toScVal().toXDR('base64'), '*']],
+    },
+    {
+      type: 'contract',
+      contractIds: [launchpad],
+      topics: [[xdr.ScVal.scvSymbol('swap').toXDR('base64'), Address.fromString(token).toScVal().toXDR('base64'), '*']],
+    },
+  ];
+  const out = [];
+  for (let from = startLedger; from <= endLedger; from += EVENTS_CHUNK) {
+    const end = Math.min(from + EVENTS_CHUNK - 1, endLedger);
+    let cursor;
+    for (let page = 0; page < 10; page++) {
+      const res = cursor ? await server.getEvents({ filters, cursor, limit: 100 }) : await server.getEvents({ startLedger: from, endLedger: end + 1, filters, limit: 100 });
+      for (const ev of res.events ?? []) {
+        if (ev.ledger > end) continue;
+        try {
+          const v = scValToNative(ev.value);
+          out.push({
+            ledger: ev.ledger,
+            at: Date.parse(ev.ledgerClosedAt),
+            hash: ev.txHash,
+            trader: String(scValToNative(ev.topic[2])),
+            buy: Boolean(v.buy),
+            amount: BigInt(v.amount),
+            tokens: BigInt(v.tokens),
+            creatorFee: BigInt(v.dev_fee),
+            quoteReserve: BigInt(v.quote_reserve),
+            tokenReserve: BigInt(v.token_reserve),
+            // swap events are trades on a STEQ DEX pair (price = quoteReserve / tokenReserve, no virtual reserve)
+            dex: String(scValToNative(ev.topic[0])) === 'swap',
+            quote: v.quote ? String(v.quote) : null,
+          });
+        } catch {
+          // an event we cannot decode is skipped, never guessed
+        }
+      }
+      if (!res.events || res.events.length < 100) break;
+      cursor = res.cursor;
+    }
+  }
+  return out.sort((a, b) => a.ledger - b.ledger);
+}
+
+// ---------- launch logos (stored by the launchpad) ----------
+
+export const LAUNCH_LOGO_MAX_BYTES = 8_192;
+
+/** Host function for launchpad.set_logo(token, image): a token launched without a logo, by its dev, once. */
+export function launchLogoCall(lp, token, image) {
+  return nftCall(lp, 'set_logo', [Address.fromString(token).toScVal(), nativeToScVal(image, { type: 'bytes' })]);
+}
+
+/** Logos of many tokens in one ledger read: { token: Uint8Array | null }. Expired logos read as null. */
+export async function launchLogos(server, lp, tokens) {
+  const keys = tokens.map((t) =>
+    xdr.LedgerKey.contractData(
+      new xdr.LedgerKeyContractData({
+        contract: Address.fromString(lp).toScAddress(),
+        key: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('Logo'), Address.fromString(t).toScVal()]),
+        durability: xdr.ContractDataDurability.persistent,
+      }),
+    ),
+  );
+  const found = new Map();
+  for (let i = 0; i < keys.length; i += 100) {
+    const res = await server.getLedgerEntries(...keys.slice(i, i + 100));
+    for (const e of res.entries ?? []) found.set(e.key.toXdr('base64'), e.val);
+  }
+  const out = {};
+  tokens.forEach((t, i) => {
+    const val = found.get(keys[i].toXdr('base64'));
+    out[t] = val ? new Uint8Array(scValToNative(val.contractData.val)) : null;
+  });
+  return out;
+}
+
+/** The image type from its first bytes, for a data: URI, or null if it is not one we show. */
+export function logoMime(b) {
+  if (b.length > 3 && b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return 'image/png';
+  if (b.length > 2 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b.length > 2 && b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return 'image/gif';
+  if (b.length > 11 && b[0] === 0x52 && b[1] === 0x49 && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return 'image/webp';
+  return null;
 }

@@ -133,7 +133,17 @@ export function newTx(account, cfg) {
 export async function sendAndWait(server, tx) {
   const sent = await server.sendTransaction(tx);
   if (sent.status === 'ERROR' || sent.status === 'TRY_AGAIN_LATER') {
-    throw new Error(`send failed (${sent.status}): ${sent.errorResult?.toXDR('base64') ?? ''}`);
+    // the one rejection a user can fix themselves: the fee payer is out of XLM
+    let code = '';
+    try {
+      // older SDKs expose result() and switch(); newer ones plain fields ({ type })
+      const res = typeof sent.errorResult?.result === 'function' ? sent.errorResult.result() : sent.errorResult?.result;
+      code = String((typeof res?.switch === 'function' ? res.switch().name : res?.type) ?? '');
+    } catch {
+      code = '';
+    }
+    if (code === 'txInsufficientBalance' || code === 'tx_insufficient_balance') throw new Error('the courier (your fee payer) does not have enough XLM for this network fee; send a little XLM to the courier and try again');
+    throw new Error(`send failed (${sent.status}${code ? `, ${code}` : ''}): ${sent.errorResult?.toXDR('base64') ?? ''}`);
   }
   const result = await server.pollTransaction(sent.hash, { attempts: 30, sleepStrategy: () => 1000 });
   if (result.status !== 'SUCCESS') {

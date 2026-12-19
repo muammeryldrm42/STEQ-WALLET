@@ -1,0 +1,34 @@
+{
+  "network": "testnet",
+  "at": "2026-12-19T18:12:02.541Z",
+  "token_wasm_hash": "781c261fa2433f8c7fa440f108ffeac83a467093e15a5d37cdd102e9fd88ec25",
+  "launchpad_wasm_hash": "280027b8a16ea4ab58697b3b95d29ee0caa7c439cf445b3f771ec1d10bb4df88",
+  "oracle": "CBR4P7HGGLJPIW3BGGGZTOLFO234Y2WFC2FBWACDIOYPEHF26JJIRZU6",
+  "quotes": [
+    {
+      "code": "XLM",
+      "oracle": "XLM",
+      "sac": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC"
+    },
+    {
+      "code": "USDC",
+      "oracle": "USDC",
+      "sac": "CBXTF6ISHSHJIYXXRXRCI43HPBFCR2ZKHZCV6VADRY5FDI27HM4UFGRO"
+    },
+    {
+      "code": "EURC",
+      "oracle": "EURC",
+      "sac": "CCXCV7O3G55ZWBG7DW6XOJMOWJ7ECHACIME6E6KDNCQHICVLJC3IFTFI"
+    },
+    {
+      "code": "USDT0",
+      "oracle": "USDT",
+      "sac": "CCCRJB7HLT5OAAEYUJ4VJWBG6QWB2DVOTXUS427B4CYKKRK3D77LN4AK"
+    }
+  ],
+  "tx": {
+    "upload_launchpad": "bdeafca31c8469eb67b4c4edab297c8681ad54ebb52d58f942135cd0fec96d4e",
+    "create": "0de0fdbdff489ec854a47eb0a6a5a3fd3e8d59e8b155c5370cd98c430f480add"
+  },
+  "contract": "CBABWCK6QHI7EKXZ7E64IPCAWUZW7XMBHYVUDW3FC2VEJUFIDJO4JT2V"
+}

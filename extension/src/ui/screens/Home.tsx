@@ -12,12 +12,14 @@ import { Activity, Assets, Security } from './Tabs';
 import { TokenDetail } from './TokenDetail';
 import { Nfts } from './Nfts';
 import { Market, MarketTeaser } from './Market';
+import { LaunchHoldings, Launchpad, LaunchTeaser } from './Launchpad';
 
 type Tab = 'assets' | 'nfts' | 'activity' | 'security';
+type Page = 'wallet' | 'market' | 'launchpad';
 
 async function openFullPage(hash = '') {
   const url = chrome.runtime.getURL('desktop.html');
-  const contexts = await chrome.runtime.getContexts({ contextTypes: [chrome.runtime.ContextType.TAB], documentUrls: [url, `${url}#market`] });
+  const contexts = await chrome.runtime.getContexts({ contextTypes: [chrome.runtime.ContextType.TAB], documentUrls: [url, `${url}#market`, `${url}#launchpad`] });
   const existing = contexts.find((c) => c.tabId !== undefined && c.tabId >= 0);
   if (existing) {
     await chrome.tabs.update(existing.tabId, hash ? { active: true, url: url + hash } : { active: true });
@@ -170,13 +172,14 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
   const [refreshKey, setRefreshKey] = useState(0);
   const [accountsOpen, setAccountsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [page, setPageState] = useState<'wallet' | 'market'>(() => (wide && location.hash === '#market' ? 'market' : 'wallet'));
-  const setPage = (p: 'wallet' | 'market') => {
+  const pageOf = (h: string): Page => (h === '#market' ? 'market' : h === '#launchpad' ? 'launchpad' : 'wallet');
+  const [page, setPageState] = useState<Page>(() => (wide ? pageOf(location.hash) : 'wallet'));
+  const setPage = (p: Page) => {
     setPageState(p);
-    history.replaceState(null, '', p === 'market' ? '#market' : location.pathname);
+    history.replaceState(null, '', p === 'wallet' ? location.pathname : `#${p}`);
   };
   useEffect(() => {
-    const onHash = () => wide && setPageState(location.hash === '#market' ? 'market' : 'wallet');
+    const onHash = () => wide && setPageState(pageOf(location.hash));
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, [wide]);
@@ -438,7 +441,13 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
         ))}
       </div>
       <div className="pt-2">
-        {tab === 'assets' && <Assets overview={overview} network={state.network} vaultOnly={vaultOnly} onOpen={setDetail} />}
+        {tab === 'assets' && (
+          <div className="flex flex-col gap-4">
+            <Assets overview={overview} network={state.network} vaultOnly={vaultOnly} onOpen={setDetail} />
+            <LaunchHoldings network={state.network} onOpen={() => (wide ? setPage('launchpad') : void openFullPage('#launchpad'))} />
+            <LaunchTeaser onOpenFull={() => (wide ? setPage('launchpad') : void openFullPage('#launchpad'))} />
+          </div>
+        )}
         {tab === 'nfts' && (
           <div className="flex flex-col gap-4">
             <MarketTeaser onOpenFull={() => (wide ? setPage('market') : void openFullPage('#market'))} />
@@ -503,6 +512,7 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
         [
           ['wallet', 'Wallet'],
           ['market', 'NFT Marketplace'],
+          ['launchpad', 'Launchpad'],
         ] as const
       ).map(([k, label]) => (
         <button
@@ -518,6 +528,20 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
       ))}
     </div>
   );
+
+  if (wide && page === 'launchpad') {
+    return (
+      <div className="min-h-screen">
+        {header}
+        {pageNav}
+        <main className="mx-auto max-w-[1200px] px-8 py-7">
+          <Launchpad explorer={state.explorer} network={state.network} />
+        </main>
+        {accountsModal}
+        {settingsModal}
+      </div>
+    );
+  }
 
   if (wide && page === 'market') {
     return (

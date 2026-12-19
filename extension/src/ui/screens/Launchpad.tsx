@@ -3,7 +3,7 @@ import { call, type LaunchAction, type LaunchData, type LaunchDetail, type Launc
 import { amountText, Button, Card, ErrorNote, Field, inputClass, short, ShieldBadge, Spinner, TxLink, usd, WarnNote } from '../components';
 import { resolve } from './Nfts';
 
-type View = { kind: 'explore' } | { kind: 'create' } | { kind: 'mine' } | { kind: 'pools' } | { kind: 'token'; token: string };
+type View = { kind: 'explore' } | { kind: 'create' } | { kind: 'mine' } | { kind: 'dev' } | { kind: 'pools' } | { kind: 'token'; token: string };
 type Sort = 'new' | 'bonded' | 'mcap' | 'volume';
 
 const qText = (n: number, code: string) => `${n.toLocaleString('en-US', { maximumSignificantDigits: n >= 100 ? undefined : 4, maximumFractionDigits: n >= 100 ? 0 : undefined })} ${code}`;
@@ -177,6 +177,7 @@ export function Launchpad({ explorer, network }: { explorer: string; network: st
   const [data, setData] = useState<LaunchData | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<View>({ kind: 'explore' });
+  const [poolTab, setPoolTab] = useState<'all' | 'mine'>('all');
   const [sort, setSort] = useState<Sort>('new');
   const [q, setQ] = useState('');
   const [showSpam, setShowSpam] = useState(false);
@@ -228,7 +229,11 @@ export function Launchpad({ explorer, network }: { explorer: string; network: st
           : (b.quoteUsd ?? 0) * Number(b.volumeQuote) - (a.quoteUsd ?? 0) * Number(a.volumeQuote),
   );
   const dexPools = data.pools.filter((p) => p.graduated && p.pair);
-  const mine = data.pools.filter((p) => p.mine || Number(p.holdingUnits) > 0);
+  // pairs this vault added liquidity to
+  const myPositions = dexPools.filter((p) => Number(p.pair!.myShares) > 0);
+  // tokens this vault holds, and tokens this vault launched (its dev tokens)
+  const mine = data.pools.filter((p) => Number(p.holdingUnits) > 0);
+  const devTokens = data.pools.filter((p) => p.mine).sort((a, b) => b.index - a.index);
   const spamCount = data.pools.filter((p) => p.spam).length;
   const done = () => {
     void load();
@@ -242,6 +247,7 @@ export function Launchpad({ explorer, network }: { explorer: string; network: st
             ['explore', 'Explore'],
             ['create', 'Launch a token'],
             ['mine', 'Your tokens'],
+            ['dev', 'Dev tokens'],
             ['pools', 'STEQ DEX pools'],
           ] as const
         ).map(([k, label]) => (
@@ -317,13 +323,46 @@ export function Launchpad({ explorer, network }: { explorer: string; network: st
 
       {view.kind === 'mine' && (
         <section className="flex flex-col gap-3">
-          <h2 className="font-display text-xl font-semibold">Tokens you launched or hold</h2>
+          <h2 className="font-display text-xl font-semibold">Tokens you hold</h2>
           {mine.length === 0 ? (
-            <Card className="p-8 text-center text-[13.5px] text-mute">Nothing here yet.</Card>
+            <Card className="p-8 text-center text-[13.5px] text-mute">You do not hold any launchpad tokens yet.</Card>
           ) : (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {mine.map((p) => (
                 <PoolCard key={p.token} pool={p} onOpen={() => setView({ kind: 'token', token: p.token })} />
+              ))}
+            </div>
+          )}
+        </section>
+      )}
+
+      {view.kind === 'dev' && (
+        <section className="flex flex-col gap-3">
+          <div className="flex flex-col gap-1">
+            <h2 className="font-display text-xl font-semibold">Tokens you launched</h2>
+            <p className="text-[13px] text-soft">You are the dev of these tokens. Open one to claim its dev fees or redirect them.</p>
+          </div>
+          {devTokens.length === 0 ? (
+            <Card className="flex flex-col items-center gap-3 p-8 text-center text-[13.5px] text-mute">
+              You have not launched a token yet.
+              <Button variant="secondary" onClick={() => setView({ kind: 'create' })}>
+                Launch a token
+              </Button>
+            </Card>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {devTokens.map((p) => (
+                <div key={p.token} className="flex flex-col gap-1.5">
+                  <PoolCard pool={p} onOpen={() => setView({ kind: 'token', token: p.token })} />
+                  <div className="flex justify-between px-1 text-[12px]">
+                    <span className="text-mute">
+                      Dev fee {(p.creatorFeeBps / 100).toFixed(2)}%{p.feeTo ? ` · redirected to ${short(p.feeTo)}` : ''}
+                    </span>
+                    <span className={Number(p.devFeesQuote) > 0 ? 'font-semibold text-good' : 'text-mute'}>
+                      {Number(p.devFeesQuote) > 0 ? `${amountText(p.devFeesQuote)} ${p.quoteCode} to claim` : 'nothing to claim'}
+                    </span>
+                  </div>
+                </div>
               ))}
             </div>
           )}
@@ -339,7 +378,71 @@ export function Launchpad({ explorer, network }: { explorer: string; network: st
               stays in the pool, so liquidity providers earn it.
             </p>
           </div>
-          {dexPools.length === 0 ? (
+          <div className="flex gap-1 self-start rounded-xl bg-bg p-1">
+            {(
+              [
+                ['all', 'All pools'],
+                ['mine', `Your liquidity${myPositions.length ? ` (${myPositions.length})` : ''}`],
+              ] as const
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setPoolTab(k)}
+                className={`rounded-lg px-3.5 py-1.5 text-[13px] font-semibold ${poolTab === k ? 'bg-card2 text-ink' : 'text-mute hover:text-ink'}`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {poolTab === 'mine' ? (
+            myPositions.length === 0 ? (
+              <Card className="p-8 text-center text-[13.5px] text-mute">
+                You have no liquidity in a STEQ DEX pool yet. Open a graduated token and use its Liquidity panel to add some.
+              </Card>
+            ) : (
+              <Card className="overflow-x-auto p-0">
+                <table className="w-full text-[13px]">
+                  <thead className="text-left text-[11.5px] text-mute">
+                    <tr>
+                      <th className="px-4 py-2.5 font-normal">Pair</th>
+                      <th className="font-normal">Your share</th>
+                      <th className="font-normal">Your position</th>
+                      <th className="font-normal">Value</th>
+                      <th className="px-4 text-right font-normal" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {myPositions.map((p) => {
+                      const pr = p.pair!;
+                      // the token half valued at the pair price, so the position is worth twice its quote half
+                      const valueQuote = Number(pr.myQuote) * 2;
+                      return (
+                        <tr key={p.token} className="cursor-pointer border-t border-line hover:bg-card2/40" onClick={() => setView({ kind: 'token', token: p.token })}>
+                          <td className="px-4 py-2.5">
+                            <span className="flex items-center gap-2.5">
+                              <TokenAvatar pool={p} size={28} />
+                              <span className="font-semibold">
+                                {p.symbol}/{p.quoteCode}
+                              </span>
+                            </span>
+                          </td>
+                          <td>{pr.myPct.toLocaleString('en-US', { maximumSignificantDigits: 3 })}%</td>
+                          <td>
+                            {amountText(pr.myToken)} {p.symbol} + {amountText(pr.myQuote)} {p.quoteCode}
+                          </td>
+                          <td>{p.quoteUsd ? usdCompact(valueQuote * p.quoteUsd) : qText(valueQuote, p.quoteCode)}</td>
+                          <td className="px-4 text-right">
+                            <span className="text-[12.5px] font-semibold text-accent">Manage →</span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </Card>
+            )
+          ) : dexPools.length === 0 ? (
             <Card className="p-8 text-center text-[13.5px] text-mute">No token has graduated yet. Tokens graduate once their curve holds three times its starting liquidity.</Card>
           ) : (
             <Card className="overflow-x-auto p-0">
@@ -382,7 +485,7 @@ export function Launchpad({ explorer, network }: { explorer: string; network: st
         </section>
       )}
 
-      {view.kind === 'create' && <CreateForm data={data} explorer={explorer} onDone={() => (done(), setView({ kind: 'mine' }))} />}
+      {view.kind === 'create' && <CreateForm data={data} explorer={explorer} onDone={() => (done(), setView({ kind: 'dev' }))} />}
 
       {view.kind === 'token' && <TokenPage token={view.token} data={data} explorer={explorer} onBack={() => (done(), setView({ kind: 'explore' }))} onChanged={done} />}
     </div>

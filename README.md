@@ -1,12 +1,12 @@
 # STEQ Wallet
 
-[![build](https://github.com/muammeryldrm42/STEQ-WALLET/actions/workflows/build.yml/badge.svg)](https://github.com/muammeryldrm42/STEQ-WALLET/actions/workflows/build.yml) ![contract tests](https://img.shields.io/badge/contract_tests-48_passing-2ea44f) ![js tests](https://img.shields.io/badge/js_tests-23_passing-2ea44f) ![license](https://img.shields.io/badge/license-MIT-blue)
+[![build](https://github.com/muammeryldrm42/STEQ-WALLET/actions/workflows/build.yml/badge.svg)](https://github.com/muammeryldrm42/STEQ-WALLET/actions/workflows/build.yml) ![contract tests](https://img.shields.io/badge/contract_tests-80_passing-2ea44f) ![js tests](https://img.shields.io/badge/js_tests-23_passing-2ea44f) ![license](https://img.shields.io/badge/license-MIT-blue)
 
 **A post-quantum Stellar wallet for Chrome.** Your funds live in a Soroban smart account (the *vault*) that only moves when it sees an **ML-DSA-87** signature (NIST FIPS 204), verified on chain with the ML-DSA-87 host function that Protocol 30 added (NIST security level 5).
 
 🏆 Built for Stellar Hacks: Full Orbit.
 
-🔐 ML-DSA-87 vault · 🔑 change the vault key without moving funds · 🔁 bring your Freighter wallet · 🔄 swaps on 4 AMMs · 🎨 NFTs with on-chain art · 🛒 NFT marketplace with no fees · 🔌 SEP-43 dApp connection · 🚀 live on mainnet
+🔐 ML-DSA-87 vault · 🔑 change the vault key without moving funds · 🔁 bring your Freighter wallet · 🔄 swaps on 4 AMMs · 🎨 NFTs with on-chain art · 🛒 NFT marketplace with no fees · 🪙 token launchpad and STEQ DEX · 🔌 SEP-43 dApp connection · 🚀 live on mainnet
 
 🧩 **Install:** [Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn) · 🌐 **Website:** [steqwallet.vercel.app](https://steqwallet.vercel.app) · 🧪 **dApp demo:** [steqwallet.vercel.app/demo](https://steqwallet.vercel.app/demo)
 
@@ -253,6 +253,64 @@ The full page view has an **NFT Marketplace** tab (the side panel's NFTs tab lin
 On testnet the same run is [`11f3d712…1913`](https://stellar.expert/explorer/testnet/tx/11f3d712b4a397360d243710536b17d962d447c3c5034fb069a67ac087ff1913) (list), [`c79d9ef1…8406`](https://stellar.expert/explorer/testnet/tx/c79d9ef147668a7d2b1fbfc37bf2d09a1d2cd15d51e5af0c9d7a128c5e6a8406) (buy) and [`e8c69643…f8c0`](https://stellar.expert/explorer/testnet/tx/e8c696438d11a13fd3e7c244bd7acf9008a13eef1ae67fd1e5be438acf41f8c0) (cancel), and the extension itself was driven in Chrome: it bought a STEQ Genesis listed by another vault for 2 XLM and listed one of its own for 3 XLM from the Sell tab. A few STEQ Genesis listings are left open on the testnet marketplace so it can be tried.
 
 The first version of this contract (mainnet `CCAUW2WX…4V43`, records in `deployments/marketplace-v1/`) kept a single index capped at 300 active listings, which junk listings could have filled. It was replaced while it held no open listing (only the test run above, listed and cancelled).
+
+## 🪙 Launchpad and STEQ DEX
+
+The full page view has a **Launchpad** tab: anyone can launch a token in one transaction, trade it on a bonding curve, and once it is popular enough it moves into its own pool on the **STEQ DEX**, where anyone can provide liquidity. Both run in one contract, [`contracts/launchpad`](contracts/launchpad/src/lib.rs) (mainnet [`CB3NZHYF…M2TD`](https://stellar.expert/explorer/public/contract/CB3NZHYFSDHB7NBXFVNQLU52SEQB222GSFX4ZY62HJWKCRT4E3N4M2TD), testnet `CBABWCK6…JT2V`), with tokens from [`contracts/launch-token`](contracts/launch-token/src/lib.rs).
+
+```
+ launch ──▶ bonding curve (x·y=k, virtual reserve) ──▶ 3x real liquidity ──▶ STEQ DEX pair (real reserves)
+ $3,200 start                anyone buys and sells       graduation, same trade     locked base + open liquidity
+```
+
+**Launching**
+- 🧾 **One transaction:** the vault deploys a SEP-41 token with a fixed supply of 1,000,000,000 (no mint, no admin, no freeze), opens its pool, stores a logo, description and links (website, X, Telegram, one more) on chain and can make the dev's first buy, all in one ML-DSA-87 signed call. Nobody can buy before the dev.
+- 💵 **Every token starts at a $3,200 market value**, whatever it trades against: XLM, USDC, EURC or USDT0, chosen at launch. The curve's virtual reserve is priced by the [Reflector](https://reflector.network) oracle at launch; a stale price (over 15 minutes) stops the launch.
+- 🔤 **One token per ticker.** Symbols are A-Z and 0-9 only, each can be launched once, and the tickers of real assets (XLM, USDC, EURC, USDT, BTC, ETH and others) are reserved, so no launch can pose as them. The wallet warns while you type.
+- 🐳 **The dev's first buy is capped at 5%** of the supply.
+- 🖼️ **Logo on chain:** the wallet turns any image into a 96×96 WebP of about 2.5 KB. It is written once and can never be replaced, and the same goes for the description and links, so a token cannot swap its identity after it gains traction.
+
+**Trading and fees**
+- 🔁 Anyone can trade, not only STEQ vaults. Every trade pays a **0.3% pool fee that stays in the pool**; the launchpad itself takes nothing.
+- 💰 **Dev fee from 0% to 1%**, chosen at launch and fixed forever, paid in the quote asset (never in the token). The dev claims it whenever they like, or **redirects it once, for good**, to another wallet: from then on every dev fee goes there, nobody can change it back (this closes the "redirect, then take it back" trick), and anyone can press claim because the money can only go to that wallet. The wallet refuses a redirect to an account that could not receive the asset.
+
+**Graduation to the STEQ DEX**
+- 🎓 When a curve holds **three times its virtual reserve in real money** (about $9,600; the price is then 16 times the start), the token graduates **inside the same buy**. The buy that crosses the line is cut exactly at the line and the rest of the buyer's money is never taken, so the price cannot jump past it.
+- 📈 **The price carries over:** the pair gets all the curve's real money and just enough tokens to keep the curve's last price; the tokens left over are burned (about 6.25% of the supply).
+- 🔒 **The graduation liquidity is locked forever.** Its liquidity shares belong to nobody, so no one, the dev included, can pull it.
+- 🤝 **Open liquidity afterwards:** anyone can add liquidity at the pair's ratio and take out only their own share, with the fees it earned. The 0.3% pool fee goes to the liquidity; the dev fee keeps going to the dev. Anyone can also open more pairs for a graduated token against another allowed asset, with `MIN_LIQUIDITY` shares locked so a pair can never be emptied.
+- ⚡ No admin, no bot, no waiting: trades after graduation go to the pair through the same Buy and Sell buttons, with a slippage choice of 0.5%, 1%, 3% or a custom value.
+
+**In the wallet:** Explore (search, sort by newest, near graduation, market value or volume, spam toggle), Launch a token, Your tokens, Dev tokens (the tokens you launched, with their fees to claim) and STEQ DEX pools (every pool, and **Your liquidity** for your positions). Each token page has its chart, a bonded bar, trades, holdings, and panels to trade, send, add or remove liquidity, claim or redirect dev fees. Launch tokens appear in the wallet's assets and can be sent like any token.
+
+**Safety:** every launchpad action is a vault call signed with ML-DSA-87, and the wallet only signs when the authorization tree matches exactly what the review screen shows: the call, its arguments and every token transfer. A buy that graduates a token is signed for the exact amount it will spend, and the review says how much stays in the vault. Each pool and pair keeps its own books, and the contract checks that none can ever pay out more than it holds.
+
+`cargo test` runs 28 launchpad tests (and 4 for the token): curve math, slippage, fees and dev claims, symbol rules, logo and info rules, the 5% first-buy cap, a stale oracle, every quote asset starting at $3,200, graduation at the line with the price kept and the surplus burned, the locked base, liquidity in and out, extra pairs, fee redirection, signatures, and a 300-step random run of trades and liquidity through graduation that checks after every step that the contract holds exactly what its books say. `npm run e2e:launchpad` runs it all on testnet and `npm run smoke:launchpad` on mainnet.
+
+Mainnet (record: `deployments/mainnet-launchpad.json`, `deployments/mainnet-launchpad-e2e.json`):
+
+| Step (mainnet) | Transaction |
+| --- | --- |
+| Launchpad code uploaded and contract created, with Reflector and XLM, USDC, EURC, USDT0 | [`7bb21ff2…a39a`](https://stellar.expert/explorer/public/tx/7bb21ff2b2e222b69a0fea590d1b9c2641ffbae9878a77a694a27f3661b1a39a) · [`f78130c4…876d`](https://stellar.expert/explorer/public/tx/f78130c4c79b41b0b766acd0989efcfd1f0f66dc6c8557dc8719ec12a4d8876d) |
+| Token launched from a vault with a logo, description, links, a 1% dev fee and a first buy | [`0a2d80e5…6998`](https://stellar.expert/explorer/public/tx/0a2d80e5a5982127edc04a3474514c2f4bde76f41569c25397e8f17e08596998) |
+| Another vault buys; the dev claims exactly the fees booked | [`3f7fcfad…2048`](https://stellar.expert/explorer/public/tx/3f7fcfadf9a37fe27f6a2da63db74d3d6ad94d099bade773fb6d1e7a4ba42048) · [`2095f58c…4932`](https://stellar.expert/explorer/public/tx/2095f58c2e726e9e41fbf2d06f8ebbf079ad3ac423ffefa409dd25dbce644932) |
+| Everyone sells everything back; the launchpad's XLM equals the sum of its books | [`57e3de78…aced`](https://stellar.expert/explorer/public/tx/57e3de788cf76bc95cec252f6af6994fa97ef25a27dd4942d396645e703daced) · [`e98f0449…bb56`](https://stellar.expert/explorer/public/tx/e98f0449545c46ce1026209b0b407b1f835c835afa7344d8538a29f96886bb56) |
+| Dev fees redirected for good; the new wallet claims with no signature at all | [`31d8456c…f8b1`](https://stellar.expert/explorer/public/tx/31d8456c3184e3739df8b502125a87258aad8da80b745d71322ea1ed5fcef8b1) · [`8855b0be…c481`](https://stellar.expert/explorer/public/tx/8855b0bea55213fd1c1319b2c0a844bcc042c43e1dc96ec3be3f25a31e88c481) |
+| USDC and EURC pools launched; both start at exactly $3,200.00 at Reflector prices | [`a0de2300…ebf2`](https://stellar.expert/explorer/public/tx/a0de2300eae06f607288483653e826e5da024bd3d0a1a18e95929dab554febf2) · [`51e040d4…7e83`](https://stellar.expert/explorer/public/tx/51e040d494b445e777ce6131a2af2055382b24ded5713b3e62c1bac6bee67e83) |
+
+Graduation needs about $9,600 of real money in one pool, so it was not run on mainnet. It ran on testnet (record: `deployments/testnet-launchpad-e2e.json`), on a contract running the **same code**: both contracts' wasm hash is `280027b8…df88`, the same as `wasm/steq_launchpad.wasm`.
+
+| Step (testnet) | Transaction |
+| --- | --- |
+| USDC-quoted token launched with a 1% dev fee | [`aa9fef7c…84e6`](https://stellar.expert/explorer/testnet/tx/aa9fef7c0ac6aa8ce77d7c5b70ae660b410b52a33f5fbe378ebfb3d0510d84e6) |
+| A 12,000 USDC buy graduates it: only 9,691 USDC (the line) is taken, the pool moves into its STEQ DEX pair at the same price, 62.6M tokens are burned, every graduation share is locked | [`99116463…bfe3`](https://stellar.expert/explorer/testnet/tx/9911646308741386ec221229bd97b465c20d1472dda5a0cf6a8f40dcd60abfe3) |
+| Another vault adds liquidity, sells on the pair, buys through `swap` | [`578da48b…a7bf`](https://stellar.expert/explorer/testnet/tx/578da48bf3cba704783a0adcf0b6b46911126c477d39d3ef1971f6f90388a7bf) · [`46d7e2b8…92ce`](https://stellar.expert/explorer/testnet/tx/46d7e2b8780d102c09dd1143a52a2b1f77edb43d1301dac2a7deb3ba6ec292ce) · [`1e6d0eca…e38c`](https://stellar.expert/explorer/testnet/tx/1e6d0eca65b7789eebd56825b80682a4aaf5c6c57643367fb543f02d686de38c) |
+| It takes out all of its shares (and only those); the locked base stays | [`308219bc…1480`](https://stellar.expert/explorer/testnet/tx/308219bc48e8f97a219627192bdafab5587356b47c227e418a5c48f690331480) |
+| The dev redirects its fees; the new wallet claims curve and pair fees with no signature | [`5a822c2c…fbd7`](https://stellar.expert/explorer/testnet/tx/5a822c2c26555f94051d9c7eaca488057e81a2efdd04f34031de56d8015ffbd7) · [`446e84d0…df38`](https://stellar.expert/explorer/testnet/tx/446e84d0256c2ddf3cdb47721ce0f55650833991f8c98c80c4974119d02edf38) |
+
+The extension was driven through all of it in Chrome on testnet: launching with a logo, the graduating buy, adding and removing liquidity, trading on the pair, redirecting and claiming fees.
+
+Honest notes: logos and token info stay live for about 31 days at a time; anyone can extend them (`bump_logo`), and an expired one is archived, not deleted, and comes back the same. Trade history for the charts comes from contract events, which public RPCs keep for about a week, so older tokens show a partial chart. The three test tokens from the mainnet run (named Smoke Test) stay listed on mainnet.
 
 ## 🧪 Live on testnet
 
@@ -602,6 +660,7 @@ On Vercel: import the repository, set **Root Directory** to `site`, keep the Nex
 - **dApps:** see [Connect to dApps](#-connect-to-dapps-sep-43). Approval window per request, connected sites in Settings.
 - **Token pages:** tap any asset for its own screen: price chart (24H / 7D / 30D, with a hover readout), 24h change, volume and liquidity, the token contract and issuer with explorer links, your vault and courier balances, Send / Receive / Swap already set to that token, and your activity in it. The chart is built from trades on the Stellar network itself (Horizon trade aggregations over the order books and classic liquidity pools), priced in USD through the token/USDC pair, or token/XLM x XLM/USDC when that pair trades more. No price API and no key. Tokens that exist only as contracts have no such trade history and say so; testnet shows no chart, because its trades are play money.
 - **NFTs:** a gallery of the NFTs in your vault (SEP-50 / OpenZeppelin `NonFungibleToken` contracts). Collections are found from `transfer` and `mint` events to the vault, or added by contract address; token ids come from the enumerable `get_owner_token_id`, metadata and images from `token_uri`. Sending an NFT is a vault call signed with ML-DSA-87, with the same decoded review as a payment. See [NFTs](#-nfts).
+- **Launchpad and STEQ DEX:** the full page view's **Launchpad** tab launches tokens, trades them on their bonding curve or STEQ DEX pair, manages liquidity and dev fees, each action decoded and signed by the vault with ML-DSA-87. See [Launchpad and STEQ DEX](#-launchpad-and-steq-dex).
 - **NFT marketplace:** the full page view's **NFT Marketplace** tab lists collections (floor, listed, sales, volume) and active listings, and lets you buy, list for XLM or USDC, reprice and cancel. Each action shows the decoded calls and is signed by the vault with ML-DSA-87. See [NFT marketplace](#-nft-marketplace).
 - **Swaps:** through the [Soroswap](https://soroswap.finance) router (`swap_exact_tokens_for_tokens`), the [Aquarius](https://aqua.network) router (`swap_chained`, mainnet), the [SushiSwap v3](https://www.sushi.com) router (`swap_exact_input`, concentrated liquidity, mainnet) or a [Curve](https://stellar.curve.finance) StableSwap pool (`exchange`, stablecoin pairs, mainnet), straight from the vault. All four are called directly (no API key, no backend). The quote asks each of them for the direct pair and for one hop through XLM or USDC, and keeps the single best route; a route never mixes protocols. The vault signs one ML-DSA-87 authorization that covers the router call and the token transfer into the pool; the review screen shows the protocol, the route and both calls, decoded.
   - Max slippage: 0.1%, 0.5% (default) or 1%, or a custom value up to 5%. Above 1% the wallet warns. The last choice is remembered. The minimum output is enforced on chain by the router, so a worse price fails instead of filling.
@@ -617,7 +676,7 @@ On Vercel: import the repository, set **Root Directory** to `site`, keep the Nex
 
 `npm test` runs 23 JavaScript tests: BIP39 phrases, SEP-0005 courier keys against the official test vectors (including a 12-word phrase from another Stellar wallet landing on the same G address), deterministic ML-DSA-87 vault keys, the `steq/v1` context, the encrypted key store (wrong password, tampering, short passwords), and the authorization checks against fake NFTs (in the marketplace, or dropped into the vault) that try to slip extra transfers out of the vault, and the shared fee policy.
 
-`cargo test` runs 48 tests (5 for the NFT contract, 11 for the marketplace, 7 for the vault directory):
+`cargo test` runs 80 tests (5 for the NFT contract, 11 for the marketplace, 7 for the vault directory, 28 for the launchpad and STEQ DEX, 4 for launch tokens; see [Launchpad and STEQ DEX](#-launchpad-and-steq-dex)):
 
 - **Vault (20):** valid signatures pass; signatures from another key, over another payload, without the `steq/v1` context, or all zeros are refused; a signature produced by `@noble/post-quantum` (the library the extension uses) verifies in the Soroban host; real signed authorization entries move tokens out of the vault, and replays, changed amounts, changed recipients and forged keys are refused; `rotate_key` and `upgrade` require the vault's own signature; property tests check random payloads and every single-bit flip of a signature.
 - **Factory (5):** deterministic addresses, one vault per key, no authorization needed to deploy, stored wasm hash.
@@ -632,6 +691,9 @@ contracts/factory   vault deployer
 contracts/demo-nft  on-chain-art NFT contract (SEP-50 style): STEQ Genesis free mint, STEQ Lattice
 contracts/marketplace  NFT marketplace: fixed-price listings in escrow, paged index with no cap, no fees, no admin
 contracts/directory    vault directory: finds a vault from its key after a key change (checks vault code, key and signature)
+contracts/launchpad    token launchpad and STEQ DEX: bonding curves, graduation, locked liquidity, open LP, dev fees
+contracts/launch-token SEP-41 launch token: fixed supply, no admin, no mint
+contracts/test-oracle  stand-in for the Reflector oracle on testnet
 core/               keys, encryption, signing and wallet operations shared by scripts and the extension
 extension/          Chrome extension (Manifest V3, React, Tailwind)
 scripts/            deploy, end-to-end tests (protocol, dApp), mainnet smoke tests, test-vector generator
@@ -658,6 +720,7 @@ Honest list of what exists today and what does not:
 - [x] Token pages with price charts built from on-network trades (Horizon) and an NFT gallery with ML-DSA-87 signed NFT sends, tested on testnet (`npm run e2e:nft`). STEQ Genesis is live on mainnet and was minted from a vault there (`npm run smoke:nft`); no third-party SEP-50 collection on mainnet has been tried yet.
 - [x] Vault key change from the Security tab, keeping the vault address, with an on-chain vault directory so the new words alone find the vault: run on testnet and mainnet (`npm run e2e:rotate`, `npm run smoke:rotate`) and driven in Chrome on testnet, including a restore from the new words only in another browser profile.
 - [x] NFT marketplace (no fees, escrow, listings read from contract storage) in the full page view, run end to end on testnet and mainnet with two vaults (`npm run e2e:market`, `npm run smoke:market`) and driven in Chrome on testnet (buy and list). No third-party collection has been traded on it yet.
+- [x] Token launchpad and STEQ DEX in the full page view: launches, trades, dev fees and fee redirection run on mainnet with two vaults (`npm run smoke:launchpad`), and USDC and EURC pools checked to start at $3,200. Graduation, STEQ DEX liquidity and trading run on testnet (`npm run e2e:launchpad`) on the same contract code, and the extension was driven through all of it in Chrome on testnet. No token has graduated on mainnet yet.
 - [x] Mainnet deployment: factory live, vault deploy, ML-DSA-87 transfer, replay refusal and Soroswap swaps verified on mainnet with small amounts
 - [x] Published on the [Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn) after Google's review (listing text, permission justifications, screenshots and the privacy policy are in `store/` and `site/app/privacy`).
 - [x] Incoming transfers in the Activity tab, read from token transfer events (Protocol 23 makes classic payments emit them too, so exchange deposits to the courier appear). Public RPCs keep about 7 days of events and refuse large ranges, so the wallet scans in small chunks, starts about a day back on first use and caches what it found per vault.
@@ -680,6 +743,8 @@ What STEQ protects against, and what it does not. ✅ protected · ⚠️ partly
 | A stolen laptop, wallet locked | ⚠️ | The seed phrase is encrypted with AES-256-GCM under an Argon2id key, with growing delays after wrong passwords, on the lock screen and on every screen that asks for the password (show words, key change, reset). A weak password can still be brute-forced offline. |
 | The wallet is left unlocked, or someone looks at the screen | ⚠️ | Auto-lock counts only what the user does: the automatic balance refresh no longer keeps the wallet unlocked (it did before 0.4). Revealed recovery words (Settings, Backups: password, then a warning, then the words blurred until clicked) hide by themselves after 60 seconds, or as soon as the user switches tab or window, the panel loses focus, the wallet locks, or the account or network changes; showing them again needs the password. |
 | Something reads the browser's memory while the wallet is unlocked | ⚠️ | Only the seed of the account in use is opened at unlock; other imported seeds stay sealed until the password is entered again (switching to such an account asks for it). The open seed is kept in session memory encrypted with AES-256-GCM under a non-exportable key made at unlock, never as plain words, and locking deletes the key and overwrites the derived seeds with zeros. Each sealed phrase is bound to its session and seed (AES-GCM additional data), the session checks its own last-activity time before every use (so a late auto-lock alarm, for example after sleep, does not leave it open), and a key left behind by a crash is deleted when the browser starts. Importing a seed checks for duplicates by comparing public courier addresses, without opening any other seed. Code running inside the extension itself could still use the session: this shortens exposure, it is not a wall. |
+| A token's dev pulls the liquidity ("rug pull") | ✅ | Launchpad pools have no withdraw function, and the liquidity a token graduates with belongs to nobody, so it is locked forever. Liquidity providers can take out only their own share. The dev can still sell the tokens they bought, capped at 5% of the supply at launch. |
+| A launchpad token poses as a real asset or another token | ⚠️ | Tickers of real assets are reserved and every ticker can be launched once; logos and descriptions are written once and never change. Names are free text, so a name can still look like another project's. |
 | A malicious contract upgrade | ✅ | There is no admin. `upgrade` and `rotate_key` need the vault's own ML-DSA-87 signature. |
 | Malware on the computer, or a phished seed phrase | ❌ | The seed phrase derives the ML-DSA-87 key. Whoever has them owns the vault, as with any wallet. If you notice first, **Change vault key** moves the vault to new words in one transaction and the leaked words stop working, without moving any funds; it is a race, not a defence against an attacker who acts first. |
 | A bug in the contracts | ❌ | The contracts are not audited. Keep amounts small on mainnet. |

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { call, type AssetBalance, type SwapPreview } from '../../lib/messages';
+import { call, type AssetBalance, type LaunchData, type LaunchPool, type MarketPreview, type SwapPreview } from '../../lib/messages';
 import { amountText, Button, ErrorNote, Field, inputClass, Modal, ShieldBadge, TxLink, WarnNote } from '../components';
 import { TokenBadge } from './Tabs';
 
@@ -62,13 +62,33 @@ function SlippagePicker({ bps, onChange }: { bps: number; onChange: (bps: number
   );
 }
 
-/** Token button that opens a searchable list (code, name, balance). */
-function TokenPicker({ value, assets, exclude, label, onPick }: { value: string; assets: AssetBalance[]; exclude?: string; label: string; onPick: (code: string) => void }) {
+/** A launchpad token in the swap lists: keyed by its contract so a ticker can never stand in for a real asset. */
+const LP = 'lp:';
+const lpKey = (p: LaunchPool) => `${LP}${p.token}`;
+type Item = { key: string; code: string; name: string; amount: string; sac?: string; pool?: LaunchPool };
+
+/** A launchpad token's own logo, or its ticker on a plain badge (never a bundled logo of a real asset). */
+function LpBadge({ pool, size }: { pool: LaunchPool; size: number }) {
+  if (pool.logo) return <img src={pool.logo} alt="" width={size} height={size} style={{ width: size, height: size }} className="shrink-0 rounded-full object-cover" draggable={false} />;
+  return (
+    <span style={{ width: size, height: size }} className="flex shrink-0 items-center justify-center rounded-full bg-card2 text-[8.5px] font-bold text-soft">
+      {pool.symbol.slice(0, 5)}
+    </span>
+  );
+}
+function ItemBadge({ item, size }: { item: Item | undefined; size: number }) {
+  if (item?.pool) return <LpBadge pool={item.pool} size={size} />;
+  return <TokenBadge code={item?.code ?? '?'} size={size} />;
+}
+
+/** Token button that opens a searchable list (code, name, balance). Launchpad tokens you hold are listed; the rest show up when searched. */
+function TokenPicker({ value, items, extra, exclude, label, onPick }: { value: string; items: Item[]; extra: Item[]; exclude?: string; label: string; onPick: (key: string) => void }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
-  const list = assets
-    .filter((a) => !q || a.code.toLowerCase().includes(q.toLowerCase()) || a.name.toLowerCase().includes(q.toLowerCase()) || a.sac === q.trim())
-    .sort((a, b) => Number(b.amount) - Number(a.amount));
+  const term = q.trim().toLowerCase();
+  const hit = (a: Item) => !term || a.code.toLowerCase().includes(term) || a.name.toLowerCase().includes(term) || a.sac?.toLowerCase() === term;
+  const list = [...items, ...(term ? extra : [])].filter(hit).sort((a, b) => Number(b.amount) - Number(a.amount));
+  const cur = [...items, ...extra].find((a) => a.key === value);
   return (
     <>
       <button
@@ -78,8 +98,8 @@ function TokenPicker({ value, assets, exclude, label, onPick }: { value: string;
         className="flex h-11 w-32 shrink-0 items-center justify-between gap-2 rounded-xl border border-line2 bg-bg px-2.5 text-[14px] font-semibold hover:border-accent/60"
       >
         <span className="flex items-center gap-2">
-          <TokenBadge code={value} size={24} />
-          {value}
+          <ItemBadge item={cur} size={24} />
+          <span className="max-w-[64px] truncate">{cur?.code ?? value}</span>
         </span>
         <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true">
           <path d="M6 9l6 6 6-6" />
@@ -97,29 +117,33 @@ function TokenPicker({ value, assets, exclude, label, onPick }: { value: string;
             <input autoFocus className={inputClass} placeholder="Search name or paste address" value={q} onChange={(e) => setQ(e.target.value)} />
             <ul className="flex flex-col overflow-y-auto">
               {list.map((a) => (
-                <li key={a.code}>
+                <li key={a.key}>
                   <button
                     type="button"
-                    disabled={a.code === exclude}
+                    disabled={a.key === exclude}
                     onClick={() => {
-                      onPick(a.code);
+                      onPick(a.key);
                       setOpen(false);
                       setQ('');
                     }}
                     className="flex w-full items-center justify-between gap-3 rounded-xl px-2 py-2.5 text-left hover:bg-bg disabled:opacity-40"
                   >
                     <span className="flex items-center gap-3">
-                      <TokenBadge code={a.code} size={32} />
+                      <ItemBadge item={a} size={32} />
                       <span className="flex flex-col">
-                        <span className="font-semibold">{a.code}</span>
-                        <span className="text-xs text-mute">{a.name}</span>
+                        <span className="flex items-center gap-1.5 font-semibold">
+                          {a.code}
+                          {a.pool && <span className="rounded-full border border-line2 px-1.5 py-px text-[10px] font-medium text-mute">Launchpad</span>}
+                          {a.pool?.spam && <span className="rounded-full bg-warn/15 px-1.5 py-px text-[10px] font-medium text-warn">Check</span>}
+                        </span>
+                        <span className="text-xs text-mute">{a.pool ? `${a.name} · trades against ${a.pool.quoteCode}` : a.name}</span>
                       </span>
                     </span>
                     <span className="text-[13px] text-soft">{Number(a.amount) > 0 ? amountText(a.amount) : ''}</span>
                   </button>
                 </li>
               ))}
-              {!list.length && <li className="py-4 text-center text-[13px] text-mute">No token matches. Only tokens with a working route on Soroswap, Aquarius, SushiSwap v3 or Curve are listed.</li>}
+              {!list.length && <li className="py-4 text-center text-[13px] text-mute">No token matches. Only tokens with a working route on Soroswap, Aquarius, SushiSwap v3 or Curve, and STEQ launchpad tokens, are listed.</li>}
             </ul>
           </div>
         </div>
@@ -153,9 +177,55 @@ export function Swap({
   initialFrom?: string;
 }) {
   const codes = assets.map((a) => a.code);
-  const first = initialFrom && codes.includes(initialFrom) ? initialFrom : (codes[0] ?? 'XLM');
+  const first = initialFrom && (codes.includes(initialFrom) || initialFrom.startsWith(LP)) ? initialFrom : (codes[0] ?? 'XLM');
   const [from, setFrom] = useState(first);
   const [to, setTo] = useState(first === 'XLM' ? (codes.find((c) => c !== 'XLM') ?? 'USDC') : 'XLM');
+  // STEQ launchpad tokens: the ones the vault holds are listed, the rest come up in search
+  const [launch, setLaunch] = useState<LaunchData | null>(null);
+  const [lpPreview, setLpPreview] = useState<MarketPreview | null>(null);
+  useEffect(() => {
+    call<LaunchData>({ type: 'launchpad' }).then(setLaunch, () => setLaunch(null));
+  }, []);
+  const pools = (launch?.pools ?? []).filter((p) => !p.spam || BigInt(p.holdingUnits || '0') > 0n);
+  const poolOf = (key: string) => (key.startsWith(LP) ? pools.find((p) => lpKey(p) === key) : undefined);
+  const quoteKey = (p: LaunchPool) => `lpq:${p.quote}`;
+  const quoteItem = (p: LaunchPool): Item => ({ key: quoteKey(p), code: p.quoteCode, name: `${p.quoteCode}, to trade ${p.symbol}`, amount: launch?.quotes.find((q) => q.sac === p.quote)?.balance ?? '0', sac: p.quote });
+  const lpItem = (p: LaunchPool): Item => ({ key: lpKey(p), code: p.symbol, name: p.name, amount: p.holding, sac: p.token, pool: p });
+  const baseItems: Item[] = assets.map((a) => ({ key: a.code, code: a.code, name: a.name, amount: a.amount, sac: a.sac }));
+  const heldPools = pools.filter((p) => BigInt(p.holdingUnits || '0') > 0n);
+  const items = [...baseItems, ...heldPools.map(lpItem)];
+  const extra = pools.filter((p) => BigInt(p.holdingUnits || '0') === 0n).map(lpItem);
+  const lpFrom = poolOf(from);
+  const lpTo = poolOf(to);
+  const lpPool = lpFrom ?? lpTo;
+  // the side paired with a launchpad token is its quote asset, shown with the balance the launchpad sees
+  const shownItems = lpPool ? [...items, quoteItem(lpPool)] : items;
+  const itemOf = (key: string) => shownItems.find((i) => i.key === key) ?? (poolOf(key) ? lpItem(poolOf(key)!) : undefined);
+  const otherDefault = (not: string) => (not === 'XLM' ? (codes.find((c) => c !== 'XLM') ?? 'USDC') : 'XLM');
+  /** Picks `key` on one side and keeps the pair tradable: a launchpad token only trades against its quote asset. */
+  function pick(side: 'from' | 'to', key: string) {
+    const other = side === 'from' ? to : from;
+    const setSide = side === 'from' ? setFrom : setTo;
+    const setOther = side === 'from' ? setTo : setFrom;
+    setAmount('');
+    const pool = poolOf(key);
+    if (pool) {
+      setSide(key);
+      setOther(quoteKey(pool));
+      return;
+    }
+    const otherPool = poolOf(other);
+    if (otherPool) {
+      const sac = key.startsWith('lpq:') ? key.slice(4) : assets.find((a) => a.code === key)?.sac;
+      if (sac === otherPool.quote) return setSide(quoteKey(otherPool));
+      setSide(key);
+      setOther(otherDefault(key));
+      return;
+    }
+    if (key.startsWith('lpq:')) return;
+    if (key === other) setOther(side === 'from' ? from : to);
+    setSide(key);
+  }
   const [amount, setAmount] = useState('');
   const [bps, setBps] = useState(50);
   const [preview, setPreview] = useState<SwapPreview | null>(null);
@@ -164,7 +234,7 @@ export function Swap({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
-  const fromAsset = assets.find((a) => a.code === from);
+  const fromItem = itemOf(from);
 
   useEffect(() => {
     call<number>({ type: 'getSlippage' })
@@ -192,6 +262,11 @@ export function Swap({
     setError(null);
     setAck(false);
     try {
+      if (lpPool) {
+        // a launchpad token: bought or sold on its curve, or on its STEQ DEX pair once graduated
+        setLpPreview(await call<MarketPreview>({ type: 'prepareLaunch', action: lpFrom ? 'sell' : 'buy', token: lpPool.token, amount, slippageBps: bps }));
+        return;
+      }
       const p = await call<SwapPreview>({ type: 'quoteSwap', from, to, amount, slippageBps: bps });
       setNow(Date.now());
       setPreview(p);
@@ -214,6 +289,83 @@ export function Swap({
     } finally {
       setBusy(false);
     }
+  }
+
+  async function confirmLp() {
+    if (!lpPreview) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setHash(await call<string>({ type: 'confirmLaunch', id: lpPreview.id }));
+      onSwapped();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (hash && lpPreview && lpPool) {
+    return (
+      <Modal title="Swapped" onClose={onClose}>
+        <div className="flex flex-col items-center gap-3 py-2 text-center">
+          <span className="flex h-14 w-14 items-center justify-center rounded-full bg-good/15 text-good">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M5 12l5 5L20 7" />
+            </svg>
+          </span>
+          <p className="font-display text-xl font-semibold">
+            {amount} {fromItem?.code} → {itemOf(to)?.code}
+          </p>
+          <p className="text-[13px] text-soft">{lpFrom ? 'Sold' : 'Bought'} on the STEQ launchpad, signed with ML-DSA-87</p>
+          <TxLink explorer={explorer} hash={hash} />
+          <Button className="mt-2 w-full" onClick={onClose}>
+            Done
+          </Button>
+        </div>
+      </Modal>
+    );
+  }
+
+  if (lpPreview) {
+    return (
+      <Modal title="Review swap" onClose={onClose}>
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col gap-1.5 rounded-xl bg-bg p-4 text-[13px]">
+            <span className="font-display text-base font-semibold">{lpPreview.title}</span>
+            {lpPreview.details.map((d) => (
+              <Row key={d.label} label={d.label}>
+                <span className="break-all text-soft">{d.value}</span>
+              </Row>
+            ))}
+            <Row label="Max network fee (courier)">{lpPreview.feeXlm} XLM · usually lower</Row>
+          </div>
+          <div className="flex flex-col gap-2 rounded-xl border border-line p-3">
+            <div className="flex items-center justify-between">
+              <span className="text-xs text-mute">Your vault authorizes exactly</span>
+              <ShieldBadge />
+            </div>
+            {lpPreview.calls.map((c, i) => (
+              <code key={i} className="text-[12.5px] leading-relaxed break-all whitespace-pre-wrap text-soft">
+                {c}
+              </code>
+            ))}
+          </div>
+          {lpPreview.warnings.map((w, i) => (
+            <WarnNote key={i}>{w}</WarnNote>
+          ))}
+          <ErrorNote error={error} />
+          <div className="flex gap-2">
+            <Button variant="secondary" className="flex-1" onClick={() => setLpPreview(null)} disabled={busy}>
+              Back
+            </Button>
+            <Button className="flex-1" onClick={confirmLp} busy={busy}>
+              Sign and swap
+            </Button>
+          </div>
+        </div>
+      </Modal>
+    );
   }
 
   if (hash && preview) {
@@ -346,25 +498,16 @@ export function Swap({
         <Field
           label="You pay"
           hint={
-            fromAsset && (
-              <button type="button" className="text-accent" onClick={() => setAmount(fromAsset.amount)}>
-                Max {fromAsset.amount} {fromAsset.code}
+            fromItem && (
+              <button type="button" className="text-accent" onClick={() => setAmount(fromItem.amount)}>
+                Max {fromItem.amount} {fromItem.code}
               </button>
             )
           }
         >
           <div className="flex gap-2">
             <input aria-label="Amount to pay" className={`${inputClass} min-w-0 flex-1`} inputMode="decimal" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value.replace(',', '.'))} />
-            <TokenPicker
-              label="Token to pay"
-              value={from}
-              assets={assets}
-              exclude={undefined}
-              onPick={(v) => {
-                if (v === to) setTo(from);
-                setFrom(v);
-              }}
-            />
+            <TokenPicker label="Token to pay" value={from} items={shownItems} extra={extra} exclude={undefined} onPick={(v) => pick('from', v)} />
           </div>
         </Field>
         <div className="-my-2 flex justify-center">
@@ -376,25 +519,25 @@ export function Swap({
         </div>
         <div className="flex flex-col gap-1.5">
           <span className="text-xs text-mute">You receive</span>
-          <TokenPicker
-            label="Token to receive"
-            value={to}
-            assets={assets}
-            onPick={(v) => {
-              if (v === from) setFrom(to);
-              setTo(v);
-            }}
-          />
+          <TokenPicker label="Token to receive" value={to} items={shownItems} extra={extra} onPick={(v) => pick('to', v)} />
         </div>
         <div role="group" aria-label="Max slippage" className="flex flex-col gap-1.5">
           <span className="text-xs text-mute">Max slippage</span>
           <SlippagePicker bps={bps} onChange={setBps} />
         </div>
+        {lpPool && (
+          <p className="text-xs text-mute">
+            {lpPool.symbol} is a STEQ launchpad token: it trades only against {lpPool.quoteCode}, {lpPool.graduated ? 'on its STEQ DEX pair' : 'on its curve until it graduates'}.
+            {lpPool.spam ? ` ${lpPool.spam}` : ''}
+          </p>
+        )}
         <ErrorNote error={error} />
-        <Button type="submit" busy={busy} disabled={!amount || from === to}>
+        <Button type="submit" busy={busy} disabled={!(Number(amount) > 0) || from === to}>
           Get quote
         </Button>
-        <p className="text-center text-xs text-mute">{network === 'mainnet' ? 'Best quote from Soroswap, Aquarius, SushiSwap v3 and Curve.' : 'Quotes from the Soroswap router.'} A quote is valid for 30 seconds.</p>
+        <p className="text-center text-xs text-mute">
+          {lpPool ? 'Priced by the STEQ launchpad contract.' : `${network === 'mainnet' ? 'Best quote from Soroswap, Aquarius, SushiSwap v3 and Curve.' : 'Quotes from the Soroswap router.'} A quote is valid for 30 seconds.`}
+        </p>
       </form>
     </Modal>
   );

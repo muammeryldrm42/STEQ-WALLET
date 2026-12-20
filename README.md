@@ -1,6 +1,6 @@
 # STEQ Wallet
 
-[![build](https://github.com/muammeryldrm42/STEQ-WALLET/actions/workflows/build.yml/badge.svg)](https://github.com/muammeryldrm42/STEQ-WALLET/actions/workflows/build.yml) ![contract tests](https://img.shields.io/badge/contract_tests-80_passing-2ea44f) ![js tests](https://img.shields.io/badge/js_tests-23_passing-2ea44f) ![license](https://img.shields.io/badge/license-MIT-blue)
+[![build](https://github.com/muammeryldrm42/STEQ-WALLET/actions/workflows/build.yml/badge.svg)](https://github.com/muammeryldrm42/STEQ-WALLET/actions/workflows/build.yml) ![contract tests](https://img.shields.io/badge/contract_tests-80_passing-2ea44f) ![js tests](https://img.shields.io/badge/js_tests-37_passing-2ea44f) ![license](https://img.shields.io/badge/license-MIT-blue)
 
 **A post-quantum Stellar wallet for Chrome.** Your funds live in a Soroban smart account (the *vault*) that only moves when it sees an **ML-DSA-87** signature (NIST FIPS 204), verified on chain with the ML-DSA-87 host function that Protocol 30 added (NIST security level 5).
 
@@ -8,7 +8,7 @@
 
 🔐 ML-DSA-87 vault · 🔑 change the vault key without moving funds · 🔁 bring your Freighter wallet · 🔄 swaps on 4 AMMs · 🎨 NFTs with on-chain art · 🛒 NFT marketplace with no fees · 🪙 token launchpad and STEQ DEX · 🔌 SEP-43 dApp connection · 🚀 live on mainnet
 
-🧩 **Install:** [Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn) · 🌐 **Website:** [steqwallet.vercel.app](https://steqwallet.vercel.app) · 🧪 **dApp demo:** [steqwallet.vercel.app/demo](https://steqwallet.vercel.app/demo)
+🧩 **Install:** [Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn) · 🌐 **Website:** [steqwallet.vercel.app](https://steqwallet.vercel.app) · 🧪 **dApp demo:** [steqwallet.vercel.app/demo](https://steqwallet.vercel.app/demo) · 📜 **What was built when:** [CHANGELOG.md](CHANGELOG.md)
 
 ## 💡 Why
 
@@ -103,7 +103,7 @@ Proven on mainnet (see the smoke test table below): 0.5 XLM swapped to USDC and 
 - The vault works with Soroban contracts and Stellar Asset Contract tokens. Classic-only features that need a `G...` source account (for example SDEX path payments) are not available from the vault.
 - ML-DSA-87 signatures are 4,627 bytes, so vault transactions cost more than a plain Ed25519 payment. On mainnet an ML-DSA-87 signed transfer cost 0.0021 XLM in fees and a swap about 0.041 XLM.
 - The contracts are not audited yet.
-- **Long inactivity (state archival).** Soroban archives contract state that is not used for a long time; archived state is not deleted. The vault extends its own lifetime to the network maximum on every signature check, and the token contract extends the vault's balance entry by about 30 days on every transfer. Since Protocol 23, an archived entry is restored automatically inside the next transaction when simulation puts it in the restore list, and the wallet simulates every transaction before sending it.
+- **Long inactivity (state archival).** Soroban archives contract state that is not used for a long time; archived state is not deleted. On every signature check the vault tops its own lifetime back up to the network maximum once it has fallen below half of it, and the token contract extends the vault's balance entry by about 30 days on every transfer. Since Protocol 23, an archived entry is restored automatically inside the next transaction when simulation puts it in the restore list, and the wallet simulates every transaction before sending it.
   - Tested: on a local network we pushed the ledger past the balance entry's lifetime, confirmed the vault's XLM balance entry was archived, then sent 5 XLM from the vault with the wallet's normal code path. The entry was restored inside the same transaction and the balance was intact (100 XLM before, 95 after).
   - Not tested end to end: the vault contract itself being archived (after roughly six months without use). Stellar's documentation says the same automatic restore covers contract instances and contract code, but we have not run that case.
 
@@ -303,7 +303,7 @@ Graduation needs about $9,600 of real money in one pool, so it was not run on ma
 | Step (testnet) | Transaction |
 | --- | --- |
 | USDC-quoted token launched with a 1% dev fee | [`aa9fef7c…84e6`](https://stellar.expert/explorer/testnet/tx/aa9fef7c0ac6aa8ce77d7c5b70ae660b410b52a33f5fbe378ebfb3d0510d84e6) |
-| A 12,000 USDC buy graduates it: only 9,691 USDC (the line) is taken, the pool moves into its STEQ DEX pair at the same price, 62.6M tokens are burned, every graduation share is locked | [`99116463…bfe3`](https://stellar.expert/explorer/testnet/tx/9911646308741386ec221229bd97b465c20d1472dda5a0cf6a8f40dcd60abfe3) |
+| A 12,000 USDC buy graduates it: only 9,691 USDC is taken (enough to reach the line, plus the 0.3% pool fee and the 1% dev fee; 9,594 USDC goes into the pair), the pool moves into its STEQ DEX pair at the same price, 62.6M tokens are burned, every graduation share is locked | [`99116463…bfe3`](https://stellar.expert/explorer/testnet/tx/9911646308741386ec221229bd97b465c20d1472dda5a0cf6a8f40dcd60abfe3) |
 | Another vault adds liquidity, sells on the pair, buys through `swap` | [`578da48b…a7bf`](https://stellar.expert/explorer/testnet/tx/578da48bf3cba704783a0adcf0b6b46911126c477d39d3ef1971f6f90388a7bf) · [`46d7e2b8…92ce`](https://stellar.expert/explorer/testnet/tx/46d7e2b8780d102c09dd1143a52a2b1f77edb43d1301dac2a7deb3ba6ec292ce) · [`1e6d0eca…e38c`](https://stellar.expert/explorer/testnet/tx/1e6d0eca65b7789eebd56825b80682a4aaf5c6c57643367fb543f02d686de38c) |
 | It takes out all of its shares (and only those); the locked base stays | [`308219bc…1480`](https://stellar.expert/explorer/testnet/tx/308219bc48e8f97a219627192bdafab5587356b47c227e418a5c48f690331480) |
 | The dev redirects its fees; the new wallet claims curve and pair fees with no signature | [`5a822c2c…fbd7`](https://stellar.expert/explorer/testnet/tx/5a822c2c26555f94051d9c7eaca488057e81a2efdd04f34031de56d8015ffbd7) · [`446e84d0…df38`](https://stellar.expert/explorer/testnet/tx/446e84d0256c2ddf3cdb47721ce0f55650833991f8c98c80c4974119d02edf38) |
@@ -347,7 +347,7 @@ Smoke test with small amounts (`npm run smoke:mainnet`, record in `deployments/m
 | 1 XLM sent out with an ML-DSA-87 signature | [`562c5668…a41d`](https://stellar.expert/explorer/public/tx/562c56687ec0fa8a3406b91ee4909dfc60543fc122d258e0a10017f95659a41d) |
 | Replay of that authorization | refused: `Error(Auth, ExistingValue)` |
 | 0.5 XLM swapped to USDC on Soroswap, ML-DSA-87 signed | [`9131d4e7…9aa4`](https://stellar.expert/explorer/public/tx/9131d4e74d0e0ac86528d69669e1bd5281aa10323dd8314cdf8863bc51369aa4) |
-| USDC swapped back to XLM | [`3373a840…f6a0`](https://stellar.expert/explorer/public/tx/3373a84002a125f189c1c4a32a639fd19e70a3fea952592d58b764423a25f6a0) |
+| USDC swapped back to XLM | [`3373a840…f6a0`](https://stellar.expert/explorer/public/tx/3373a84002a125f189c1c4a32a639fd19e70a3fea951952d58b764423a25f6a0) |
 | Vault emptied with an ML-DSA-87 signature | [`7358c74a…0c55`](https://stellar.expert/explorer/public/tx/7358c74acb96505279a86733529ecc08564788b6012442faaa22ee4b483e0c55) |
 
 Aquarius swaps from a vault (`npm run smoke:aquarius`, record in `deployments/mainnet-aquarius-smoke.json`), vault [`CBDQXK46…OO2U`](https://stellar.expert/explorer/public/contract/CBDQXK46QFGFZ55FG6FXNQREGPTQOAV4V6JTKAUMTV2QCK7RRK54OO2U). Every swap filled exactly at its quote:

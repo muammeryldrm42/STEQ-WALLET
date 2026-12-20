@@ -1,0 +1,74 @@
+# Changelog
+
+STEQ Wallet was started from zero for **Stellar Hacks: Full Orbit** and built after submissions opened (14 December 2026). The first commit in this repository is the first code of the project; there was no earlier version. Dates follow the commit history (UTC+3).
+
+This file is a short summary. Every claim, contract address and mainnet or testnet transaction is in the [README](README.md), with the records in `deployments/`; [AGENTS.md](AGENTS.md) has the commands to verify them.
+
+## Extension security, built up over the week
+
+How the wallet protects keys and signatures, with the day each part landed. Details are in the README's extension section and threat model.
+
+- **14 Dec, keys at rest and in use:** the seed phrase is encrypted with AES-256-GCM under an Argon2id key, with growing delays after wrong passwords. Keys and signing live only in the background service worker; UI pages only send requests. Auto-lock (15 minutes by default), strict Content Security Policy with no remote code, every vault signature limited to one network, one use and about 5 minutes (60 ledgers), and the `steq/v1` signing context.
+- **14 Dec, what you see is what you sign:** the review screen is decoded from the simulated authorization tree, not from the form.
+- **15 Dec, dApps and addresses:** every site request opens an approval window that shows the origin from Chrome, never from the page. Sites cannot call the vault contract itself, use the courier's authorization or ask for other signers. Address book with lookalike protection, address-poisoning warnings on incoming transfers and dust.
+- **15 Dec, price guard:** mainnet swaps are checked against the median of Reflector, RedStone and Chainlink, with a confirmation step when the price is off or the oracles disagree.
+- **18 Dec, exact authorization:** for NFT sends and marketplace actions the wallet knows exactly which calls the vault should authorize and refuses to sign if simulation asks for more (a hidden payment from a fake NFT contract, for example). Suspected scam NFTs are moved into a collapsed Spam section with their images hidden.
+- **18 Dec, one fee policy:** every preview shows the maximum fee the courier can be charged, the courier refuses a transaction that allows more, and if the fee went up the wallet asks again instead of sending.
+- **18 Dec, session hardening:** auto-lock counts only what the user does, revealed recovery words sit behind the password, start blurred and hide by themselves after 60 seconds or when focus leaves, only the active account's seed is opened and kept encrypted in session memory under a non-exportable key, and seeds are overwritten on lock.
+- **19 Dec, launchpad safety:** launchpad actions are signed only when the authorization tree matches the review exactly, fee redirects are refused to accounts that cannot receive the asset, tickers of real assets are reserved and token info can never be changed after launch.
+
+## 20 December: extension 0.5.3 to 0.5.6
+
+- Launchpad buy and sell panels get 25%, 50%, 75% and 100% buttons. A buy is kept under the per-buy limit.
+- Token charts rebuilt with TradingView Lightweight Charts: line or candles (1m to 1D), market value or price, price and time axes, crosshair readout. Candles are built from the token's own on-chain trades.
+- Launch tokens can be bought and sold from the wallet's Swap screen, against their own quote asset, with the launchpad's checks and review.
+- JavaScript tests for the launchpad math and the candles (37 in total). CI also checks that the launchpad, launch token and test oracle wasm match a fresh build.
+- Docs checked against the chain: every transaction link in the README opened on chain, one mistyped hash fixed, AGENTS.md updated to the current contracts.
+
+## 19 December: launchpad and STEQ DEX (extension 0.5.0 to 0.5.2)
+
+- New `launchpad` and `launch-token` contracts, deployed on mainnet after testnet runs.
+- Launch a fixed-supply token in one ML-DSA-87 signed call, with logo, description and links on chain. Every token starts at a $3,200 market value against XLM, USDC, EURC or USDT0, priced by Reflector.
+- Bonding curve with a 0.3% pool fee and an optional dev fee (0 to 1%, fixed at launch) that can be claimed, or redirected once, for good, to another wallet.
+- Graduation to the STEQ DEX inside the buy that reaches three times the virtual reserve: the buy is cut at the line, the price carries over, leftover tokens are burned and the graduation liquidity is locked forever. After that anyone can add and remove liquidity.
+- Wallet views: Explore, Launch a token, Your tokens, Dev tokens, STEQ DEX pools and Your liquidity.
+- Extension 0.4.0 uploaded to the Chrome Web Store.
+
+## 18 December: ML-DSA-87, NFT marketplace, vault key change
+
+- The vault moved from **ML-DSA-65** to **ML-DSA-87** (NIST level 5) with new factories on testnet and mainnet, and every proof was run again. The ML-DSA-65 contracts stay on chain and are documented as v1.
+- New STEQ Genesis collection for the ML-DSA-87 era.
+- NFT marketplace contract with escrow, no fees and no admin, then a second version with no listing cap and an index per collection.
+- Change the vault key from the wallet without moving funds (the vault's `rotate_key`, in the contract since 14 December), with a new on-chain vault directory contract so the new words alone find the vault. The old courier is closed.
+- Security pass: hidden-payment checks for NFTs and marketplace purchases, spam sorting, one fee policy for every transaction, session hardening (auto-lock on real activity only, revealed words hide by themselves, only the active seed opened, seeds zeroed on lock).
+- Extension 0.3.0 published on the Chrome Web Store.
+
+## 17 December
+
+- Extension 0.2.0 approved and published on the Chrome Web Store.
+
+## 16 December: NFTs, Curve, charts
+
+- Token price charts built from Stellar network trades (Horizon), no price API.
+- NFT gallery and a fully on-chain NFT contract; STEQ Genesis free mint live on mainnet.
+- Curve StableSwap as the fourth swap venue; Phoenix removed for lack of volume. Aquarius ETH and BTC swaps fixed in the extension.
+- More tokens and bundled logos, market prices for tokens without an oracle feed.
+- Bring your Freighter wallet: SEP-0005 words restore with the old G address as courier, and **Move everything** sweeps its tokens and spare XLM into the vault, run on mainnet.
+- Measured mainnet cost table, threat model, CI badges.
+
+## 15 December: dApps, more venues, store submission
+
+- Settings screen, incoming transfers, address-poisoning warnings, address book.
+- State archival tested on a local network: the vault's archived XLM balance was restored automatically inside a normal send, with the balance intact.
+- Aquarius swaps, multi-hop routes, a three-oracle price guard (Reflector, RedStone, Chainlink).
+- dApp connection (SEP-43) with a Stellar Wallets Kit module and a demo page; AGENTS.md.
+- Balances read in one `getLedgerEntries` request per address, with limited parallel requests, retries and fallback across six keyless mainnet RPC endpoints.
+- Website, store listing and privacy policy; extension 0.2.0 submitted to the Chrome Web Store.
+
+## 14 December: first version (ML-DSA-65)
+
+- Vault and factory contracts: a Soroban custom account that only accepts ML-DSA-65 signatures, one vault per key at a deterministic address. Tests, testnet deploy and an end-to-end script.
+- Tests from the first day: ML-DSA test vectors made with `@noble/post-quantum` (the library the extension signs with) are verified inside the Soroban host, plus property tests over random payloads and single-bit signature flips. CI rebuilds the contracts on every push and fails if the committed wasm differs.
+- Chrome extension with side panel and full page: create or restore a wallet (24 words with a 3-word check), vault and courier, send and receive.
+- Swaps on Soroswap from the vault with slippage, price impact warnings and quote expiry; moving funds between courier and vault; courier rotation with a rescue when the courier runs out of fees; Activity tab; multiple accounts.
+- Factory deployed on mainnet and checked with a small-amount smoke test.

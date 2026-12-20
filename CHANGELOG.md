@@ -17,10 +17,11 @@ How the wallet protects keys and signatures, with the day each part landed. Deta
 - **18 Dec, session hardening:** auto-lock counts only what the user does, revealed recovery words sit behind the password, start blurred and hide by themselves after 60 seconds or when focus leaves, only the active account's seed is opened and kept encrypted in session memory under a non-exportable key, and seeds are overwritten on lock.
 - **19 Dec, launchpad safety:** launchpad actions are signed only when the authorization tree matches the review exactly, fee redirects are refused to accounts that cannot receive the asset, tickers of real assets are reserved and token info can never be changed after launch.
 
-## 20 December: extension 0.5.3 to 0.5.6
+## 20 December: extension 0.5.3 to 0.5.7
 
 - Launchpad buy and sell panels get 25%, 50%, 75% and 100% buttons. A buy is kept under the per-buy limit.
 - Token charts rebuilt with TradingView Lightweight Charts: line or candles (1m to 1D), market value or price, price and time axes, crosshair readout. Candles are built from the token's own on-chain trades.
+- Token pages get a Holders tab next to the trades: the top 100 holders with their share of the supply, the bonding curve or STEQ DEX pool and the dev marked. Launch tokens keep no holder list, so holders are found from the token's transfer events and their balances read straight from the ledger.
 - Launch tokens can be bought and sold from the wallet's Swap screen, against their own quote asset, with the launchpad's checks and review.
 - JavaScript tests for the launchpad math and the candles (37 in total). CI also checks that the launchpad, launch token and test oracle wasm match a fresh build.
 - Docs checked against the chain: every transaction link in the README opened on chain, one mistyped hash fixed, AGENTS.md updated to the current contracts.

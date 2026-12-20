@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { call, type LaunchAction, type LaunchData, type LaunchDetail, type LaunchInfo, type LaunchPool, type MarketPreview } from '../../lib/messages';
+import { call, type LaunchAction, type LaunchData, type LaunchDetail, type LaunchHolder, type LaunchHolders, type LaunchInfo, type LaunchPool, type MarketPreview } from '../../lib/messages';
 import { amountText, Button, Card, ErrorNote, Field, inputClass, short, ShieldBadge, Spinner, TxLink, usd, WarnNote } from '../components';
 import { resolve } from './Nfts';
 import { LaunchChart } from './LaunchChart';
@@ -803,6 +803,7 @@ function CreateForm({ data, explorer, onDone }: { data: LaunchData; explorer: st
 }
 
 function TokenPage({ token, data, explorer, onBack, onChanged }: { token: string; data: LaunchData; explorer: string; onBack: () => void; onChanged: () => void }) {
+  const [listTab, setListTab] = useState<'trades' | 'holders'>('trades');
   const [detail, setDetail] = useState<LaunchDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const load = () =>
@@ -879,8 +880,21 @@ function TokenPage({ token, data, explorer, onBack, onChanged }: { token: string
             {detail.partial && <p className="mt-1 text-[11.5px] text-mute">Only the last week of trades is shown: public RPCs keep about a week of events.</p>}
           </Card>
           <Card className="flex flex-col p-4">
-            <h3 className="mb-2 text-[14px] font-semibold">Recent trades</h3>
-            {detail.trades.length === 0 ? (
+            <div className="mb-2 flex items-center gap-5 border-b border-line">
+              {(['trades', 'holders'] as const).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setListTab(t)}
+                  className={`-mb-px border-b-2 pb-2 text-[14px] font-semibold ${listTab === t ? 'border-ink text-ink' : 'border-transparent text-mute hover:text-ink'}`}
+                >
+                  {t === 'trades' ? 'Recent trades' : 'Holders'}
+                </button>
+              ))}
+            </div>
+            {listTab === 'holders' ? (
+              <HoldersList pool={p} vault={data.vault} explorer={explorer} />
+            ) : detail.trades.length === 0 ? (
               <p className="text-[13px] text-mute">No trades yet.</p>
             ) : (
               <table className="w-full text-[12.5px]">
@@ -931,6 +945,77 @@ function TokenPage({ token, data, explorer, onBack, onChanged }: { token: string
         </aside>
       </div>
     </div>
+  );
+}
+
+/** The top 100 holders of a launch token, read from the ledger when the tab opens. */
+function HoldersList({ pool, vault, explorer }: { pool: LaunchPool; vault: string | null; explorer: string }) {
+  const [res, setRes] = useState<LaunchHolders | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    setRes(null);
+    setError(null);
+    call<LaunchHolders>({ type: 'launchHolders', token: pool.token }).then(
+      (r) => live && setRes(r),
+      (e) => live && setError((e as Error).message),
+    );
+    return () => {
+      live = false;
+    };
+  }, [pool.token, pool.holding, pool.quoteReserve]);
+  if (error) return <ErrorNote error={error} />;
+  if (!res) return <p className="py-3 text-[13px] text-mute">Reading holders from the ledger…</p>;
+  if (res.holders.length === 0) return <p className="text-[13px] text-mute">No holders yet.</p>;
+  const tag = (h: LaunchHolder) => {
+    const mine = h.address === vault;
+    if (h.label === 'curve') return 'bonding curve';
+    if (h.label === 'pair') return 'STEQ DEX pool';
+    if (h.label === 'dev') return mine ? 'you · dev' : 'dev';
+    return mine ? 'you' : null;
+  };
+  return (
+    <>
+      <table className="w-full text-[12.5px]">
+        <thead className="text-left text-mute">
+          <tr>
+            <th className="w-8 py-1.5 font-normal">#</th>
+            <th className="font-normal">Holder</th>
+            <th className="text-right font-normal">{pool.symbol}</th>
+            <th className="w-36 text-right font-normal">Share</th>
+          </tr>
+        </thead>
+        <tbody>
+          {res.holders.map((h, i) => {
+            const t = tag(h);
+            return (
+              <tr key={h.address} className="border-t border-line">
+                <td className="py-1.5 text-mute">{i + 1}</td>
+                <td>
+                  <a href={`${explorer}/${h.address.startsWith('C') ? 'contract' : 'account'}/${h.address}`} target="_blank" rel="noreferrer" className="font-mono hover:text-accent">
+                    {short(h.address, 4, 4)}
+                  </a>
+                  {t && <span className="ml-2 rounded-full border border-line2 px-1.5 py-px text-[10.5px] text-mute">{t}</span>}
+                </td>
+                <td className="text-right">{amountText(h.amount)}</td>
+                <td className="text-right">
+                  <span className="inline-flex items-center justify-end gap-2">
+                    <span className="h-1.5 w-14 overflow-hidden rounded-full bg-card2">
+                      <span className="block h-full rounded-full bg-accent" style={{ width: `${Math.min(100, h.pct)}%` }} />
+                    </span>
+                    <span className="w-14 tabular-nums">{h.pct < 0.01 ? '<0.01' : h.pct.toFixed(2)}%</span>
+                  </span>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="mt-2 text-[11.5px] text-mute">
+        {res.count > 100 ? `Top 100 of ${res.count} holders.` : `${res.count} ${res.count === 1 ? 'holder' : 'holders'}.`} Balances are read from the ledger; holders are found from the token&apos;s transfer events
+        {res.partial ? ', and public RPCs keep about a week of them, so a holder whose tokens have not moved since then may be missing.' : '.'}
+      </p>
+    </>
   );
 }
 

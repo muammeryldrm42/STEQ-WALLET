@@ -847,6 +847,37 @@ function toLaunchPool(p: RawPool, vault: string, usd: Record<string, number>, he
   };
 }
 
+/** Addresses that ever held a launch token, from its events, kept per token and read on like the trades. */
+const launchHolderCache = new Map<string, { addrs: Set<string>; last: number; partial: boolean }>();
+async function launchHolderAddresses(network: NetworkName, server: unknown, p: RawPool) {
+  const key = `${network}:${p.token}`;
+  const latest = (await (server as { getLatestLedger: () => Promise<{ sequence: number }> }).getLatestLedger()).sequence;
+  let entry = launchHolderCache.get(key);
+  if (!entry) {
+    const age = Math.max(0, Math.floor(Date.now() / 1000) - p.createdAt);
+    const start = latest - Math.ceil(age / LEDGER_SECONDS) - 60;
+    entry = { addrs: new Set(), last: Math.max(start, latest - EVENT_WINDOW) - 1, partial: start < latest - EVENT_WINDOW };
+  }
+  if (latest > entry.last) {
+    let from = entry.last + 1;
+    let fresh: string[];
+    try {
+      fresh = await w.launchTokenAddresses(server, p.token, { startLedger: from, endLedger: latest });
+    } catch (e) {
+      // the RPC keeps fewer ledgers than asked for: start at its oldest one
+      const m = /(\d{5,})\D+(\d{5,})/.exec(String((e as Error).message ?? e));
+      if (!m) throw e;
+      from = Number(m[1]) + 1;
+      entry.partial = true;
+      fresh = await w.launchTokenAddresses(server, p.token, { startLedger: from, endLedger: latest });
+    }
+    for (const a of fresh) entry.addrs.add(a);
+    entry.last = latest;
+    launchHolderCache.set(key, entry);
+  }
+  return entry;
+}
+
 /**
  * Trades of a launch token from the launchpad's events, kept per token and read
  * on from where the last read stopped. Public RPCs keep about a week of events:
@@ -2685,6 +2716,33 @@ async function handle(req: Request): Promise<unknown> {
         trades: [...trades].reverse().slice(0, 50),
         points: partial ? trades.map((t) => ({ t: Math.floor(t.at / 1000), price: t.priceQuote })) : [start, ...trades.map((t) => ({ t: Math.floor(t.at / 1000), price: t.priceQuote }))],
         partial,
+      };
+    }
+
+    case 'launchHolders': {
+      const meta = await getMeta();
+      const network = meta.network;
+      const lp = (w.LAUNCHPAD as Record<string, string | null>)[network];
+      if (!lp) throw new Error('the launchpad is not deployed on this network yet');
+      const vault = await vaultAddress(network);
+      const { server, cfg } = await net(network);
+      const raw = (await w.launchpadPool(server, cfg, lp, req.token)) as RawPool | null;
+      if (!raw) throw new Error('this token was not launched on the STEQ launchpad');
+      const { addrs, partial } = await launchHolderAddresses(network, server, raw);
+      // the launchpad holds the curve's tokens (and, once graduated, its STEQ DEX pairs'); the dev and your vault are always checked
+      const candidates = [...new Set([...addrs, lp, raw.creator, ...(vault ? [vault] : [])])];
+      const bal = (await w.launchHolderBalances(server, raw.token, candidates)) as Record<string, bigint>;
+      const supply = raw.supply > 0n ? raw.supply : (w.LAUNCH_SUPPLY as bigint);
+      const held = candidates.filter((a) => (bal[a] ?? 0n) > 0n).sort((a, b) => (bal[b] > bal[a] ? 1 : bal[b] < bal[a] ? -1 : 0));
+      return {
+        count: held.length,
+        partial,
+        holders: held.slice(0, 100).map((a) => ({
+          address: a,
+          amount: fmt(bal[a]),
+          pct: Number((bal[a] * 10_000_000n) / supply) / 100_000,
+          label: a === lp ? (raw.graduated ? 'pair' : 'curve') : a === raw.creator ? 'dev' : a === vault ? 'you' : null,
+        })),
       };
     }
 

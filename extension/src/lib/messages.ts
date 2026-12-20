@@ -271,6 +271,23 @@ export interface LaunchData {
   reserved?: string[];
   startUsd: number;
 }
+/** One holder of a launch token, with what the address is when the wallet knows it. */
+export interface LaunchHolder {
+  address: string;
+  amount: string;
+  /** share of the current supply, in percent */
+  pct: number;
+  label: 'curve' | 'pair' | 'dev' | 'you' | null;
+}
+
+export interface LaunchHolders {
+  holders: LaunchHolder[];
+  /** addresses holding a non-zero balance */
+  count: number;
+  /** true when the token is older than the RPC's event history: holders who never moved since may be missing */
+  partial: boolean;
+}
+
 export interface LaunchTrade {
   at: number;
   hash: string;
@@ -426,6 +443,7 @@ export type Request =
   | { type: 'confirmMarket'; id: string; acceptFee?: string }
   | { type: 'launchpad' }
   | { type: 'launchDetail'; token: string }
+  | { type: 'launchHolders'; token: string }
   | { type: 'launchQuote'; token: string; side: 'buy' | 'sell'; amount: string }
   | { type: 'launchSymbol'; symbol: string }
   | ({ type: 'prepareLaunch' } & LaunchAction)

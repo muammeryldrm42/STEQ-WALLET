@@ -1919,6 +1919,63 @@ export async function launchpadTrades(server, cfg, launchpad, token, { startLedg
   return out.sort((a, b) => a.ledger - b.ledger);
 }
 
+/**
+ * Every address a launch token moved from or to between two ledgers, read from its
+ * `transfer` and `burn` events. Launch tokens keep no list of holders, so this is
+ * how holders are found; their balances are then read with launchHolderBalances.
+ */
+export async function launchTokenAddresses(server, token, { startLedger, endLedger }) {
+  const filters = [
+    { type: 'contract', contractIds: [token], topics: [[xdr.ScVal.scvSymbol('transfer').toXDR('base64'), '*', '*']] },
+    { type: 'contract', contractIds: [token], topics: [[xdr.ScVal.scvSymbol('burn').toXDR('base64'), '*']] },
+  ];
+  const out = new Set();
+  for (let from = startLedger; from <= endLedger; from += EVENTS_CHUNK) {
+    const end = Math.min(from + EVENTS_CHUNK - 1, endLedger);
+    let cursor;
+    for (let page = 0; page < 50; page++) {
+      const res = cursor ? await server.getEvents({ filters, cursor, limit: 100 }) : await server.getEvents({ startLedger: from, endLedger: end + 1, filters, limit: 100 });
+      for (const ev of res.events ?? []) {
+        if (ev.ledger > end) continue;
+        for (const t of ev.topic.slice(1)) {
+          try {
+            out.add(String(scValToNative(t)));
+          } catch {
+            // a topic we cannot decode is skipped
+          }
+        }
+      }
+      if (!res.events || res.events.length < 100) break;
+      cursor = res.cursor;
+    }
+  }
+  return [...out];
+}
+
+/** Balances of many holders of one launch token, read straight from the ledger (100 per request): { address: bigint }. */
+export async function launchHolderBalances(server, token, holders) {
+  const keys = holders.map((h) =>
+    xdr.LedgerKey.contractData(
+      new xdr.LedgerKeyContractData({
+        contract: Address.fromString(token).toScAddress(),
+        key: xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('Balance'), Address.fromString(h).toScVal()]),
+        durability: xdr.ContractDataDurability.persistent,
+      }),
+    ),
+  );
+  const found = new Map();
+  for (let i = 0; i < keys.length; i += 100) {
+    const res = await server.getLedgerEntries(...keys.slice(i, i + 100));
+    for (const e of res.entries ?? []) found.set(e.key.toXdr('base64'), e.val);
+  }
+  const out = {};
+  holders.forEach((h, i) => {
+    const val = found.get(keys[i].toXdr('base64'));
+    out[h] = val ? BigInt(scValToNative(val.contractData.val)) : 0n;
+  });
+  return out;
+}
+
 // ---------- launch logos (stored by the launchpad) ----------
 
 export const LAUNCH_LOGO_MAX_BYTES = 8_192;

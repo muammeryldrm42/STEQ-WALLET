@@ -2,7 +2,12 @@
 
 > **🧩 Try it now: [STEQ Wallet on the Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn)**
 >
-> The extension is published and works end to end. Install it from the store and you can test everything from there, with nothing to build: create a wallet, fund it with friendbot on testnet, create the ML-DSA-87 vault, then send, swap, receive, connect to dApps, mint, buy and list NFTs, and launch, trade and graduate tokens on the launchpad and STEQ DEX. Switch the network to mainnet to use the live mainnet contracts listed below. Store updates pass Google's review first, so the store version can trail this repository by a few days; to run exactly what is here, build it from source as shown below.
+> The extension is published, and the store version is the same as this repository (0.5.6). Install it and you can test everything from there, with nothing to build. It works on **both testnet and mainnet**; switch the network inside the wallet:
+>
+> - **Testnet:** create a wallet, fund it with friendbot, create the ML-DSA-87 vault, then send, swap, receive, connect to dApps, mint, buy and list NFTs, and launch, trade and graduate tokens on the launchpad and STEQ DEX.
+> - **Mainnet:** the same features on the live mainnet contracts listed below. A small amount of XLM on the courier covers the vault and the fees.
+>
+> To build and run from source instead, see below.
 
 Guide for coding agents and reviewers who want to build, run and verify STEQ without reading the whole README first.
 

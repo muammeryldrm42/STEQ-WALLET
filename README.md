@@ -576,7 +576,7 @@ Short version for agents and reviewers: [AGENTS.md](AGENTS.md).
 
 ### 🧩 The wallet (Chrome extension)
 
-The quickest way is the **[Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn)**. Store updates go through Google's review, so the published version can trail this repository by a few days; to run exactly what is here, build it from the source:
+The quickest way is the **[Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn)**. The store version is the same as this repository (0.5.6) and works on both testnet and mainnet. To build it from source instead:
 
 ```bash
 npm ci

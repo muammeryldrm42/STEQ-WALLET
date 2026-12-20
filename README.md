@@ -281,7 +281,7 @@ The full page view has a **Launchpad** tab: anyone can launch a token in one tra
 - 🤝 **Open liquidity afterwards:** anyone can add liquidity at the pair's ratio and take out only their own share, with the fees it earned. The 0.3% pool fee goes to the liquidity; the dev fee keeps going to the dev. Anyone can also open more pairs for a graduated token against another allowed asset, with `MIN_LIQUIDITY` shares locked so a pair can never be emptied.
 - ⚡ No admin, no bot, no waiting: trades after graduation go to the pair through the same Buy and Sell buttons, with a slippage choice of 0.5%, 1%, 3% or a custom value.
 
-**In the wallet:** Explore (search, sort by newest, near graduation, market value or volume, spam toggle), Launch a token, Your tokens, Dev tokens (the tokens you launched, with their fees to claim) and STEQ DEX pools (every pool, and **Your liquidity** for your positions). Each token page has its chart, a bonded bar, trades, holdings, and panels to trade, send, add or remove liquidity, claim or redirect dev fees. Launch tokens appear in the wallet's assets and can be sent like any token.
+**In the wallet:** Explore (search, sort by newest, near graduation, market value or volume, spam toggle), Launch a token, Your tokens, Dev tokens (the tokens you launched, with their fees to claim) and STEQ DEX pools (every pool, and **Your liquidity** for your positions). Each token page has its chart (a line by default, or candles at 1m to 1D, remembered per browser), a bonded bar, 25/50/75/100% buttons on buy and sell, trades, holdings, and panels to trade, send, add or remove liquidity, claim or redirect dev fees. Launch tokens appear in the wallet's assets and can be sent like any token.
 
 **Safety:** every launchpad action is a vault call signed with ML-DSA-87, and the wallet only signs when the authorization tree matches exactly what the review screen shows: the call, its arguments and every token transfer. A buy that graduates a token is signed for the exact amount it will spend, and the review says how much stays in the vault. Each pool and pair keeps its own books, and the contract checks that none can ever pay out more than it holds.
 
@@ -610,7 +610,7 @@ stellar contract build
 cargo test
 ```
 
-The committed `wasm/` files are byte-identical to a fresh build: CI rebuilds them on every push and fails if the hashes differ. The same workflow runs the 80 contract tests, the 34 JavaScript tests, a check that the ML-DSA-87 test vectors regenerate unchanged, the extension and site builds, and `npm audit`.
+The committed `wasm/` files are byte-identical to a fresh build: CI rebuilds them on every push and fails if the hashes differ. The same workflow runs the 80 contract tests, the 37 JavaScript tests, a check that the ML-DSA-87 test vectors regenerate unchanged, the extension and site builds, and `npm audit`.
 
 ### 📦 Deploy your own
 
@@ -674,7 +674,7 @@ On Vercel: import the repository, set **Root Directory** to `site`, keep the Nex
 
 ## ✅ Tests
 
-`npm test` runs 34 JavaScript tests: BIP39 phrases, SEP-0005 courier keys against the official test vectors (including a 12-word phrase from another Stellar wallet landing on the same G address), deterministic ML-DSA-87 vault keys, the `steq/v1` context, the encrypted key store (wrong password, tampering, short passwords), and the authorization checks against fake NFTs (in the marketplace, or dropped into the vault) that try to slip extra transfers out of the vault, the shared fee policy, and the launchpad math the wallet shows (the $3,200 start, 16 times the price and about $48K at graduation, the bonded bar, and adding or taking out liquidity without ever paying out more than was put in).
+`npm test` runs 37 JavaScript tests: BIP39 phrases, SEP-0005 courier keys against the official test vectors (including a 12-word phrase from another Stellar wallet landing on the same G address), deterministic ML-DSA-87 vault keys, the `steq/v1` context, the encrypted key store (wrong password, tampering, short passwords), and the authorization checks against fake NFTs (in the marketplace, or dropped into the vault) that try to slip extra transfers out of the vault, the shared fee policy, and the launchpad math the wallet shows (the $3,200 start, 16 times the price and about $48K at graduation, the bonded bar, and adding or taking out liquidity without ever paying out more than was put in) and the candles built from trades (every price inside its candle, each candle opening where the last one closed).
 
 `cargo test` runs 80 tests (5 for the NFT contract, 11 for the marketplace, 7 for the vault directory, 28 for the launchpad and STEQ DEX, 4 for launch tokens; see [Launchpad and STEQ DEX](#-launchpad-and-steq-dex)):
 

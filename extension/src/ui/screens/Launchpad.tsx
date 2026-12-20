@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { call, type LaunchAction, type LaunchData, type LaunchDetail, type LaunchInfo, type LaunchPool, type MarketPreview } from '../../lib/messages';
 import { amountText, Button, Card, ErrorNote, Field, inputClass, short, ShieldBadge, Spinner, TxLink, usd, WarnNote } from '../components';
 import { resolve } from './Nfts';
+import { autoInterval, buildCandles, candleSlots, CANDLE_INTERVALS, MAX_CANDLE_SLOTS } from '../../../../core/candles.mjs';
 
 type View = { kind: 'explore' } | { kind: 'create' } | { kind: 'mine' } | { kind: 'dev' } | { kind: 'pools' } | { kind: 'token'; token: string };
 type Sort = 'new' | 'bonded' | 'mcap' | 'volume';
@@ -801,34 +802,80 @@ function CreateForm({ data, explorer, onDone }: { data: LaunchData; explorer: st
   );
 }
 
+/** The chart's look, remembered per browser: a line (the default) or candles. */
+type ChartPrefs = { mode: 'line' | 'candles'; interval: number | 'auto' };
+function loadChartPrefs(): ChartPrefs {
+  try {
+    const v = JSON.parse(localStorage.getItem('steq.chart') ?? 'null');
+    if (v && (v.mode === 'line' || v.mode === 'candles') && (v.interval === 'auto' || CANDLE_INTERVALS.some((i) => i.sec === v.interval))) return v;
+  } catch {
+    // no storage here: fall back to the default
+  }
+  return { mode: 'line', interval: 'auto' };
+}
+function saveChartPrefs(p: ChartPrefs) {
+  try {
+    localStorage.setItem('steq.chart', JSON.stringify(p));
+  } catch {
+    // not kept, that is fine
+  }
+}
+
 function PriceChart({ points, quoteUsd, code }: { points: { t: number; price: number }[]; quoteUsd: number | null; code: string }) {
+  const [prefs, setPrefs] = useState<ChartPrefs>(loadChartPrefs);
+  const set = (p: Partial<ChartPrefs>) => {
+    const next = { ...prefs, ...p };
+    setPrefs(next);
+    saveChartPrefs(next);
+  };
   const W = 720;
   const H = 220;
   if (points.length < 2) return <div className="flex h-[220px] items-center justify-center text-[13px] text-mute">No trades yet: the chart starts with the first trade.</div>;
   const mult = 1_000_000_000 * (quoteUsd ?? 1);
+  const fmtV = (v: number) => (quoteUsd ? usdCompact(v) : qText(v, code));
+  // intervals small enough to be useful and large enough to draw
+  const offered = CANDLE_INTERVALS.filter((i) => candleSlots(points, i.sec) <= MAX_CANDLE_SLOTS);
+  const sec = prefs.interval !== 'auto' && offered.some((i) => i.sec === prefs.interval) ? prefs.interval : autoInterval(points);
+  const candles = prefs.mode === 'candles' ? buildCandles(points, sec).map((c) => ({ ...c, open: c.open * mult, high: c.high * mult, low: c.low * mult, close: c.close * mult })) : [];
   const vals = points.map((p) => p.price * mult);
-  const t0 = points[0].t;
-  const t1 = Math.max(points[points.length - 1].t, t0 + 1);
-  const lo = Math.min(...vals);
-  const hi = Math.max(...vals);
+  const lo = prefs.mode === 'candles' ? Math.min(...candles.map((c) => c.low)) : Math.min(...vals);
+  const hi = prefs.mode === 'candles' ? Math.max(...candles.map((c) => c.high)) : Math.max(...vals);
   const pad = (hi - lo) * 0.12 || hi * 0.05 || 1;
-  const x = (t: number) => ((t - t0) / (t1 - t0)) * (W - 8) + 4;
   const y = (v: number) => H - 6 - ((v - (lo - pad)) / (hi - lo + 2 * pad)) * (H - 12);
-  // a step line: the price holds until the next trade
-  let d = `M${x(points[0].t)},${y(vals[0])}`;
-  for (let i = 1; i < points.length; i++) d += ` H${x(points[i].t)} V${y(vals[i])}`;
   const up = vals[vals.length - 1] >= vals[0];
   const col = up ? '#4ADE80' : '#F87171';
-  const fmtV = (v: number) => (quoteUsd ? usdCompact(v) : qText(v, code));
-  return (
-    <div className="flex flex-col gap-1">
-      <div className="flex justify-between text-[11.5px] text-mute">
-        <span>Market value · {quoteUsd ? 'USD' : code}</span>
-        <span>
-          high {fmtV(hi)} · low {fmtV(lo)}
-        </span>
-      </div>
-      <svg viewBox={`0 0 ${W} ${H}`} className="h-[220px] w-full" preserveAspectRatio="none" role="img" aria-label="Market value after every trade">
+  const tab = (on: boolean) => `rounded-md px-2 py-0.5 ${on ? 'bg-card2 font-semibold text-ink' : 'text-mute hover:text-ink'}`;
+  const when = (t: number) => new Date(t * 1000).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+  let body;
+  if (prefs.mode === 'candles') {
+    const first = candles[0].t;
+    const slots = Math.max(1, Math.round((candles[candles.length - 1].t - first) / sec) + 1);
+    const slotW = (W - 8) / slots;
+    const bodyW = Math.max(1, slotW * 0.7);
+    body = candles.map((c) => {
+      const cx = 4 + ((c.t - first) / sec + 0.5) * slotW;
+      const green = c.close >= c.open;
+      const fill = green ? '#4ADE80' : '#F87171';
+      const top = y(Math.max(c.open, c.close));
+      const h = Math.max(1, y(Math.min(c.open, c.close)) - top);
+      return (
+        <g key={c.t}>
+          <title>{`${when(c.t)} · open ${fmtV(c.open)} · high ${fmtV(c.high)} · low ${fmtV(c.low)} · close ${fmtV(c.close)} · ${c.trades} trade${c.trades === 1 ? '' : 's'}`}</title>
+          <line x1={cx} x2={cx} y1={y(c.high)} y2={y(c.low)} stroke={fill} strokeWidth="1" vectorEffect="non-scaling-stroke" />
+          <rect x={cx - bodyW / 2} y={top} width={bodyW} height={h} fill={fill} />
+        </g>
+      );
+    });
+  } else {
+    const t0 = points[0].t;
+    const t1 = Math.max(points[points.length - 1].t, t0 + 1);
+    const x = (t: number) => ((t - t0) / (t1 - t0)) * (W - 8) + 4;
+    // a step line: the price holds until the next trade
+    let d = `M${x(points[0].t)},${y(vals[0])}`;
+    for (let i = 1; i < points.length; i++) d += ` H${x(points[i].t)} V${y(vals[i])}`;
+    body = (
+      <>
         <defs>
           <linearGradient id="lpfill" x1="0" x2="0" y1="0" y2="1">
             <stop offset="0%" stopColor={col} stopOpacity="0.28" />
@@ -837,6 +884,38 @@ function PriceChart({ points, quoteUsd, code }: { points: { t: number; price: nu
         </defs>
         <path d={`${d} V${H} H${x(points[0].t)} Z`} fill="url(#lpfill)" />
         <path d={d} fill="none" stroke={col} strokeWidth="2" vectorEffect="non-scaling-stroke" />
+      </>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-1.5">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[11.5px] text-mute">
+        <div className="flex gap-0.5 rounded-lg bg-bg p-0.5">
+          <button type="button" className={tab(prefs.mode === 'line')} onClick={() => set({ mode: 'line' })}>
+            Line
+          </button>
+          <button type="button" className={tab(prefs.mode === 'candles')} onClick={() => set({ mode: 'candles' })}>
+            Candles
+          </button>
+        </div>
+        {prefs.mode === 'candles' && (
+          <div className="flex gap-0.5">
+            <button type="button" className={tab(prefs.interval === 'auto' || !offered.some((i) => i.sec === prefs.interval))} onClick={() => set({ interval: 'auto' })}>
+              Auto
+            </button>
+            {offered.map((i) => (
+              <button key={i.sec} type="button" className={tab(prefs.interval === i.sec)} onClick={() => set({ interval: i.sec })}>
+                {i.label}
+              </button>
+            ))}
+          </div>
+        )}
+        <span className="ml-auto">
+          Market value · {quoteUsd ? 'USD' : code} · high {fmtV(hi)} · low {fmtV(lo)}
+        </span>
+      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-[220px] w-full" preserveAspectRatio="none" role="img" aria-label={prefs.mode === 'candles' ? 'Market value as candles' : 'Market value after every trade'}>
+        {body}
       </svg>
     </div>
   );

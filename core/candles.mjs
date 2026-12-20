@@ -7,11 +7,12 @@ export const CANDLE_INTERVALS = [
   { sec: 900, label: '15m' },
   { sec: 3600, label: '1h' },
   { sec: 14400, label: '4h' },
+  { sec: 21600, label: '6h' },
   { sec: 86400, label: '1D' },
 ];
 
 /** The most candle slots the chart draws; a smaller interval than this allows is not offered. */
-export const MAX_CANDLE_SLOTS = 300;
+export const MAX_CANDLE_SLOTS = 1500;
 
 /** How many candle slots `points` span at `sec` seconds each. */
 export function candleSlots(points, sec) {
@@ -22,7 +23,7 @@ export function candleSlots(points, sec) {
 }
 
 /** The smallest interval that keeps the chart at about `target` candles or fewer. */
-export function autoInterval(points, target = 60) {
+export function autoInterval(points, target = 120) {
   for (const i of CANDLE_INTERVALS) if (candleSlots(points, i.sec) <= target) return i.sec;
   return CANDLE_INTERVALS[CANDLE_INTERVALS.length - 1].sec;
 }

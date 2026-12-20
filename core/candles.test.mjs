@@ -36,10 +36,12 @@ describe('candles', () => {
     }
   });
 
-  it('picks the smallest interval that keeps about 60 candles', () => {
+  it('picks the smallest interval that keeps about 120 candles', () => {
     const pts = (span) => [{ t: 0, price: 1 }, { t: span, price: 2 }];
     expect(autoInterval(pts(30 * 60))).toBe(60);
     expect(autoInterval(pts(3 * 3600))).toBe(300);
+    expect(autoInterval(pts(12 * 86400))).toBe(14400);
+    expect(autoInterval(pts(25 * 86400))).toBe(21600);
     expect(autoInterval(pts(2 * 86400))).toBe(3600);
     expect(autoInterval(pts(100 * 86400))).toBe(86400);
     expect(candleSlots(pts(3599), 3600)).toBe(1);

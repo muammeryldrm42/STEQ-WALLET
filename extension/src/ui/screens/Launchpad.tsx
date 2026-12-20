@@ -45,6 +45,38 @@ function BondedBar({ pool, big = false }: { pool: LaunchPool; big?: boolean }) {
   );
 }
 
+/** A 7-decimal amount ("12.5") in units, or 0n if it does not parse. */
+function toUnits(text: string): bigint {
+  const m = /^(\d*)(?:\.(\d*))?$/.exec(text.trim());
+  if (!m) return 0n;
+  return BigInt(m[1] || '0') * 10_000_000n + BigInt(((m[2] ?? '') + '0000000').slice(0, 7));
+}
+/** Units back to a plain decimal string with no trailing zeros. */
+function fromUnits(u: bigint): string {
+  const whole = u / 10_000_000n;
+  const frac = (u % 10_000_000n).toString().padStart(7, '0').replace(/0+$/, '');
+  return frac ? `${whole}.${frac}` : String(whole);
+}
+
+/** 25% / 50% / 75% / 100% of what the vault holds. */
+function PercentChoice({ units, active, onPick }: { units: bigint; active: number | null; onPick: (pct: number, units: bigint) => void }) {
+  return (
+    <div className="grid grid-cols-4 gap-1.5">
+      {[25, 50, 75, 100].map((pct) => (
+        <button
+          key={pct}
+          type="button"
+          disabled={units <= 0n}
+          onClick={() => onPick(pct, pct === 100 ? units : (units * BigInt(pct)) / 100n)}
+          className={`rounded-lg border py-1.5 text-xs font-semibold disabled:opacity-40 ${active === pct ? 'border-accent bg-accent/10 text-ink' : 'border-line text-mute hover:border-faint hover:text-ink'}`}
+        >
+          {pct}%
+        </button>
+      ))}
+    </div>
+  );
+}
+
 /** Slippage presets 0.5% / 1% / 3% and a custom value, up to 5%. */
 function SlippageChoice({ bps, onChange }: { bps: number; onChange: (bps: number) => void }) {
   const presets = [50, 100, 300];
@@ -947,8 +979,11 @@ function TradePanel({ pool, data, quoteBalance, explorer, onDone }: { pool: Laun
   const [amount, setAmount] = useState('');
   const [slip, setSlip] = useState(100);
   const [quote, setQuote] = useState<string | null>(null);
+  const [pct, setPct] = useState<number | null>(null);
+  const [capped, setCapped] = useState(false);
   const act = useLaunchAction(() => {
     setAmount('');
+    setPct(null);
     onDone();
   });
   useEffect(() => {
@@ -975,7 +1010,7 @@ function TradePanel({ pool, data, quoteBalance, explorer, onDone }: { pool: Laun
           <button
             key={s}
             type="button"
-            onClick={() => (setSide(s), setAmount(''))}
+            onClick={() => (setSide(s), setAmount(''), setPct(null), setCapped(false))}
             className={`rounded-lg py-2 text-sm font-semibold capitalize ${side === s ? (s === 'buy' ? 'bg-good/15 text-good' : 'bg-bad/15 text-bad') : 'text-mute'}`}
           >
             {s}
@@ -984,14 +1019,22 @@ function TradePanel({ pool, data, quoteBalance, explorer, onDone }: { pool: Laun
       </div>
       <Field label={`Amount in ${unit}`} hint={`Your vault has ${amountText(have)} ${unit}${side === 'buy' && capInQuote ? ` · at most $${data.maxBuyUsd} (${capInQuote.toPrecision(4)} ${pool.quoteCode}) per buy for now` : ''}`}>
         <div className="flex gap-2">
-          <input className={inputClass} inputMode="decimal" placeholder="0" value={amount} onChange={(e) => setAmount(e.target.value.replace(',', '.'))} />
-          {side === 'sell' && Number(pool.holdingUnits) > 0 && (
-            <Button type="button" variant="secondary" onClick={() => setAmount(pool.holding)}>
-              Max
-            </Button>
-          )}
+          <input className={inputClass} inputMode="decimal" placeholder="0" value={amount} onChange={(e) => (setAmount(e.target.value.replace(',', '.')), setPct(null), setCapped(false))} />
         </div>
       </Field>
+      <PercentChoice
+        units={side === 'buy' ? toUnits(quoteBalance) : BigInt(pool.holdingUnits || '0')}
+        active={pct}
+        onPick={(p, u) => {
+          // a buy stays under the per-buy limit, with a little room for the price moving before it lands
+          const cap = side === 'buy' && capInQuote ? BigInt(Math.floor(capInQuote * 0.995 * 1e7)) : null;
+          const over = cap !== null && u > cap;
+          setAmount(fromUnits(over ? cap : u));
+          setPct(p);
+          setCapped(over);
+        }}
+      />
+      {capped && <span className="-mt-2 text-[11.5px] text-mute">Lowered to the per-buy limit.</span>}
       <div className="flex justify-between text-[13px]">
         <span className="text-mute">You receive (about)</span>
         <span className="font-semibold">{quote ? `${amountText(quote)} ${side === 'buy' ? pool.symbol : pool.quoteCode}` : '–'}</span>

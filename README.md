@@ -610,7 +610,7 @@ stellar contract build
 cargo test
 ```
 
-The committed `wasm/` files are byte-identical to a fresh build: CI rebuilds them on every push and fails if the hashes differ. The same workflow runs the 48 contract tests, the 23 JavaScript tests, a check that the ML-DSA-87 test vectors regenerate unchanged, the extension and site builds, and `npm audit`.
+The committed `wasm/` files are byte-identical to a fresh build: CI rebuilds them on every push and fails if the hashes differ. The same workflow runs the 80 contract tests, the 34 JavaScript tests, a check that the ML-DSA-87 test vectors regenerate unchanged, the extension and site builds, and `npm audit`.
 
 ### 📦 Deploy your own
 
@@ -674,7 +674,7 @@ On Vercel: import the repository, set **Root Directory** to `site`, keep the Nex
 
 ## ✅ Tests
 
-`npm test` runs 23 JavaScript tests: BIP39 phrases, SEP-0005 courier keys against the official test vectors (including a 12-word phrase from another Stellar wallet landing on the same G address), deterministic ML-DSA-87 vault keys, the `steq/v1` context, the encrypted key store (wrong password, tampering, short passwords), and the authorization checks against fake NFTs (in the marketplace, or dropped into the vault) that try to slip extra transfers out of the vault, and the shared fee policy.
+`npm test` runs 34 JavaScript tests: BIP39 phrases, SEP-0005 courier keys against the official test vectors (including a 12-word phrase from another Stellar wallet landing on the same G address), deterministic ML-DSA-87 vault keys, the `steq/v1` context, the encrypted key store (wrong password, tampering, short passwords), and the authorization checks against fake NFTs (in the marketplace, or dropped into the vault) that try to slip extra transfers out of the vault, the shared fee policy, and the launchpad math the wallet shows (the $3,200 start, 16 times the price and about $48K at graduation, the bonded bar, and adding or taking out liquidity without ever paying out more than was put in).
 
 `cargo test` runs 80 tests (5 for the NFT contract, 11 for the marketplace, 7 for the vault directory, 28 for the launchpad and STEQ DEX, 4 for launch tokens; see [Launchpad and STEQ DEX](#-launchpad-and-steq-dex)):
 

@@ -24,6 +24,7 @@ How the wallet protects keys and signatures, with the day each part landed. Deta
 - Token pages get a Holders tab next to the trades: the top 100 holders with their share of the supply, the bonding curve or STEQ DEX pool and the dev marked. Launch tokens keep no holder list, so holders are found from the token's transfer events and their balances read straight from the ledger.
 - Launch tokens can be bought and sold from the wallet's Swap screen, against their own quote asset, with the launchpad's checks and review.
 - JavaScript tests for the launchpad math and the candles (37 in total). CI also checks that the launchpad, launch token and test oracle wasm match a fresh build.
+- SECURITY.md: the security model in short, how to report a vulnerability, and the audit status. The README now says plainly that `@noble/post-quantum` has not been independently audited (it said audited before).
 - Docs checked against the chain: every transaction link in the README opened on chain, one mistyped hash fixed, AGENTS.md updated to the current contracts.
 
 ## 19 December: launchpad and STEQ DEX (extension 0.5.0 to 0.5.2)

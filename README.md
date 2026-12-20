@@ -8,7 +8,7 @@
 
 🔐 ML-DSA-87 vault · 🔑 change the vault key without moving funds · 🔁 bring your Freighter wallet · 🔄 swaps on 4 AMMs · 🎨 NFTs with on-chain art · 🛒 NFT marketplace with no fees · 🪙 token launchpad and STEQ DEX · 🔌 SEP-43 dApp connection · 🚀 live on mainnet
 
-🧩 **Install:** [Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn) · 🌐 **Website:** [steqwallet.vercel.app](https://steqwallet.vercel.app) · 🧪 **dApp demo:** [steqwallet.vercel.app/demo](https://steqwallet.vercel.app/demo) · 📜 **What was built when:** [CHANGELOG.md](CHANGELOG.md)
+🧩 **Install:** [Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn) · 🌐 **Website:** [steqwallet.vercel.app](https://steqwallet.vercel.app) · 🧪 **dApp demo:** [steqwallet.vercel.app/demo](https://steqwallet.vercel.app/demo) · 📜 **What was built when:** [CHANGELOG.md](CHANGELOG.md) · 🛡️ **Security:** [SECURITY.md](SECURITY.md)
 
 ## 💡 Why
 
@@ -753,7 +753,8 @@ What STEQ protects against, and what it does not. ✅ protected · ⚠️ partly
 
 - The contracts have **not been audited**. Use small amounts on mainnet.
 - Network-level transaction signatures on Stellar are Ed25519 by protocol; STEQ cannot change that. It keeps every unit of value behind ML-DSA-87 and leaves only fee money in Ed25519 hands.
-- Cryptography comes from audited libraries: `@noble/post-quantum` in JavaScript and the Soroban host's own FIPS 204 verifier on chain.
+- Signing uses `@noble/post-quantum` in JavaScript and verification the Soroban host's own FIPS 204 ML-DSA-87 verifier on chain. `@noble/post-quantum` has not been independently audited yet (its author self-audited version 0.6.1); STEQ's tests check that its ML-DSA-87 signatures verify inside the Soroban host, and that tampered ones do not.
+- See [SECURITY.md](SECURITY.md) for the security model in short and how to report a vulnerability.
 
 ## 📄 License
 

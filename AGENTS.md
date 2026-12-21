@@ -1,6 +1,6 @@
 # AGENTS.md
 
-> **🧩 Try it now: [STEQ Wallet on the Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn)**
+> **🧩 Try it now: [STEQ Wallet on the Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn)** · 🎬 [Demo video (5 min)](https://youtu.be/JT9DWcJ9ud0)
 >
 > The extension is published: 0.5.6 is live on the store and 0.5.7, which only adds the launchpad Holders tab, is in Google's review. Install it and you can test everything from there, with nothing to build. It works on **both testnet and mainnet**; switch the network inside the wallet:
 >

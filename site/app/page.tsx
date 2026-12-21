@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { VerifierPanel } from '../components/VerifierPanel';
 
 const STORE = 'https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn';
+const VIDEO = 'https://youtu.be/JT9DWcJ9ud0';
 const GITHUB = 'https://github.com/muammeryldrm42/STEQ-WALLET';
 const EXPERT = 'https://stellar.expert/explorer/public';
 const FACTORY = 'CC6L5TTRBTRTW3MZ4UDE7HSGZSIER7GWZJMGMWKXUWKFGTOZOYQFIUSA';
@@ -45,6 +46,7 @@ function Nav() {
     ['Mainnet', '#mainnet'],
     ['FAQ', '#faq'],
     ['dApp demo', '/demo'],
+    ['Demo video', VIDEO],
   ];
   return (
     <header className="sticky top-0 z-30 border-b border-black/[0.07] bg-bg/85 backdrop-blur">
@@ -56,7 +58,7 @@ function Nav() {
         <ul className="hidden flex-1 items-center gap-7 pl-6 md:flex">
           {links.map(([label, href]) => (
             <li key={href}>
-              <a href={href} className="text-[15px] font-medium text-soft hover:text-ink">
+              <a href={href} {...(href.startsWith('http') ? { target: '_blank', rel: 'noreferrer' } : {})} className="text-[15px] font-medium text-soft hover:text-ink">
                 {label}
               </a>
             </li>

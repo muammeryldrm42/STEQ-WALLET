@@ -578,7 +578,7 @@ Short version for agents and reviewers: [AGENTS.md](AGENTS.md).
 
 ### 🧩 The wallet (Chrome extension)
 
-The quickest way is the **[Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn)**. The store version is the same as this repository (0.5.8) and works on both testnet and mainnet. To build it from source instead:
+The quickest way is the **[Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn)**. The store version is the same as this repository (0.5.9) and works on both testnet and mainnet. To build it from source instead:
 
 ```bash
 npm ci
@@ -589,7 +589,7 @@ npm run ext:build
 2. Click the STEQ icon in the toolbar: the wallet opens in the side panel. The arrow icon opens it as a full page.
 3. It starts on **testnet**: create a wallet, write down the 24 words, pass the 3-word check, set a password.
 4. **Fund with friendbot**, then **Create vault**. Friendbot's XLM lands on the courier, so a banner offers **Move to vault**.
-5. **Send** some XLM anywhere. The review screen shows exactly what the vault authorizes, decoded from the transaction it is about to sign.
+5. **Send** some XLM anywhere (the list also shows the launchpad tokens you hold, with 25/50/75/100% buttons). The review screen shows exactly what the vault authorizes, decoded from the transaction it is about to sign.
 6. **Swap** XLM to USDC (or back). Pick a max slippage, get a quote, check the review and sign.
 
 ### 💻 The protocol, from the command line

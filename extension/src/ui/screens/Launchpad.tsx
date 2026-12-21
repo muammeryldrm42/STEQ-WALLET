@@ -3,6 +3,7 @@ import { call, type LaunchAction, type LaunchData, type LaunchDetail, type Launc
 import { amountText, Button, Card, ErrorNote, Field, inputClass, short, ShieldBadge, Spinner, TxLink, usd, WarnNote } from '../components';
 import { resolve } from './Nfts';
 import { LaunchChart } from './LaunchChart';
+import { fromUnits, PercentChoice, toUnits } from './TokenPicker';
 
 type View = { kind: 'explore' } | { kind: 'create' } | { kind: 'mine' } | { kind: 'dev' } | { kind: 'pools' } | { kind: 'token'; token: string };
 type Sort = 'new' | 'bonded' | 'mcap' | 'volume';
@@ -42,38 +43,6 @@ function BondedBar({ pool, big = false }: { pool: LaunchPool; big?: boolean }) {
       <div className={`${big ? 'h-2.5' : 'h-1.5'} w-full overflow-hidden rounded-full bg-card2`}>
         <div className="h-full rounded-full bg-accent" style={{ width: `${Math.max(pct, 1)}%` }} />
       </div>
-    </div>
-  );
-}
-
-/** A 7-decimal amount ("12.5") in units, or 0n if it does not parse. */
-function toUnits(text: string): bigint {
-  const m = /^(\d*)(?:\.(\d*))?$/.exec(text.trim());
-  if (!m) return 0n;
-  return BigInt(m[1] || '0') * 10_000_000n + BigInt(((m[2] ?? '') + '0000000').slice(0, 7));
-}
-/** Units back to a plain decimal string with no trailing zeros. */
-function fromUnits(u: bigint): string {
-  const whole = u / 10_000_000n;
-  const frac = (u % 10_000_000n).toString().padStart(7, '0').replace(/0+$/, '');
-  return frac ? `${whole}.${frac}` : String(whole);
-}
-
-/** 25% / 50% / 75% / 100% of what the vault holds. */
-function PercentChoice({ units, active, onPick }: { units: bigint; active: number | null; onPick: (pct: number, units: bigint) => void }) {
-  return (
-    <div className="grid grid-cols-4 gap-1.5">
-      {[25, 50, 75, 100].map((pct) => (
-        <button
-          key={pct}
-          type="button"
-          disabled={units <= 0n}
-          onClick={() => onPick(pct, pct === 100 ? units : (units * BigInt(pct)) / 100n)}
-          className={`rounded-lg border py-1.5 text-xs font-semibold disabled:opacity-40 ${active === pct ? 'border-accent bg-accent/10 text-ink' : 'border-line text-mute hover:border-faint hover:text-ink'}`}
-        >
-          {pct}%
-        </button>
-      ))}
     </div>
   );
 }
@@ -963,7 +932,7 @@ function HoldersList({ pool, vault, explorer }: { pool: LaunchPool; vault: strin
     return () => {
       live = false;
     };
-  }, [pool.token, pool.holding, pool.quoteReserve]);
+  }, [pool.token, pool.holding, pool.trades]);
   if (error) return <ErrorNote error={error} />;
   if (!res) return <p className="py-3 text-[13px] text-mute">Reading holders from the ledger…</p>;
   if (res.holders.length === 0) return <p className="text-[13px] text-mute">No holders yet.</p>;

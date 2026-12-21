@@ -21,7 +21,7 @@
 // Each authorization tree is checked against exactly what the wallet expects to sign.
 // Results go to deployments/<network>-launchpad-e2e.json.
 import 'dotenv/config';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { Keypair } from '@stellar/stellar-sdk';
 import { connect, friendbot } from '../core/network.mjs';
@@ -182,7 +182,12 @@ async function main() {
   const pool = await launchpadPool(server, cfg, lp, token);
   const all = (await launchpadPools(server, cfg, lp)).items;
   const held = await tokenBalance(server, cfg, XLM.sac, lp);
-  const booked = all.filter((p) => p.quote === XLM.sac).reduce((s, p) => s + p.quoteReserve + p.devFees, 0n);
+  let booked = 0n;
+  for (const p of all) {
+    if (p.quote === XLM.sac) booked += p.quoteReserve + p.devFees;
+    // a graduated token's money sits in its STEQ DEX pairs, with each pair's own unclaimed dev fees
+    if (p.graduated) for (const x of await launchpadPairs(server, cfg, lp, p.token)) if (x.quote === XLM.sac) booked += x.quoteReserve + x.devFees;
+  }
   if (held !== booked) throw new Error(`launchpad holds ${formatUnits(held)} XLM but its pools book ${formatUnits(booked)}`);
   if (pool.trades !== 4) throw new Error(`expected 4 trades, the pool counted ${pool.trades}`);
   if (pool.devFees <= 0n) throw new Error('the sells did not book dev fees');
@@ -221,11 +226,14 @@ async function main() {
     }
   }
 
-  if (network === 'testnet') {
+  // Test USDT0, EURC and USDC can only be minted by their testnet issuer, whose key is not in the
+  // repository. Without it (a fresh clone) the steps that need them are skipped, not failed.
+  const canMint = network === 'testnet' && existsSync('.smoke-seeds') && readdirSync('.smoke-seeds').some((x) => x.startsWith('testnet-launch-issuer-'));
+
+  if (canMint) {
     // A pool quoted in another asset: test USDT0 from the testnet issuer (scripts/setup-launch-testnet.mjs)
     for (const QC of ['USDT0', 'EURC']) {
     console.log(`A ${QC}-quoted launch...`);
-    const { readdirSync } = await import('node:fs');
     const f = readdirSync('.smoke-seeds').filter((x) => x.startsWith('testnet-launch-issuer-')).sort().pop();
     const issuer = Keypair.fromSecret(readFileSync(`.smoke-seeds/${f}`, 'utf8').trim());
     const btc = LAUNCH_QUOTES.testnet.find((q) => q.code === QC);
@@ -254,9 +262,8 @@ async function main() {
     }
   }
 
-  if (network === 'testnet') {
+  if (canMint) {
     console.log('Graduation to the STEQ DEX (test USDC)...');
-    const { readdirSync } = await import('node:fs');
     const f = readdirSync('.smoke-seeds').filter((x) => x.startsWith('testnet-launch-issuer-')).sort().pop();
     const issuer = Keypair.fromSecret(readFileSync(`.smoke-seeds/${f}`, 'utf8').trim());
     const usdc = LAUNCH_QUOTES.testnet.find((q) => q.code === 'USDC');
@@ -386,6 +393,12 @@ async function main() {
     }
   }
 
+  if (network === 'testnet' && !canMint) {
+    console.log('\nSkipped: the USDT0, EURC and graduation steps. They need test USDC from its testnet issuer, whose key is not in the repository.');
+    console.log(`Their transactions are recorded in deployments/${network}-launchpad-e2e.json, and cargo test covers graduation.`);
+    console.log('\nAll other launchpad checks passed. The recorded report was left as it is.');
+    return;
+  }
   writeFileSync(`deployments/${network}-launchpad-e2e.json`, JSON.stringify(report, null, 2) + '\n');
   console.log(`\nAll launchpad checks passed. Report saved to deployments/${network}-launchpad-e2e.json`);
 }

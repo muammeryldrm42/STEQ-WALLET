@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { call, type MarketAction, type MarketCollection, type MarketData, type MarketListing, type MarketPreview, type NftList } from '../../lib/messages';
 import { Button, Card, ErrorNote, Field, inputClass, Modal, short, ShieldBadge, Spinner, TxLink, usd, WarnNote } from '../components';
+import { plainItem, TokenPicker } from './TokenPicker';
 import { NftImage, resolve, useMeta } from './Nfts';
 
 /** token_uri of one NFT, read through the background worker (cached there). */
@@ -336,7 +337,7 @@ function Review({ act, explorer, done }: { act: ReturnType<typeof useMarketActio
         {p.details.map((d) => (
           <div key={d.label} className="flex justify-between gap-3">
             <span className="text-mute">{d.label}</span>
-            <span className="text-right break-all text-soft">{d.value}</span>
+            <span className="text-right [overflow-wrap:anywhere] text-soft">{d.value}</span>
           </div>
         ))}
         <span className="mt-1 text-xs text-mute">Maximum network fee (paid by courier): {p.feeXlm} XLM · usually lower</span>
@@ -483,13 +484,7 @@ export function SellForm({
       <Field label="Price">
         <div className="flex gap-2">
           <input aria-label="Listing price" className={inputClass} inputMode="decimal" placeholder="0.00" value={price} onChange={(e) => setPrice(e.target.value.replace(',', '.'))} />
-          <select aria-label="Payment token" className={`${inputClass} w-28`} value={code} onChange={(e) => setCode(e.target.value)}>
-            {payTokens.map((t) => (
-              <option key={t.code} value={t.code}>
-                {t.code}
-              </option>
-            ))}
-          </select>
+          <TokenPicker label="Payment token" value={code} items={payTokens.map((p) => plainItem({ code: p.code, amount: '0' }))} extra={[]} onPick={setCode} />
         </div>
       </Field>
       <p className="text-[12px] text-mute">No marketplace fee: when it sells, your vault receives the full price. Until then the NFT is held by the marketplace contract, and you can cancel any time.</p>

@@ -1,6 +1,6 @@
 # STEQ Wallet
 
-[![build](https://github.com/muammeryldrm42/STEQ-WALLET/actions/workflows/build.yml/badge.svg)](https://github.com/muammeryldrm42/STEQ-WALLET/actions/workflows/build.yml) ![contract tests](https://img.shields.io/badge/contract_tests-80_passing-2ea44f) ![js tests](https://img.shields.io/badge/js_tests-37_passing-2ea44f) ![license](https://img.shields.io/badge/license-MIT-blue)
+[![build](https://github.com/muammeryldrm42/STEQ-WALLET/actions/workflows/build.yml/badge.svg)](https://github.com/muammeryldrm42/STEQ-WALLET/actions/workflows/build.yml) ![contract tests](https://img.shields.io/badge/contract_tests-80_passing-2ea44f) ![js tests](https://img.shields.io/badge/js_tests-47_passing-2ea44f) ![license](https://img.shields.io/badge/license-MIT-blue)
 
 **A post-quantum Stellar wallet for Chrome.** Your funds live in a Soroban smart account (the *vault*) that only moves when it sees an **ML-DSA-87** signature (NIST FIPS 204), verified on chain with the ML-DSA-87 host function that Protocol 30 added (NIST security level 5).
 
@@ -578,7 +578,7 @@ Short version for agents and reviewers: [AGENTS.md](AGENTS.md).
 
 ### 🧩 The wallet (Chrome extension)
 
-The quickest way is the **[Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn)**. The store version is the same as this repository (0.5.9) and works on both testnet and mainnet. To build it from source instead:
+The quickest way is the **[Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn)**. The store version is the same as this repository (0.5.15) and works on both testnet and mainnet. To build it from source instead:
 
 ```bash
 npm ci
@@ -612,7 +612,7 @@ stellar contract build
 cargo test
 ```
 
-The committed `wasm/` files are byte-identical to a fresh build: CI rebuilds them on every push and fails if the hashes differ. The same workflow runs the 80 contract tests, the 37 JavaScript tests, a check that the ML-DSA-87 test vectors regenerate unchanged, the extension and site builds, and `npm audit`.
+The committed `wasm/` files are byte-identical to a fresh build: CI rebuilds them on every push and fails if the hashes differ. The same workflow runs the 80 contract tests, the 47 JavaScript tests, a check that the ML-DSA-87 test vectors regenerate unchanged, the extension and site builds, and `npm audit`.
 
 ### 📦 Deploy your own
 
@@ -676,7 +676,7 @@ On Vercel: import the repository, set **Root Directory** to `site`, keep the Nex
 
 ## ✅ Tests
 
-`npm test` runs 37 JavaScript tests: BIP39 phrases, SEP-0005 courier keys against the official test vectors (including a 12-word phrase from another Stellar wallet landing on the same G address), deterministic ML-DSA-87 vault keys, the `steq/v1` context, the encrypted key store (wrong password, tampering, short passwords), and the authorization checks against fake NFTs (in the marketplace, or dropped into the vault) that try to slip extra transfers out of the vault, the shared fee policy, and the launchpad math the wallet shows (the $3,200 start, 16 times the price and about $48K at graduation, the bonded bar, and adding or taking out liquidity without ever paying out more than was put in) and the candles built from trades (every price inside its candle, each candle opening where the last one closed).
+`npm test` runs 47 JavaScript tests: a busy or lagging network node is retried and never mistaken for a missing account, the check that an NFT leaves the courier only by its own transfer (a hidden payment is refused), BIP39 phrases, SEP-0005 courier keys against the official test vectors (including a 12-word phrase from another Stellar wallet landing on the same G address), deterministic ML-DSA-87 vault keys, the `steq/v1` context, the encrypted key store (wrong password, tampering, short passwords), and the authorization checks against fake NFTs (in the marketplace, or dropped into the vault) that try to slip extra transfers out of the vault, the shared fee policy, and the launchpad math the wallet shows (the $3,200 start, 16 times the price and about $48K at graduation, the bonded bar, and adding or taking out liquidity without ever paying out more than was put in) and the candles built from trades (every price inside its candle, each candle opening where the last one closed).
 
 `cargo test` runs 80 tests (5 for the NFT contract, 11 for the marketplace, 7 for the vault directory, 28 for the launchpad and STEQ DEX, 4 for launch tokens; see [Launchpad and STEQ DEX](#-launchpad-and-steq-dex)):
 

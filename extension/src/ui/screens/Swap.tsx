@@ -249,7 +249,7 @@ export function Swap({
             <span className="font-display text-base font-semibold">{lpPreview.title}</span>
             {lpPreview.details.map((d) => (
               <Row key={d.label} label={d.label}>
-                <span className="break-all text-soft">{d.value}</span>
+                <span className="[overflow-wrap:anywhere] text-soft">{d.value}</span>
               </Row>
             ))}
             <Row label="Max network fee (courier)">{lpPreview.feeXlm} XLM · usually lower</Row>

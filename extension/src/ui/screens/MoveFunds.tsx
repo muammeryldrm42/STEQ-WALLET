@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
-import { call, type AssetBalance, type SendPreview } from '../../lib/messages';
+import { call, type AssetBalance, type CourierLaunchToken, type SendPreview } from '../../lib/messages';
 import { amountText, Button, ErrorNote, Field, inputClass, Modal, ShieldBadge, TxLink, WarnNote } from '../components';
+import { assetItem, courierItem, fromUnits, type Item, ItemBadge, PercentChoice, TokenPicker, toUnits, Worth } from './TokenPicker';
 
 export type Direction = 'toVault' | 'toCourier';
 
@@ -17,6 +18,7 @@ interface Limit {
  */
 export function MoveFunds({
   initial,
+  launch = [],
   vaultAssets,
   courier,
   explorer,
@@ -24,6 +26,8 @@ export function MoveFunds({
   onDone,
 }: {
   initial: Direction;
+  /** launchpad tokens on the courier, keyed by contract in the list (a ticker can never stand in for a real asset) */
+  launch?: CourierLaunchToken[];
   vaultAssets: AssetBalance[];
   courier: string;
   explorer: string;
@@ -33,6 +37,7 @@ export function MoveFunds({
   const [dir, setDir] = useState<Direction>(initial);
   const [code, setCode] = useState('XLM');
   const [amount, setAmount] = useState('');
+  const [pct, setPct] = useState<number | null>(null);
   const [limits, setLimits] = useState<Limit[] | null>(null);
   const [preview, setPreview] = useState<SendPreview | null>(null);
   const [done, setDone] = useState<{ hash: string; text: string } | null>(null);
@@ -45,13 +50,21 @@ export function MoveFunds({
       .catch((e) => setError((e as Error).message));
   }, []);
 
-  const max = dir === 'toVault' ? limits?.find((l) => l.code === code)?.max : vaultAssets.find((a) => a.code === code)?.amount;
-  // Both sides use the same token list; the vault list is known before the courier limits load.
-  const codes = vaultAssets.map((a) => a.code);
+  const picked = dir === 'toVault' ? launch.find((t) => t.token === code) : undefined;
+  const label = picked?.symbol ?? code;
+  const max = picked ? picked.amount : dir === 'toVault' ? limits?.find((l) => l.code === code)?.max : vaultAssets.find((a) => a.code === code)?.amount;
+  // Both sides list the same tokens; the balance shown is the one of the side the funds leave.
+  const items = [
+    ...vaultAssets.map((a) => (dir === 'toVault' ? { ...assetItem(a), amount: limits?.find((l) => l.code === a.code)?.max ?? '0' } : assetItem(a))),
+    ...(dir === 'toVault' ? launch.map(courierItem) : []),
+  ];
+  const item = items.find((i) => i.key === code);
 
   function switchDir(d: Direction) {
     setDir(d);
+    if (launch.some((t) => t.token === code)) setCode('XLM');
     setAmount('');
+    setPct(null);
     setError(null);
   }
 
@@ -60,8 +73,8 @@ export function MoveFunds({
     setError(null);
     try {
       if (dir === 'toVault') {
-        const r = await call<{ amount: string; hash: string }>({ type: 'deposit', code, amount });
-        setDone({ hash: r.hash, text: `${r.amount} ${code} moved to your vault` });
+        const r = await call<{ amount: string; hash: string }>(picked ? { type: 'depositLaunch', token: picked.token, amount } : { type: 'deposit', code, amount });
+        setDone({ hash: r.hash, text: `${r.amount} ${label} moved to your vault` });
         onDone();
       } else {
         setPreview(await call<SendPreview>({ type: 'prepareSend', code, to: courier, amount }));
@@ -178,30 +191,47 @@ export function MoveFunds({
             ? 'Deposits from an exchange land on the courier. Move them into the quantum-safe vault. The courier keeps its reserve plus 1.5 XLM for fees.'
             : 'Top up the courier so it can pay network fees, or pull funds out to the G address. Signed with your ML-DSA-87 key.'}
         </p>
-        <Field label="Asset">
-          <select className={inputClass} value={code} onChange={(e) => setCode(e.target.value)}>
-            {codes.map((c) => (
-              <option key={c} value={c}>
-                {c}
-              </option>
-            ))}
-          </select>
-        </Field>
+        <div className="flex flex-col gap-1.5">
+          <span className="text-xs text-mute">Asset</span>
+          <TokenPicker
+            wide
+            label="Token to move"
+            value={code}
+            items={items}
+            extra={[]}
+            onPick={(key) => {
+              setCode(key);
+              setAmount('');
+              setPct(null);
+            }}
+          />
+        </div>
         <Field
           label="Amount"
           hint={
             max !== undefined ? (
-              <button type="button" className="text-accent" onClick={() => setAmount(max)}>
-                Max {amountText(max)} {code}
+              <button type="button" className="text-accent" onClick={() => (setAmount(max), setPct(null))}>
+                Max {amountText(max)} {label}
               </button>
             ) : (
               'Checking the courier balance...'
             )
           }
         >
-          <input aria-label="Amount to move" className={inputClass} inputMode="decimal" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value.replace(',', '.'))} />
+          <input aria-label="Amount to move" className={inputClass} inputMode="decimal" placeholder="0.00" value={amount} onChange={(e) => (setAmount(e.target.value.replace(',', '.')), setPct(null))} />
+          <Worth amount={amount} price={item?.price} />
         </Field>
-        {dir === 'toVault' && limits && Number(max ?? 0) === 0 && <WarnNote>Nothing to move: the courier has no {code} above what it needs for fees.</WarnNote>}
+        <div className="-mt-2">
+          <PercentChoice
+            units={toUnits(max ?? '0', item?.decimals)}
+            active={pct}
+            onPick={(p, u) => {
+              setAmount(fromUnits(u, item?.decimals));
+              setPct(p);
+            }}
+          />
+        </div>
+        {dir === 'toVault' && limits && Number(max ?? 0) === 0 && <WarnNote>Nothing to move: the courier has no {label} above what it needs for fees.</WarnNote>}
         <ErrorNote error={error} />
         <Button type="submit" busy={busy} disabled={!amount || Number(amount) <= 0}>
           {dir === 'toVault' ? 'Move to vault' : 'Review'}
@@ -222,7 +252,7 @@ export function SweepAll({
   onClose,
   onDone,
 }: {
-  waiting: { code: string; amount: string }[];
+  waiting: Item[];
   explorer: string;
   onClose: () => void;
   onDone: () => void;
@@ -276,7 +306,8 @@ export function SweepAll({
         <div className="flex flex-col gap-1.5 rounded-xl bg-bg p-4">
           <span className="text-xs text-mute">On the courier now</span>
           {waiting.map((w) => (
-            <span key={w.code} className="text-[14px]">
+            <span key={w.key} className="flex items-center gap-2 text-[14px]">
+              <ItemBadge item={w} size={20} />
               {amountText(w.amount)} {w.code}
             </span>
           ))}

@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { call, type NetworkName, type Overview, type WalletState } from '../../lib/messages';
+import { call, type CourierLaunchToken, type NetworkName, type Overview, type WalletState } from '../../lib/messages';
 import { amountText, Button, Logo, Card, CopyButton, ErrorNote, ShieldBadge, short, Spinner, usd, WarnNote, Wordmark } from '../components';
 import { Setup } from './Setup';
 import { Send } from './Send';
 import { Receive } from './Receive';
 import { Swap } from './Swap';
 import { MoveFunds, SweepAll } from './MoveFunds';
+import { courierItem, plainItem, TokenAmounts } from './TokenPicker';
 import { AccountButton, Accounts } from './Accounts';
 import { Settings } from './Settings';
 import { Activity, Assets, Security } from './Tabs';
@@ -217,6 +218,19 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
     return () => clearInterval(t);
   }, [load, state.network, state.accountId, refreshKey]);
 
+  // launchpad tokens someone sent to the courier: shown with the other deposits, so they can be moved to the vault
+  const [courierLaunch, setCourierLaunch] = useState<CourierLaunchToken[]>([]);
+  useEffect(() => {
+    let live = true;
+    call<CourierLaunchToken[]>({ type: 'courierLaunchTokens' }).then(
+      (t) => live && setCourierLaunch(t),
+      () => live && setCourierLaunch([]),
+    );
+    return () => {
+      live = false;
+    };
+  }, [state.network, state.accountId, state.courierIndex, refreshKey]);
+
   const refresh = () => setRefreshKey((k) => k + 1);
 
   const header = (
@@ -297,7 +311,7 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
 
   const courierXlm = Number(overview.courierXlm ?? 0);
   // The courier keeps about 4 XLM for fees; only flag XLM well above that (a deposit or an imported wallet).
-  const deposits = overview.courierAssets.filter((a) => a.code !== 'XLM' || Number(a.amount) > 6);
+  const deposits = [...overview.courierAssets.filter((a) => a.code !== 'XLM' || Number(a.amount) > 6).map(plainItem), ...courierLaunch.map(courierItem)];
 
   const vaultXlm = overview.assets.find((a) => a.code === 'XLM')?.amount ?? '0';
   const totalXlm = overview.totals?.find((a) => a.code === 'XLM')?.amount ?? vaultXlm;
@@ -408,8 +422,9 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
       )}
       {deposits.length > 0 && (
         <Card className="flex items-center justify-between gap-3 border-accent/40 px-4 py-3">
-          <span className="text-[13px]">
-            {deposits.map((d) => `${amountText(d.amount)} ${d.code}`).join(', ')} waiting on the courier
+          <span className="flex flex-col gap-1 text-[13px]">
+            <TokenAmounts items={deposits} />
+            <span className="text-xs text-mute">waiting on the courier</span>
           </span>
           <div className="flex shrink-0 gap-1.5">
             <Button variant="secondary" className="min-h-9 px-3 text-xs" onClick={() => setModal('move')}>
@@ -444,7 +459,7 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
         {tab === 'assets' && (
           <div className="flex flex-col gap-4">
             <Assets overview={overview} network={state.network} vaultOnly={vaultOnly} onOpen={setDetail} />
-            <LaunchHoldings network={state.network} onOpen={() => (wide ? setPage('launchpad') : void openFullPage('#launchpad'))} />
+            <LaunchHoldings network={state.network} refreshKey={refreshKey} onOpen={() => (wide ? setPage('launchpad') : void openFullPage('#launchpad'))} />
             <LaunchTeaser onOpenFull={() => (wide ? setPage('launchpad') : void openFullPage('#launchpad'))} />
           </div>
         )}
@@ -459,6 +474,7 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
           <Security
             state={state}
             overview={overview}
+            launch={courierLaunch}
             onChanged={() => {
               refresh();
               onStateChange();
@@ -499,7 +515,7 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
           );
         })()}
       {modal === 'send' && <Send assets={overview.assets} explorer={state.explorer} initialCode={preset} onClose={() => (setModal(null), setPreset(undefined))} onSent={refresh} />}
-      {modal === 'move' && <MoveFunds initial="toVault" vaultAssets={overview.assets} courier={overview.courier} explorer={state.explorer} onClose={() => setModal(null)} onDone={refresh} />}
+      {modal === 'move' && <MoveFunds initial="toVault" launch={courierLaunch} vaultAssets={overview.assets} courier={overview.courier} explorer={state.explorer} onClose={() => setModal(null)} onDone={refresh} />}
       {modal === 'sweep' && <SweepAll waiting={deposits} explorer={state.explorer} onClose={() => setModal(null)} onDone={refresh} />}
       {modal === 'swap' && <Swap assets={overview.assets} explorer={state.explorer} network={state.network} initialFrom={preset} onClose={() => (setModal(null), setPreset(undefined))} onSwapped={refresh} />}
       {modal === 'receive' && <Receive vault={overview.vault} courier={overview.courier} onClose={() => setModal(null)} />}

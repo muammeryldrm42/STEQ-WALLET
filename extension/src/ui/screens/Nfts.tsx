@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { call, type NftCollection, type NftList, type NftSendPreview } from '../../lib/messages';
+import { call, type CourierNft, type NftCollection, type NftList, type NftSendPreview } from '../../lib/messages';
 import { AddressText, Button, ErrorNote, Field, inputClass, Modal, short, ShieldBadge, TxLink, WarnNote } from '../components';
 import { useContacts } from './AddressBook';
 
@@ -78,6 +78,55 @@ function Tile({ col, id, uri, onOpen }: { col: NftCollection; id: number; uri: s
   );
 }
 
+/** One NFT on the courier, with its button to the vault. */
+function CourierRow({ nft, explorer, onMoved }: { nft: CourierNft; explorer: string; onMoved: () => void }) {
+  const meta = useMeta(nft.uri);
+  const [busy, setBusy] = useState(false);
+  const [hash, setHash] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const title = meta?.name ?? `${nft.name} #${nft.id}`;
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex items-center gap-3">
+        <div className="w-12 shrink-0">
+          <NftImage src={resolve(meta?.image)} alt={title} />
+        </div>
+        <div className="flex min-w-0 flex-col">
+          <span className="truncate text-[13px] font-semibold">{title}</span>
+          <a className="font-mono text-[11px] text-mute hover:underline" href={`${explorer}/contract/${nft.contract}`} target="_blank" rel="noreferrer">
+            {short(nft.contract, 6, 6)}
+          </a>
+        </div>
+        {hash ? (
+          <span className="ml-auto shrink-0 text-xs font-medium text-good">In your vault</span>
+        ) : (
+          <Button
+            variant="secondary"
+            className="ml-auto min-h-9 shrink-0 px-3 text-xs"
+            busy={busy}
+            onClick={async () => {
+              setBusy(true);
+              setError(null);
+              try {
+                setHash(await call<string>({ type: 'moveCourierNft', contract: nft.contract, tokenId: nft.id, name: nft.name }));
+                onMoved();
+              } catch (e) {
+                setError((e as Error).message);
+              } finally {
+                setBusy(false);
+              }
+            }}
+          >
+            Move to vault
+          </Button>
+        )}
+      </div>
+      {hash && <TxLink explorer={explorer} hash={hash} />}
+      <ErrorNote error={error} />
+    </div>
+  );
+}
+
 /** NFTs held by the vault: collections found from events, added by hand, and the testnet demo. */
 export function Nfts({ explorer, network }: { explorer: string; network: string }) {
   const [list, setList] = useState<NftList | null>(null);
@@ -99,8 +148,19 @@ export function Nfts({ explorer, network }: { explorer: string; network: string 
       },
       (e: Error) => setError(e.message),
     );
+  // looked up separately, so a slow search never holds back the vault's own NFTs
+  const [onCourier, setOnCourier] = useState<CourierNft[]>([]);
   useEffect(() => {
+    let live = true;
+    setOnCourier([]);
     void load();
+    call<CourierNft[]>({ type: 'courierNfts' }).then(
+      (n) => live && setOnCourier(n),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
   }, [network]);
 
   if (error) return <ErrorNote error={error} />;
@@ -113,6 +173,19 @@ export function Nfts({ explorer, network }: { explorer: string; network: string 
   return (
     <div className="flex flex-col gap-5 pt-1">
       {list.scanError && <p className="text-xs text-mute">Could not search the network for new NFTs right now; known collections are shown.</p>}
+      {onCourier.length > 0 && (
+        <section className="flex flex-col gap-3 rounded-xl border border-accent/40 p-4">
+          <div className="flex flex-col gap-1">
+            <span className="text-[13.5px] font-semibold">On your courier</span>
+            <p className="text-xs leading-relaxed text-mute">
+              Sent to your G address, so not protected by ML-DSA-87 yet. The courier pays the fee and signs only the transfer itself.
+            </p>
+          </div>
+          {onCourier.map((n) => (
+            <CourierRow key={`${n.contract}-${n.id}`} nft={n} explorer={explorer} onMoved={() => (void load(), setTimeout(() => void load(), 6000))} />
+          ))}
+        </section>
+      )}
       {total === 0 && <p className="py-4 text-center text-[13px] text-mute">No NFTs in your vault yet.</p>}
 
       {clean

@@ -1,17 +1,20 @@
 import { useState } from 'react';
-import type { AssetBalance, LaunchPool } from '../../lib/messages';
+import type { AssetBalance, CourierLaunchToken, LaunchPool } from '../../lib/messages';
 import { amountText, inputClass, usd } from '../components';
 import { TokenBadge } from './Tabs';
 
 /** A launchpad token in the token lists: keyed by its contract so a ticker can never stand in for a real asset. */
 export const LP = 'lp:';
 export const lpKey = (p: LaunchPool) => `${LP}${p.token}`;
-export type Item = { key: string; code: string; name: string; amount: string; decimals: number; price: number | null; sac?: string; pool?: LaunchPool };
+export type Item = { key: string; code: string; name: string; amount: string; decimals: number; price: number | null; sac?: string; pool?: LaunchPool; /** a launchpad token on the courier */ launch?: CourierLaunchToken };
 export const assetItem = (a: AssetBalance): Item => ({ key: a.code, code: a.code, name: a.name, amount: a.amount, decimals: a.decimals, price: a.price, sac: a.sac });
 export const lpItem = (p: LaunchPool): Item => ({ key: lpKey(p), code: p.symbol, name: p.name, amount: p.holding, decimals: 7, price: p.quoteUsd !== null ? p.priceQuote * p.quoteUsd : null, sac: p.token, pool: p });
 
+/** A launchpad token that sits on the courier, keyed by its contract. */
+export const courierItem = (t: CourierLaunchToken): Item => ({ key: t.token, code: t.symbol, name: t.name, amount: t.amount, decimals: 7, price: t.price, sac: t.token, launch: t });
+
 /** A launchpad token's own logo, or its ticker on a plain badge (never a bundled logo of a real asset). */
-function LpBadge({ pool, size }: { pool: LaunchPool; size: number }) {
+function LpBadge({ pool, size }: { pool: { symbol: string; logo?: string | null }; size: number }) {
   if (pool.logo) return <img src={pool.logo} alt="" width={size} height={size} style={{ width: size, height: size }} className="shrink-0 rounded-full object-cover" draggable={false} />;
   return (
     <span style={{ width: size, height: size }} className="flex shrink-0 items-center justify-center rounded-full bg-card2 text-[8.5px] font-bold text-soft">
@@ -19,7 +22,8 @@ function LpBadge({ pool, size }: { pool: LaunchPool; size: number }) {
     </span>
   );
 }
-function ItemBadge({ item, size }: { item: Item | undefined; size: number }) {
+export function ItemBadge({ item, size }: { item: Item | undefined; size: number }) {
+  if (item?.launch) return <LpBadge pool={item.launch} size={size} />;
   if (item?.pool) return <LpBadge pool={item.pool} size={size} />;
   return <TokenBadge code={item?.code ?? '?'} size={size} />;
 }
@@ -85,7 +89,7 @@ export function TokenPicker({
                 ✕
               </button>
             </div>
-            <input autoFocus className={inputClass} placeholder="Search name or paste address" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input autoFocus className={`${inputClass} shrink-0`} placeholder="Search name or paste address" value={q} onChange={(e) => setQ(e.target.value)} />
             <ul className="flex flex-col overflow-y-auto">
               {list.map((a) => (
                 <li key={a.key}>
@@ -104,7 +108,7 @@ export function TokenPicker({
                       <span className="flex flex-col">
                         <span className="flex items-center gap-1.5 font-semibold">
                           {a.code}
-                          {a.pool && <span className="rounded-full border border-line2 px-1.5 py-px text-[10px] font-medium text-mute">Launchpad</span>}
+                          {(a.pool || a.launch) && <span className="rounded-full border border-line2 px-1.5 py-px text-[10px] font-medium text-mute">Launchpad</span>}
                           {a.pool?.spam && <span className="rounded-full bg-warn/15 px-1.5 py-px text-[10px] font-medium text-warn">Check</span>}
                         </span>
                         <span className="text-xs text-mute">{a.pool ? `${a.name} · trades against ${a.pool.quoteCode}` : a.name}</span>
@@ -155,6 +159,22 @@ export function PercentChoice({ units, active, onPick }: { units: bigint; active
     </div>
   );
 }
+
+/** Token amounts with their logos, for one-line summaries. */
+export function TokenAmounts({ items, size = 18 }: { items: Item[]; size?: number }) {
+  return (
+    <span className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+      {items.map((i) => (
+        <span key={i.key} className="flex items-center gap-1.5 whitespace-nowrap">
+          <ItemBadge item={i} size={size} />
+          {amountText(i.amount)} {i.code}
+        </span>
+      ))}
+    </span>
+  );
+}
+/** A plain code and amount as a list item (the courier's own assets). */
+export const plainItem = (a: { code: string; amount: string }): Item => ({ key: a.code, code: a.code, name: a.code, amount: a.amount, decimals: 7, price: null });
 
 /** What a typed amount is worth in dollars, from the price the wallet already shows. Nothing when the token has no price. */
 export function Worth({ amount, price }: { amount: string; price: number | null | undefined }) {

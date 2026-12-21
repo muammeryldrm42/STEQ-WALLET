@@ -580,7 +580,7 @@ function Review({ act, explorer, done }: { act: ReturnType<typeof useLaunchActio
         {p.details.map((d) => (
           <div key={d.label} className="flex justify-between gap-3">
             <span className="text-mute">{d.label}</span>
-            <span className="text-right break-all text-soft">{d.value}</span>
+            <span className="text-right [overflow-wrap:anywhere] text-soft">{d.value}</span>
           </div>
         ))}
         <span className="mt-1 text-xs text-mute">Maximum network fee (paid by courier): {p.feeXlm} XLM · usually lower</span>
@@ -1326,7 +1326,7 @@ export function LaunchTeaser({ onOpenFull }: { onOpenFull: () => void }) {
 }
 
 /** Launchpad tokens the vault holds, for the wallet's Assets tab. */
-export function LaunchHoldings({ network, onOpen }: { network: string; onOpen: () => void }) {
+export function LaunchHoldings({ network, refreshKey, onOpen }: { network: string; refreshKey: number; onOpen: () => void }) {
   const [pools, setPools] = useState<LaunchPool[] | null>(null);
 
   useEffect(() => {
@@ -1336,7 +1336,7 @@ export function LaunchHoldings({ network, onOpen }: { network: string; onOpen: (
       },
       () => setPools([]),
     );
-  }, [network]);
+  }, [network, refreshKey]);
   if (!pools || pools.length === 0) return null;
   return (
     <div className="flex flex-col">

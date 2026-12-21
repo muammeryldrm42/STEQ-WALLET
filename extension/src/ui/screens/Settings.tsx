@@ -196,14 +196,14 @@ export function Settings({
               <CopyButton text={overview.courier} />
             </span>
           </div>
-          <p className="text-xs leading-relaxed text-mute">The courier pays the network fees for your vault. If its key leaks, only its fee balance is at risk. Rotating moves its XLM to the next courier; the vault address stays the same.</p>
+          <p className="text-xs leading-relaxed text-mute">The courier pays the network fees for your vault. If its key leaks, only its fee balance is at risk. Rotating moves any tokens and NFTs it holds into your vault and its XLM to the next courier; the vault address stays the same.</p>
           <Button
             variant="secondary"
             busy={busy === 'rotate'}
             onClick={() =>
               run('rotate', async () => {
-                const r = await call<{ courier: string; moved: string }>({ type: 'rotateCourier' });
-                return `New courier ${short(r.courier)}, moved ${r.moved} XLM to it. Update the withdrawal address saved at your exchange.`;
+                const r = await call<{ courier: string; moved: string; tokens: string[]; left: string[] }>({ type: 'rotateCourier' });
+                return `New courier ${short(r.courier)}, moved ${r.moved} XLM to it${r.tokens.length ? ` and ${r.tokens.join(', ')} to your vault` : ''}.${r.left.length ? ` Could not move ${r.left.join(', ')}: still on the old courier.` : ''} Update the withdrawal address saved at your exchange.`;
               })
             }
           >
@@ -280,7 +280,7 @@ export function Settings({
         <div className="flex flex-col gap-3">
           {messages}
           <p className="text-xs leading-relaxed text-mute">
-            Removes every account and seed from this browser. Funds stay on chain; you can only get them back with your 24 words (and the words of any imported seed).
+            Removes every account and seed from this browser. Funds stay on chain; you can only get them back with your recovery words (and the words of any imported seed).
           </p>
           <form
             className="flex flex-col gap-2"

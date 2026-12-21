@@ -15,9 +15,9 @@ import {
 } from '@stellar/stellar-sdk';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { sha256 } from '@noble/hashes/sha2.js';
-import { newTx, sendAndWait } from './network.mjs';
+import { isMissing, newTx, sendAndWait } from './network.mjs';
 import { marginResourceFee, maxNetworkFee, FeeTooHighError, DEFAULT_FEE_CAP_STROOPS } from './fees.mjs';
-import { signVaultEntries, decodeInvocation, entryAddress, SIGNATURE_TTL_LEDGERS } from './steq-core.mjs';
+import { signVaultEntries, decodeInvocation, entryAddress, matchesExpectedCalls, SIGNATURE_TTL_LEDGERS } from './steq-core.mjs';
 
 /** XLM kept on the courier: base reserve, a trustline reserve, fees, and enough to fund a new courier on rotation. */
 export const COURIER_KEEP_XLM = 4;
@@ -199,7 +199,8 @@ export async function balances(server, cfg, holder) {
 export async function accountXlm(server, cfg, address) {
   try {
     await server.getAccount(address);
-  } catch {
+  } catch (e) {
+    if (!isMissing(e)) throw e;
     return null;
   }
   return tokenBalance(server, cfg, Asset.native().contractId(cfg.passphrase), address);
@@ -250,16 +251,29 @@ function checkFee(tx, maxFee) {
  * user approved; without it a 10 XLM ceiling applies. If the transaction would allow
  * a higher fee, nothing is signed and FeeTooHighError says what it would cost now.
  */
-export async function courierSubmit(server, cfg, courier, op, { classic = false, maxFee } = {}) {
-  const account = await server.getAccount(courier.publicKey());
-  const tx = newTx(account, cfg).addOperation(op).build();
-  // Soroban operations need simulation for footprint and resource fees;
-  // classic operations (trustlines) are sent as they are.
-  const ready = classic ? tx : await withResourceMargin(server, tx);
-  checkFee(ready, maxFee);
-  ready.sign(courier);
-  return sendAndWait(server, ready);
+export async function courierSubmit(server, cfg, courier, op, { classic = false, maxFee, check } = {}) {
+  for (let attempt = 0; ; attempt++) {
+    const account = await server.getAccount(courier.publicKey());
+    const tx = newTx(account, cfg).addOperation(op).build();
+    // Soroban operations need simulation for footprint and resource fees;
+    // classic operations (trustlines) are sent as they are.
+    const ready = classic ? tx : await withResourceMargin(server, tx);
+    checkFee(ready, maxFee);
+    check?.(ready); // looks at the exact transaction about to be signed
+    ready.sign(courier);
+    try {
+      return await sendAndWait(server, ready);
+    } catch (e) {
+      // Right after another transaction an RPC node can still report the old sequence number. The
+      // network then rejects this one outright (nothing ran, no fee), so it is safe to build it again.
+      if (attempt >= 3 || !/send failed .*txBadSeq/.test(String(e?.message))) throw e;
+      await new Promise((r) => setTimeout(r, 2500 * (attempt + 1)));
+    }
+  }
 }
+
+/** Creating a vault on testnet: rent there varies a lot (about 10 XLM at most in Dec 2026) and friendbot XLM is free, so the default cap is higher there. */
+const TESTNET_DEPLOY_CAP_STROOPS = 500_000_000n;
 
 /** Deploys the vault for `publicKey` through the factory, paid by the courier. */
 export async function deployVault(server, cfg, courier, factory, publicKey, { maxFee } = {}) {
@@ -272,7 +286,7 @@ export async function deployVault(server, cfg, courier, factory, publicKey, { ma
       function: 'deploy',
       args: [nativeToScVal(publicKey, { type: 'bytes' })],
     }),
-    { maxFee },
+    { maxFee: maxFee ?? (cfg.name === 'testnet' ? TESTNET_DEPLOY_CAP_STROOPS : undefined) },
   );
   return { hash, vault: scValToNative(result.returnValue) };
 }
@@ -284,7 +298,8 @@ export async function checkRecipient(server, cfg, assetCode, to) {
   let account;
   try {
     account = await server.getAccount(to);
-  } catch {
+  } catch (e) {
+    if (!isMissing(e)) throw e;
     if (assetCode === 'XLM') return ['This account does not exist yet. Send at least 1 XLM so it can be created.'];
     throw new Error('this account does not exist yet, so it cannot hold this token');
   }
@@ -294,7 +309,8 @@ export async function checkRecipient(server, cfg, assetCode, to) {
     const asset = known.asset;
     try {
       await server.getTrustline(to, asset);
-    } catch {
+    } catch (e) {
+      if (!isMissing(e)) throw e;
       throw new Error(`the recipient has no ${assetCode} trustline, so it cannot receive ${assetCode}`);
     }
   }
@@ -490,6 +506,57 @@ export async function sweepCourier(server, cfg, courier, vault) {
   return results;
 }
 
+/** Moves `units` of any token contract from the courier to `to`, signed and paid by the courier. */
+export async function courierTokenTransfer(server, cfg, courier, contract, to, units) {
+  if (units <= 0n) throw new Error('enter an amount above 0');
+  return courierSubmit(
+    server,
+    cfg,
+    courier,
+    Operation.invokeContractFunction({
+      contract,
+      function: 'transfer',
+      args: [Address.fromString(courier.publicKey()).toScVal(), Address.fromString(to).toScVal(), nativeToScVal(units, { type: 'i128' })],
+    }),
+  );
+}
+
+/**
+ * What a transaction asks the courier itself to authorize. The courier is the transaction's
+ * source, so its signature covers every one of these: they must be read before signing a call
+ * to a contract anyone could have written.
+ */
+export function courierAuthCalls(entries) {
+  return (entries ?? []).map((e) => {
+    if (e.credentials.type !== 'sorobanCredentialsSourceAccount') throw new Error('this contract asks for a signature the courier cannot give');
+    return decodeInvocation(e.rootInvocation);
+  });
+}
+
+/** The most the courier pays to move one NFT (1 XLM): the contract is not STEQ's, so its cost is not trusted. */
+export const COURIER_NFT_FEE_CAP_STROOPS = 10_000_000n;
+
+/**
+ * Moves an NFT from the courier to `to`. Anyone can send an "NFT" to the courier, so the
+ * transaction is signed only when it authorizes that one transfer and nothing else (a scam
+ * contract could ask for the courier's XLM in the same call).
+ */
+export async function courierNftTransfer(server, cfg, courier, contract, to, tokenId) {
+  const from = courier.publicKey();
+  const check = (ready) => {
+    const calls = courierAuthCalls(ready.operations[0].auth);
+    if (calls.length && !matchesExpectedCalls(calls, [{ contract, fn: 'transfer', args: [from, to, tokenId] }])) {
+      throw new Error('this NFT contract asked for more than the transfer itself (for example a payment). It may be a scam NFT; nothing was signed');
+    }
+  };
+  const op = Operation.invokeContractFunction({
+    contract,
+    function: 'transfer',
+    args: [Address.fromString(from).toScVal(), Address.fromString(to).toScVal(), xdr.ScVal.scvU32(tokenId)],
+  });
+  return courierSubmit(server, cfg, courier, op, { check, maxFee: COURIER_NFT_FEE_CAP_STROOPS });
+}
+
 /** XLM kept spendable on the courier so it can keep paying fees after a deposit. */
 export const COURIER_FEE_CUSHION_XLM = 1.5;
 
@@ -545,7 +612,8 @@ export async function spendableXlm(server, address) {
   let entry;
   try {
     entry = await server.getAccountEntry(address);
-  } catch {
+  } catch (e) {
+    if (!isMissing(e)) throw e;
     return 0n;
   }
   const reserve = BigInt(2 + entry.numSubEntries) * 5_000_000n;
@@ -564,7 +632,8 @@ export async function moveCourierXlm(server, cfg, from, to) {
   let exists = true;
   try {
     await server.getAccount(to);
-  } catch {
+  } catch (e) {
+    if (!isMissing(e)) throw e;
     exists = false;
   }
   if (units <= 0n || (!exists && units < 10_000_000n)) return null;
@@ -597,7 +666,8 @@ export async function removeCourierTrustline(server, cfg, courier, code = 'USDC'
 export async function closeCourierInto(server, cfg, from, to) {
   try {
     await server.getAccount(to);
-  } catch {
+  } catch (e) {
+    if (!isMissing(e)) throw e;
     return null;
   }
   const holds = await balances(server, cfg, from.publicKey()).catch(() => []);
@@ -616,7 +686,8 @@ export async function payCourier(server, cfg, from, to, units) {
   let exists = true;
   try {
     await server.getAccount(to);
-  } catch {
+  } catch (e) {
+    if (!isMissing(e)) throw e;
     exists = false;
   }
   if (!exists && units < 10_000_000n) throw new Error('a new courier needs at least 1 XLM to be created');
@@ -1614,7 +1685,8 @@ export async function canReceive(server, cfg, sac, to) {
   if (!StrKey.isValidEd25519PublicKey(to)) return 'not a valid Stellar address';
   try {
     await server.getAccount(to);
-  } catch {
+  } catch (e) {
+    if (!isMissing(e)) throw e;
     return 'this account does not exist yet';
   }
   const name = await readCall(server, cfg, sac, 'name');
@@ -1625,7 +1697,8 @@ export async function canReceive(server, cfg, sac, to) {
   try {
     await server.getTrustline(to, new Asset(code, issuer));
     return null;
-  } catch {
+  } catch (e) {
+    if (!isMissing(e)) throw e;
     return `this account has no ${code} trustline, so it cannot receive ${code}`;
   }
 }

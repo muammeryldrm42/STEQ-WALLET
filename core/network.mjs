@@ -1,5 +1,5 @@
 // Network configuration and transaction helpers shared by scripts and extension.
-import { rpc, Networks, TransactionBuilder } from '@stellar/stellar-sdk';
+import { Account, Keypair, rpc, Networks, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
 import { INCLUSION_FEE_STROOPS } from './fees.mjs';
 
 export const NETWORKS = {
@@ -47,7 +47,7 @@ function statusOf(e) {
  * dropped connection) is retried with backoff, moving to the next endpoint.
  * Contract errors and other 4xx answers are passed through untouched.
  */
-function resilient(servers) {
+export function resilient(servers) {
   let active = 0;
   const queue = [];
   const acquire = () => (active < MAX_PARALLEL ? (active++, Promise.resolve()) : new Promise((r) => queue.push(r)));
@@ -57,8 +57,38 @@ function resilient(servers) {
     else active--;
   };
   let current = 0;
-  return new Proxy(servers[0], {
+  /**
+   * One ledger entry, or null when it does not exist. The SDK's own getAccount and getTrustline report
+   * every failure (a busy node included) as "not found", so the wallet reads the entry itself: a failure
+   * is retried like any other call, and only an empty answer means "missing". A node that lags behind can
+   * miss an entry made seconds ago, so a second node is asked before saying so.
+   */
+  const readEntry = async (key) => {
+    const { entries } = await proxy.getLedgerEntries(key);
+    if (entries?.length) return entries[0].val.value;
+    if (servers.length < 2) return null;
+    const other = servers[(current + 1) % servers.length];
+    const again = await other.getLedgerEntries(key).catch(() => null);
+    return again?.entries?.length ? again.entries[0].val.value : null;
+  };
+  const reads = {
+    async getAccountEntry(address) {
+      const entry = await readEntry(xdr.LedgerKey.account(new xdr.LedgerKeyAccount({ accountId: Keypair.fromPublicKey(address).xdrAccountId() })));
+      if (!entry) throw new MissingEntryError(`Account not found: ${address}`);
+      return entry;
+    },
+    async getAccount(address) {
+      return new Account(address, (await reads.getAccountEntry(address)).seqNum.toString());
+    },
+    async getTrustline(account, asset) {
+      const entry = await readEntry(xdr.LedgerKey.trustline(new xdr.LedgerKeyTrustLine({ accountId: Keypair.fromPublicKey(account).xdrAccountId(), asset: asset.toTrustLineXdrObject() })));
+      if (!entry) throw new MissingEntryError(`Trustline for ${asset.getCode()}:${asset.getIssuer()} not found for ${account}`);
+      return entry;
+    },
+  };
+  const proxy = new Proxy(servers[0], {
     get(target, prop) {
+      if (Object.hasOwn(reads, prop)) return reads[prop];
       const value = target[prop];
       if (typeof value !== 'function' || prop === 'constructor') return value;
       return async (...args) => {
@@ -72,7 +102,10 @@ function resilient(servers) {
             } catch (e) {
               const status = statusOf(e);
               const network = !status && /network|timeout|ECONN|fetch failed|socket/i.test(String(e?.message ?? e));
-              if (!(RETRY_STATUS.has(status) || network) || attempt >= 4) throw e;
+              // The SDK throws a node's JSON-RPC error as a plain { code, message } object. Codes -32603
+              // and -32000 to -32099 are the node's own trouble: ask another node, at most twice.
+              const node = !status && isNodeError(e) && attempt < 2;
+              if (!(RETRY_STATUS.has(status) || network || node) || attempt >= 4) throw e instanceof Error ? e : new Error(errorText(e));
               if (servers.length > 1 && current === idx) current = (idx + 1) % servers.length;
               await sleep(400 * 2 ** attempt + Math.random() * 200);
             }
@@ -83,6 +116,24 @@ function resilient(servers) {
       };
     },
   });
+  return proxy;
+}
+
+/** An account or trustline that is not on the ledger, as opposed to one that could not be read. */
+class MissingEntryError extends Error {}
+export const isMissing = (e) => e instanceof MissingEntryError;
+
+function isNodeError(e) {
+  const code = Number(e?.code);
+  return !(e instanceof Error) && (code === -32603 || (code <= -32000 && code >= -32099));
+}
+
+/** Readable text for anything thrown, including the plain objects JSON-RPC errors arrive as. */
+export function errorText(e) {
+  if (e instanceof Error) return e.message;
+  if (typeof e === 'string') return e;
+  const m = e?.message ?? e?.error?.message;
+  return m ? `the Stellar network node answered with an error: ${String(m)}` : 'the Stellar network node answered with an error, try again';
 }
 
 const cache = new Map();

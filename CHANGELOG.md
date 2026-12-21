@@ -17,6 +17,23 @@ How the wallet protects keys and signatures, with the day each part landed. Deta
 - **18 Dec, session hardening:** auto-lock counts only what the user does, revealed recovery words sit behind the password, start blurred and hide by themselves after 60 seconds or when focus leaves, only the active account's seed is opened and kept encrypted in session memory under a non-exportable key, and seeds are overwritten on lock.
 - **19 Dec, launchpad safety:** launchpad actions are signed only when the authorization tree matches the review exactly, fee redirects are refused to accounts that cannot receive the asset, tickers of real assets are reserved and token info can never be changed after launch.
 
+## 22 December: extension 0.5.10 to 0.5.15
+
+- A busy network node is no longer mistaken for a missing account. The Stellar SDK reports any failed read as "Account not found"; the wallet now reads the entry itself, retries a failure on another node, and only calls an account missing when two nodes say so. Seven new JavaScript tests (47 in total).
+- Errors a network node returns are shown in words instead of "[object Object]".
+- After a vault key change the last screen no longer lists XLM on an old courier that was already closed.
+- Checked on mainnet that a launchpad dev's fees survive both changes: fees earned before and after a [vault key change](https://stellar.expert/explorer/public/tx/e44cb3c6d6964eb9e5616b35b266a02e3a2e3e4a387d9553996713f6f763d38c) were [claimed with the new key](https://stellar.expert/explorer/public/tx/0b2faf6e598566c2dd0c7f95490381200089bb68f89319d86937ffd25f797975), and again [after a courier rotation](https://stellar.expert/explorer/public/tx/56c5a7e4eab2f2aeed1d2251afa790a7782f5c28d5ba58d0545abbbaf4d76f0e).
+- NFTs sent to the courier address show up in the NFTs tab under "On your courier" and move into the vault with one click. Rotating the courier and changing the vault key move them too.
+- The courier signs such a move only when it authorizes that one transfer and nothing else, and pays at most 1 XLM for it. Checked on testnet with a scam NFT written for the test: its transfer also asked for 1 XLM, nothing was signed, and it did not block the rotation. Three new JavaScript tests cover the check (40 in total).
+- Move funds (vault to courier and back) has the token list with logos, percent buttons and dollar value too. The Security tab, the "waiting on the courier" banner and the NFT price field show token logos as well.
+- Launchpad tokens sent to the courier address are shown in the wallet and can be moved into the vault, one at a time or with Move everything. Before, they stayed on the courier without being listed.
+- Rotating the courier and changing the vault key first move every token the old courier holds into the vault, so nothing is left behind on an address the wallet no longer shows.
+- Both were run on mainnet with USDC and a launchpad token on the courier (the rotation with EURC too): every token reached the vault, and after the [key change](https://stellar.expert/explorer/public/tx/cd940ab30399dd058da5cceef3621f6fd6e0f4753804111a613bcb4421ab21e7) the new words alone found the same vault and could spend from it.
+- If a network node reports an old sequence number right after another transaction, the courier builds the transaction again instead of showing an error. Nothing is sent twice: the network had rejected the first one.
+- Creating a vault on testnet no longer stops to ask about the fee: rent there went above the 10 XLM check. The mainnet check is unchanged.
+- The testnet end-to-end scripts run again from a fresh clone: the same fee check stopped `e2e:nft`, `e2e:rotate` and `e2e:market`. `e2e:launchpad` now counts the STEQ DEX pairs when it reconciles the launchpad's balance, and skips the steps that need the test asset issuer's key instead of failing.
+- The search box in the token list keeps its full height when the list is long (it was squeezed on mainnet).
+
 ## 21 December: extension 0.5.8 and 0.5.9
 
 - Send has the same token list as Swap: logos, balances and search. Launchpad tokens the vault holds are listed there too and go through the launchpad's own checks and review.

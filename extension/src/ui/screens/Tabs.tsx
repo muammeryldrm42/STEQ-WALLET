@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { RotateKey } from './RotateKey';
-import { call, type HistoryItem, type Overview, type WalletState } from '../../lib/messages';
+import { call, type CourierLaunchToken, type HistoryItem, type Overview, type WalletState } from '../../lib/messages';
 import { MoveFunds, type Direction } from './MoveFunds';
+import { courierItem, plainItem, TokenAmounts } from './TokenPicker';
 import { AddressText, amountText, Button, Card, priceText, short, TxLink, usd, WarnNote } from '../components';
 
 const TOKEN_COLOR: Record<string, string> = {
@@ -161,14 +162,18 @@ export function Activity({ explorer, refreshKey }: { explorer: string; refreshKe
 export function Security({
   state,
   overview,
+  launch,
   onChanged,
 }: {
   state: WalletState;
   overview: Overview;
+  /** launchpad tokens on the courier */
+  launch: CourierLaunchToken[];
   onChanged: () => void;
 }) {
   const [move, setMove] = useState<Direction | null>(null);
   const [rotating, setRotating] = useState(false);
+  const courierHolds = [...overview.courierAssets.map(plainItem), ...launch.map(courierItem)];
 
   return (
     <div className="flex flex-col gap-4 py-2">
@@ -191,7 +196,7 @@ export function Security({
           </div>
           <div className="flex justify-between gap-4">
             <dt className="text-mute">Holds</dt>
-            <dd>{overview.courierAssets.length ? overview.courierAssets.map((a) => `${a.amount} ${a.code}`).join(', ') : 'nothing'}</dd>
+            <dd>{courierHolds.length ? <TokenAmounts items={courierHolds} /> : 'nothing'}</dd>
           </div>
         </dl>
         <p className="text-xs leading-relaxed text-mute">If the courier key leaks, only its fee balance is at risk. Rotate it and your vault address stays the same.</p>
@@ -235,6 +240,7 @@ export function Security({
       {move && (
         <MoveFunds
           initial={move}
+          launch={launch}
           vaultAssets={overview.assets}
           courier={overview.courier}
           explorer={state.explorer}

@@ -14,12 +14,12 @@ import { generateMnemonic, isValidMnemonic, normalizeMnemonic, seedFromMnemonic,
 import { seal, open, MIN_PASSWORD_LENGTH } from '../../../core/crypto-box.mjs';
 import { FeeTooHighError, HIGH_FEE_STROOPS } from '../../../core/fees.mjs';
 // @ts-expect-error JS module without types
-import { chargedFee, connect, friendbot, networkConfig } from '../../../core/network.mjs';
+import { chargedFee, connect, errorText, friendbot, networkConfig } from '../../../core/network.mjs';
 // @ts-expect-error JS module without types
 import * as w from '../../../core/wallet.mjs';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { spotUsd } from '../lib/market';
-import type { DappApproval, HistoryItem, LaunchPool, LaunchTrade, NetworkName, Overview, Reply, Request, SendPreview, SwapPreview, WalletState } from '../lib/messages';
+import type { CourierNft, DappApproval, HistoryItem, LaunchPool, LaunchTrade, NetworkName, Overview, Reply, Request, SendPreview, SwapPreview, WalletState } from '../lib/messages';
 import { COURIER_MIN_XLM, FACTORY } from '../lib/config';
 import { Address, Keypair, StrKey, TransactionBuilder, scValToNative, xdr } from '@stellar/stellar-sdk';
 // @ts-expect-error JS module without types
@@ -932,6 +932,110 @@ async function launchTradesOf(network: NetworkName, server: unknown, cfg: unknow
 
 /** On-chain logos as data: URIs. A logo can never change, so a found one is kept for good. */
 const logoCache = new Map<string, { uri: string | null; at: number }>();
+interface CourierToken {
+  token: string;
+  symbol: string;
+  name: string;
+  units: bigint;
+  pool: RawPool;
+}
+/** Launchpad tokens held by an address that is not the vault (the courier). Only tokens the launchpad itself lists. */
+async function launchTokensOn(network: NetworkName, server: unknown, cfg: unknown, address: string): Promise<CourierToken[]> {
+  const lp = (w.LAUNCHPAD as Record<string, string | null>)[network];
+  if (!lp) return [];
+  const { items } = (await w.launchpadPools(server, cfg, lp)) as { items: RawPool[] };
+  const held = (await w.launchBalances(server, items.map((p) => p.token), address)) as Record<string, bigint>;
+  return items.filter((p) => (held[p.token] ?? 0n) > 0n).map((p) => ({ token: p.token, symbol: p.symbol, name: p.name, units: held[p.token], pool: p }));
+}
+/**
+ * Before the courier changes: moves every token it holds (launchpad tokens included) into the
+ * vault, so nothing is left on an address the wallet no longer shows. XLM is moved separately.
+ */
+async function courierTokensToVault(network: NetworkName, server: unknown, cfg: unknown, courier: { publicKey(): string }, vault: string): Promise<string[]> {
+  const from = courier.publicKey();
+  const base = ((await w.balances(server, cfg, from)) as { code: string; units: bigint; decimals: number; sac: string }[])
+    .filter((b) => b.code !== 'XLM' && b.units > 0n)
+    .map((b) => ({ contract: b.sac, units: b.units, text: `${fmt(b.units, b.decimals)} ${b.code}` }));
+  const launch = (await launchTokensOn(network, server, cfg, from)).map((t) => ({ contract: t.token, units: t.units, text: `${fmt(t.units)} ${t.symbol}` }));
+  const moved: string[] = [];
+  for (const t of [...base, ...launch]) {
+    const { hash } = (await w.courierTokenTransfer(server, cfg, courier, t.contract, vault, t.units)) as { hash: string };
+    await pushHistory(network, { at: Date.now(), kind: 'sweep', hash, summary: `Moved ${t.text} from courier to vault`, ok: true });
+    moved.push(t.text);
+  }
+  return moved;
+}
+
+/** The RPC client, from an untyped module. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type AnyServer = any;
+
+/** NFT collections with what `owner` holds in them: known ones, added ones and the ones seen arriving in events. */
+async function findNfts(meta: Meta, network: NetworkName, server: AnyServer, cfg: unknown, owner: string) {
+  const key = `nfts:${network}:${owner}`;
+  const cached = ((await chrome.storage.local.get(key))[key] as { lastLedger: number; found: Record<string, number[]> } | undefined) ?? { lastLedger: 0, found: {} };
+  let scanError = false;
+  try {
+    const latest = (await server.getLatestLedger()).sequence;
+    let oldest = 0;
+    try {
+      oldest = ((await server.getHealth()) as { oldestLedger?: number }).oldestLedger ?? 0;
+    } catch {
+      oldest = 0;
+    }
+    let start = cached.lastLedger ? cached.lastLedger + 1 : latest - FIRST_SCAN_LEDGERS;
+    start = Math.max(start, latest - MAX_SCAN_LEDGERS, oldest + 1);
+    if (start <= latest) {
+      const found = (await w.discoverNfts(server, cfg, owner, { startLedger: start, endLedger: latest })) as Record<string, number[]>;
+      for (const [c, ids] of Object.entries(found)) cached.found[c] = [...new Set([...(cached.found[c] ?? []), ...ids])].slice(-200);
+      cached.lastLedger = latest;
+      await chrome.storage.local.set({ [key]: cached });
+    }
+  } catch {
+    scanError = true; // the RPC refused the event query; added collections still load
+  }
+  const demo = (w.DEMO_NFT as Record<string, string>)[network] ?? null;
+  const added = meta.nftCollections[network] ?? [];
+  const lattice = (w.LATTICE_NFT as Record<string, string>)[network];
+  const genesisV1 = (w.GENESIS_V1_NFT as Record<string, string>)[network];
+  const genesis65 = (w.GENESIS_65_NFT as Record<string, string>)[network];
+  const contracts = [...new Set([...(demo ? [demo] : []), ...(genesis65 ? [genesis65] : []), ...(genesisV1 ? [genesisV1] : []), ...(lattice ? [lattice] : []), ...added, ...Object.keys(cached.found)])].slice(0, 20);
+  const results = await Promise.all(contracts.map((c) => w.nftCollection(server, cfg, c, owner, cached.found[c] ?? []).catch(() => null)));
+  const ours = new Set([demo, genesis65, genesisV1, lattice].filter(Boolean) as string[]);
+  const collections = results
+    .map((r, i) => (r ? { ...(r as object), added: added.includes(contracts[i]), demo: contracts[i] === demo } : null))
+    .filter((r): r is NonNullable<typeof r> => Boolean(r) && ((r as { tokens: unknown[] }).tokens.length > 0 || (r as { added: boolean }).added || (r as { demo: boolean }).demo));
+  return { collections, ours, demo, scanError };
+}
+
+/** NFTs someone sent to the courier (G) address. STEQ look-alikes are left out. */
+async function courierNftsOf(meta: Meta, network: NetworkName, server: AnyServer, cfg: unknown, courier: string): Promise<CourierNft[]> {
+  const { collections, ours } = await findNfts(meta, network, server, cfg, courier);
+  return (collections as unknown as { contract: string; name: string; tokens: { id: number; uri: string | null }[] }[])
+    .filter((c) => ours.has(c.contract) || !/steq/i.test(c.name ?? ''))
+    .flatMap((c) => c.tokens.map((k) => ({ contract: c.contract, name: c.name, id: k.id, uri: k.uri })));
+}
+
+/**
+ * Before the courier changes: moves its NFTs into the vault. One that cannot be moved (a scam
+ * contract, for example) never blocks the change; it is returned in `left`.
+ */
+async function courierNftsToVault(network: NetworkName, server: AnyServer, cfg: unknown, courier: { publicKey(): string }, vault: string): Promise<{ moved: string[]; left: string[] }> {
+  const out = { moved: [] as string[], left: [] as string[] };
+  const nfts = await courierNftsOf(await getMeta(), network, server, cfg, courier.publicKey()).catch(() => []);
+  for (const n of nfts) {
+    const label = `${n.name.slice(0, 60)} #${n.id}`;
+    try {
+      const { hash } = (await w.courierNftTransfer(server, cfg, courier, n.contract, vault, n.id)) as { hash: string };
+      await pushHistory(network, { at: Date.now(), kind: 'sweep', hash, summary: `Moved ${label} from courier to vault`, ok: true });
+      out.moved.push(label);
+    } catch {
+      out.left.push(label);
+    }
+  }
+  return out;
+}
+
 async function logosOf(network: NetworkName, server: unknown, tokens: string[], fresh = false): Promise<Record<string, string | null>> {
   const logos = (w.LAUNCHPAD as Record<string, string | null>)[network];
   const out: Record<string, string | null> = {};
@@ -1230,6 +1334,9 @@ function withFeeWarning(warnings: string[], maxFee: bigint): string[] {
   return [`The network fee is unusually high: up to ${fmt(maxFee)} XLM, paid by your courier. Usual vault transactions cost well under 0.1 XLM. Only continue if you expect this.`, ...warnings];
 }
 
+/** Creating a vault on testnet: rent there varies a lot (about 10 XLM at most in Dec 2026) and friendbot XLM is free, so no extra question below this. */
+const TESTNET_DEPLOY_CAP = 500_000_000n;
+
 /**
  * The fee ceiling for a confirmation: what the preview showed, or a higher fee the
  * user accepted after being told the fee went up (never above 100 XLM).
@@ -1523,7 +1630,10 @@ async function handle(req: Request): Promise<unknown> {
         : [
             `Write down the vault address (${vault.slice(0, 6)}…${vault.slice(-6)}, shown in full when you finish) with your new words. A vault keeps the address it was created with, so the new words alone do not lead to it. To restore later, enter the new words, then add this address under "Already have a vault?".`,
           ];
-      const courierAssets = ((await w.balances(server, cfg, courier.publicKey()).catch(() => [])) as { code: string; units: bigint; decimals: number }[]).filter((a) => a.code !== 'XLM' && BigInt(a.units ?? 0) > 0n);
+      const courierAssets = [
+        ...((await w.balances(server, cfg, courier.publicKey()).catch(() => [])) as { code: string; units: bigint; decimals: number }[]).filter((a) => a.code !== 'XLM' && BigInt(a.units ?? 0) > 0n),
+        ...(await launchTokensOn(r.network, server, cfg, courier.publicKey()).catch(() => [])).map((t) => ({ code: t.symbol, units: t.units, decimals: 7 })),
+      ];
       let subEntries = 0;
       try {
         subEntries = Number(((await (server as { getAccountEntry: (a: string) => Promise<{ numSubEntries: number }> }).getAccountEntry(courier.publicKey())).numSubEntries) ?? 0);
@@ -1536,7 +1646,7 @@ async function handle(req: Request): Promise<unknown> {
         );
       } else if (courierAssets.length) {
         warnings.push(
-          `Your courier also holds ${courierAssets.map((a) => `${fmt(BigInt(a.units), a.decimals)} ${a.code}`).join(', ')}. These stay on the old courier, which the old words still control, and so does its XLM reserve (about 1 XLM, plus 0.5 XLM per trustline). Move them into the vault first (Move to vault); then STEQ can remove the empty trustlines it knows and close the old courier, so every XLM moves.`,
+          `Your courier also holds ${courierAssets.map((a) => `${fmt(BigInt(a.units), a.decimals)} ${a.code}`).join(', ')}. STEQ moves these into your vault right after the key change, paid by the old courier.${subEntries > 0 ? " A trustline other than USDC keeps its reserve (0.5 XLM) and the account's own 1 XLM on the old courier; the last screen lists anything left there." : ''}`,
         );
       } else {
         warnings.push('The old courier is closed at the end: all of its XLM, the account reserve included, moves to the new courier, so nothing is left on the old words.');
@@ -1611,7 +1721,14 @@ async function handle(req: Request): Promise<unknown> {
       // 3. the old courier came from the old words: move its XLM to the new courier
       let movedUnits = 0n;
       let leftover: string | null = null;
+      let launchLeft: CourierToken[] = [];
+      let nftLeft: string[] = [];
+      let accountClosed = false;
       try {
+        // tokens first, into the vault the new key now controls
+        await courierTokensToVault(r.network, server, cfg, courier, vault).catch(() => []);
+        launchLeft = await launchTokensOn(r.network, server, cfg, courier.publicKey());
+        nftLeft = (await courierNftsToVault(r.network, server, cfg, courier, vault)).left;
         const moved = (await w.moveCourierXlm(server, cfg, courier, newCourier.publicKey())) as { hash: string; units: bigint } | null;
         if (moved) {
           movedUnits += moved.units;
@@ -1621,8 +1738,9 @@ async function handle(req: Request): Promise<unknown> {
         const usdcLeft = ((await w.balances(server, cfg, courier.publicKey()).catch(() => [])) as { code: string; units: bigint }[]).find((a) => a.code === 'USDC');
         if (!usdcLeft || BigInt(usdcLeft.units ?? 0) === 0n) await w.removeCourierTrustline(server, cfg, courier, 'USDC');
         // then close the old courier into the new one, so its reserve moves too
-        const closed = (await w.closeCourierInto(server, cfg, courier, newCourier.publicKey())) as { hash: string; units: bigint } | null;
+        const closed = launchLeft.length || nftLeft.length ? null : ((await w.closeCourierInto(server, cfg, courier, newCourier.publicKey())) as { hash: string; units: bigint } | null);
         if (closed) {
+          accountClosed = true;
           movedUnits += closed.units;
           await pushHistory(r.network, { at: Date.now(), kind: 'courier', hash: closed.hash, summary: `Closed the old courier, its last ${fmt(closed.units)} XLM moved to the new one`, ok: true });
         }
@@ -1630,8 +1748,10 @@ async function handle(req: Request): Promise<unknown> {
         /* the key change is done; anything still on the old courier is reported below */
       }
       try {
-        const left = ((await w.balances(server, cfg, courier.publicKey())) as { code: string; units: bigint; decimals: number }[]).filter((a) => BigInt(a.units ?? 0) > 0n);
-        if (left.length) leftover = left.map((a) => `${fmt(BigInt(a.units), a.decimals)} ${a.code}`).join(', ');
+        // a closed account holds nothing; a node a few seconds behind would still show its old balance
+        const left = accountClosed ? [] : ((await w.balances(server, cfg, courier.publicKey())) as { code: string; units: bigint; decimals: number }[]).filter((a) => BigInt(a.units ?? 0) > 0n);
+        const all = [...left.map((a) => `${fmt(BigInt(a.units), a.decimals)} ${a.code}`), ...launchLeft.map((t) => `${fmt(t.units)} ${t.symbol}`), ...nftLeft];
+        if (all.length) leftover = all.join(', ');
       } catch {
         /* closed accounts have no balances to read */
       }
@@ -1817,7 +1937,7 @@ async function handle(req: Request): Promise<unknown> {
       const { server, cfg } = await net(network);
       const vault = await vaultAddress(network);
       if (await w.vaultExists(server, cfg, vault)) return vault;
-      const { hash } = await w.deployVault(server, cfg, courier, factory, vk.publicKey, { maxFee: approvedFee(undefined, req) });
+      const { hash } = await w.deployVault(server, cfg, courier, factory, vk.publicKey, { maxFee: approvedFee(network === 'testnet' ? TESTNET_DEPLOY_CAP : undefined, req) });
       await pushHistory(network, { at: Date.now(), kind: 'deploy', hash, summary: 'Vault created', ok: true });
       return vault;
     }
@@ -1913,7 +2033,13 @@ async function handle(req: Request): Promise<unknown> {
       const { server, cfg } = await net(meta.network);
       const vault = await vaultAddress(meta.network);
       if (!(await w.vaultExists(server, cfg, vault))) throw new Error('create your vault first');
-      const moved = (await w.sweepCourier(server, cfg, courier, vault)) as { code: string; units: bigint; decimals: number; hash: string }[];
+      // launchpad tokens first, while the courier still has all of its XLM for the fees
+      const launch: { code: string; units: bigint; decimals: number; hash: string }[] = [];
+      for (const t of await launchTokensOn(meta.network, server, cfg, courier.publicKey())) {
+        const { hash } = (await w.courierTokenTransfer(server, cfg, courier, t.token, vault, t.units)) as { hash: string };
+        launch.push({ code: t.symbol, units: t.units, decimals: 7, hash });
+      }
+      const moved = [...launch, ...((await w.sweepCourier(server, cfg, courier, vault)) as { code: string; units: bigint; decimals: number; hash: string }[])];
       for (const m of moved) {
         await pushHistory(meta.network, { at: Date.now(), kind: 'sweep', hash: m.hash, summary: `Moved ${fmt(m.units, m.decimals)} ${m.code} from courier to vault`, ok: true });
       }
@@ -1942,6 +2068,38 @@ async function handle(req: Request): Promise<unknown> {
       return { amount: fmt(units, asset.decimals), hash };
     }
 
+    case 'courierLaunchTokens': {
+      const meta = await getMeta();
+      const { courier } = await keysFor(meta.network);
+      const { server, cfg } = await net(meta.network);
+      const held = await launchTokensOn(meta.network, server, cfg, courier.publicKey());
+      if (!held.length) return [];
+      const [logos, usd, vault] = await Promise.all([
+        logosOf(meta.network, server, held.map((t) => t.token)).catch(() => ({}) as Record<string, string | null>),
+        quoteUsdPrices(meta.network, server, cfg).catch(() => ({})),
+        vaultAddress(meta.network),
+      ]);
+      return held.map((t) => {
+        const p = toLaunchPool(t.pool, vault, usd, 0n, meta.network, 0n);
+        return { token: t.token, symbol: t.symbol, name: t.name, amount: fmt(t.units), logo: logos[t.token] ?? null, price: p.quoteUsd !== null ? p.priceQuote * p.quoteUsd : null };
+      });
+    }
+
+    case 'depositLaunch': {
+      const meta = await getMeta();
+      const { courier } = await keysFor(meta.network);
+      const { server, cfg } = await net(meta.network);
+      const vault = await vaultAddress(meta.network);
+      if (!(await w.vaultExists(server, cfg, vault))) throw new Error('create your vault first');
+      const t = (await launchTokensOn(meta.network, server, cfg, courier.publicKey())).find((x) => x.token === req.token);
+      if (!t) throw new Error('the courier does not hold this launchpad token');
+      const units = w.parseUnits(req.amount, 7) as bigint;
+      if (units > t.units) throw new Error(`the courier holds only ${fmt(t.units)} ${t.symbol}`);
+      const { hash } = (await w.courierTokenTransfer(server, cfg, courier, t.token, vault, units)) as { hash: string };
+      await pushHistory(meta.network, { at: Date.now(), kind: 'sweep', hash, summary: `Moved ${fmt(units)} ${t.symbol} from courier to vault`, ok: true });
+      return { amount: fmt(units), hash };
+    }
+
     case 'addTrustline': {
       const meta = await getMeta();
       const { courier } = await keysFor(meta.network);
@@ -1964,12 +2122,23 @@ async function handle(req: Request): Promise<unknown> {
       if ((newXlm ?? 0n) < 15_000_000n && spendable < 20_000_000n) {
         throw new Error(`the courier has only ${fmt(spendable)} XLM to spare, too little to fund a new one. Send it at least 3 XLM first.`);
       }
+      const vault = await vaultAddress(network);
+      let tokens: string[] = [];
+      if (await w.vaultExists(server, cfg, vault)) {
+        try {
+          tokens = await courierTokensToVault(network, server, cfg, oldCourier, vault);
+        } catch (e) {
+          throw new Error(`the courier was not rotated: a token it holds could not be moved to your vault first (${(e as Error).message})`);
+        }
+      }
+      const nfts = (await w.vaultExists(server, cfg, vault)) ? await courierNftsToVault(network, server, cfg, oldCourier, vault) : { moved: [], left: [] };
+      tokens = [...tokens, ...nfts.moved];
       const moved = (await w.moveCourierXlm(server, cfg, oldCourier, newCourier.publicKey())) as { hash: string; units: bigint } | null;
       await setMeta({ courierIndex: { ...meta.courierIndex, [network]: oldIndex + 1 } });
       if (moved) {
         await pushHistory(network, { at: Date.now(), kind: 'courier', hash: moved.hash, summary: `Courier rotated, moved ${fmt(moved.units)} XLM`, ok: true });
       }
-      return { courier: newCourier.publicKey(), moved: moved ? fmt(moved.units) : '0' };
+      return { courier: newCourier.publicKey(), moved: moved ? fmt(moved.units) : '0', tokens, left: nfts.left };
     }
 
     case 'findCourier': {
@@ -2426,7 +2595,7 @@ async function handle(req: Request): Promise<unknown> {
       } catch (e) {
         if (e instanceof FeeTooHighError) throw e; // nothing signed: the window asks about the new fee
         finishDapp(req.id);
-        r.reject(new DappError(-1, e instanceof Error ? e.message : String(e)));
+        r.reject(new DappError(-1, errorText(e)));
         throw e;
       }
       return true;
@@ -2450,39 +2619,7 @@ async function handle(req: Request): Promise<unknown> {
       const vault = await vaultAddress(network);
       const { server, cfg } = await net(network);
       if (!(await w.vaultExists(server, cfg, vault))) return { collections: [], scanError: false, demo: (w.DEMO_NFT as Record<string, string>)[network] ?? null };
-      const key = `nfts:${network}:${vault}`;
-      const cached = ((await chrome.storage.local.get(key))[key] as { lastLedger: number; found: Record<string, number[]> } | undefined) ?? { lastLedger: 0, found: {} };
-      let scanError = false;
-      try {
-        const latest = (await server.getLatestLedger()).sequence;
-        let oldest = 0;
-        try {
-          oldest = ((await server.getHealth()) as { oldestLedger?: number }).oldestLedger ?? 0;
-        } catch {
-          oldest = 0;
-        }
-        let start = cached.lastLedger ? cached.lastLedger + 1 : latest - FIRST_SCAN_LEDGERS;
-        start = Math.max(start, latest - MAX_SCAN_LEDGERS, oldest + 1);
-        if (start <= latest) {
-          const found = (await w.discoverNfts(server, cfg, vault, { startLedger: start, endLedger: latest })) as Record<string, number[]>;
-          for (const [c, ids] of Object.entries(found)) cached.found[c] = [...new Set([...(cached.found[c] ?? []), ...ids])].slice(-200);
-          cached.lastLedger = latest;
-          await chrome.storage.local.set({ [key]: cached });
-        }
-      } catch {
-        scanError = true; // the RPC refused the event query; added collections still load
-      }
-      const demo = (w.DEMO_NFT as Record<string, string>)[network] ?? null;
-      const added = meta.nftCollections[network] ?? [];
-      const lattice = (w.LATTICE_NFT as Record<string, string>)[network];
-      const genesisV1 = (w.GENESIS_V1_NFT as Record<string, string>)[network];
-      const genesis65 = (w.GENESIS_65_NFT as Record<string, string>)[network];
-      const contracts = [...new Set([...(demo ? [demo] : []), ...(genesis65 ? [genesis65] : []), ...(genesisV1 ? [genesisV1] : []), ...(lattice ? [lattice] : []), ...added, ...Object.keys(cached.found)])].slice(0, 20);
-      const results = await Promise.all(contracts.map((c) => w.nftCollection(server, cfg, c, vault, cached.found[c] ?? []).catch(() => null)));
-      const ours = new Set([demo, genesis65, genesisV1, lattice].filter(Boolean) as string[]);
-      const collections = results
-        .map((r, i) => (r ? { ...(r as object), added: added.includes(contracts[i]), demo: contracts[i] === demo } : null))
-        .filter((r): r is NonNullable<typeof r> => Boolean(r) && ((r as { tokens: unknown[] }).tokens.length > 0 || (r as { added: boolean }).added || (r as { demo: boolean }).demo));
+      const { collections, ours, demo, scanError } = await findNfts(meta, network, server, cfg, vault);
       const spam = await Promise.all(
         collections.map((c: object) => {
           const col = c as unknown as { contract: string; name: string; tokens: { id: number }[] };
@@ -2490,6 +2627,26 @@ async function handle(req: Request): Promise<unknown> {
         }),
       );
       return { collections: collections.map((c: object, i: number) => ({ ...c, spam: spam[i] })), scanError, demo };
+    }
+
+    case 'courierNfts': {
+      const meta = await getMeta();
+      const { courier } = await keysFor(meta.network);
+      const { server, cfg } = await net(meta.network);
+      return await courierNftsOf(meta, meta.network, server, cfg, courier.publicKey());
+    }
+
+    case 'moveCourierNft': {
+      const meta = await getMeta();
+      const { courier } = await keysFor(meta.network);
+      const { server, cfg } = await net(meta.network);
+      const vault = await vaultAddress(meta.network);
+      if (!(await w.vaultExists(server, cfg, vault))) throw new Error('create your vault first');
+      const tokenId = Number(req.tokenId);
+      if (!StrKey.isValidContract(req.contract) || !Number.isInteger(tokenId) || tokenId < 0) throw new Error('invalid NFT');
+      const { hash } = (await w.courierNftTransfer(server, cfg, courier, req.contract, vault, tokenId)) as { hash: string };
+      await pushHistory(meta.network, { at: Date.now(), kind: 'sweep', hash, summary: `Moved ${String(req.name ?? 'NFT').slice(0, 60)} #${tokenId} from courier to vault`, ok: true });
+      return hash;
     }
 
     case 'addNftCollection': {
@@ -3273,6 +3430,10 @@ const NEEDS_UNLOCK = new Set<Request['type']>([
   'rotateCourier',
   'findCourier',
   'depositLimits',
+  'courierLaunchTokens',
+  'depositLaunch',
+  'courierNfts',
+  'moveCourierNft',
   'deposit',
   'listAccounts',
   'scanIncoming',
@@ -3306,7 +3467,7 @@ chrome.runtime.onMessage.addListener((req: Request | { type: 'dapp'; method: str
     }
     handleDapp(origin, String(req.method), (req.params ?? {}) as Record<string, unknown>)
       .then((data) => sendResponse({ ok: true, data }))
-      .catch((e: unknown) => sendResponse({ ok: false, error: e instanceof Error ? e.message : String(e), code: e instanceof DappError ? e.code : -1 }));
+      .catch((e: unknown) => sendResponse({ ok: false, error: errorText(e), code: e instanceof DappError ? e.code : -1 }));
     return true;
   }
   // Only this extension's own pages may talk to the wallet.
@@ -3328,7 +3489,7 @@ chrome.runtime.onMessage.addListener((req: Request | { type: 'dapp'; method: str
           ? { ok: false, error: e.message, feeUp: { fee: e.fee.toString(), limit: e.limit.toString() } }
           : e instanceof PasswordNeededError
             ? { ok: false, error: e.message, needPassword: true }
-            : { ok: false, error: e instanceof Error ? e.message : String(e) },
+            : { ok: false, error: errorText(e) },
       ),
     );
   return true;

@@ -88,6 +88,18 @@ export interface SendPreview {
   contactName?: string;
 }
 
+/** A launchpad token that sits on the courier (someone sent it to the G address). */
+export interface CourierLaunchToken {
+  token: string;
+  symbol: string;
+  name: string;
+  amount: string;
+  /** its own on-chain logo, or null */
+  logo: string | null;
+  /** USD per token, where the quote asset has a price */
+  price: number | null;
+}
+
 /** What the approval window shows for a website's request. */
 export interface DappApproval {
   id: string;
@@ -118,6 +130,13 @@ export interface NftCollection {
   demo: boolean;
   /** why the collection looks like spam or a scam, or null */
   spam?: string | null;
+}
+/** An NFT someone sent to the courier instead of the vault. */
+export interface CourierNft {
+  contract: string;
+  name: string;
+  id: number;
+  uri: string | null;
 }
 export interface NftList {
   collections: NftCollection[];
@@ -418,6 +437,9 @@ export type Request =
   | { type: 'removeAccount'; id: string; password?: string }
   | { type: 'fundFromAccount'; fromId: string; amount: string; password?: string }
   | { type: 'deposit'; code: string; amount: string }
+  /** launchpad tokens the courier holds: they are not in its asset list */
+  | { type: 'courierLaunchTokens' }
+  | { type: 'depositLaunch'; token: string; amount: string }
   | { type: 'revealSeed'; password: string; accountId?: string }
   | { type: 'setAutoLock'; minutes: number }
   | { type: 'history' }
@@ -431,6 +453,9 @@ export type Request =
   | { type: 'listSites' }
   | { type: 'removeSite'; origin: string }
   | { type: 'nfts' }
+  /** NFTs on the courier (G) address */
+  | { type: 'courierNfts' }
+  | { type: 'moveCourierNft'; contract: string; tokenId: number; name?: string }
   | { type: 'addNftCollection'; contract: string }
   | { type: 'removeNftCollection'; contract: string }
   | { type: 'mintDemoNft'; acceptFee?: string }

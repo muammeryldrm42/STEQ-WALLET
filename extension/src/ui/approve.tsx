@@ -12,7 +12,7 @@ const TITLES: Record<DappApproval['method'], string> = {
   signMessage: 'Sign a message',
 };
 
-/** The window a website's request opens. Nothing is signed until Approve. */
+/** The window a website's request opens. Nothing is signed until the user presses the button. */
 function Approve({ id }: { id: string }) {
   const [state, setState] = useState<WalletState | null>(null);
   const [info, setInfo] = useState<{ origin: string; method: DappApproval['method']; network: string } | null>(null);
@@ -57,7 +57,7 @@ function Approve({ id }: { id: string }) {
   return (
     <Shell>
       <div className="flex flex-col gap-1">
-        <h1 className="font-display text-xl font-semibold">{TITLES[info.method]}</h1>
+        <h1 className="font-display text-xl font-semibold">{preview?.permission ? 'Approve spending' : TITLES[info.method]}</h1>
         <p className="text-[13px] text-soft">
           <b className="break-all text-ink">{info.origin}</b> is asking, on <b className="text-ink capitalize">{info.network}</b>.
         </p>
@@ -107,7 +107,7 @@ function Approve({ id }: { id: string }) {
           Reject
         </Button>
         <Button className="flex-1" onClick={() => void decide(true)} busy={busy} disabled={!preview}>
-          {info.method === 'connect' ? 'Connect' : 'Approve'}
+          {info.method === 'connect' ? 'Connect' : preview?.permission ? 'Approve' : 'Sign'}
         </Button>
       </div>
     </Shell>

@@ -17,6 +17,8 @@ import { FeeTooHighError, HIGH_FEE_STROOPS } from '../../../core/fees.mjs';
 import { chargedFee, connect, errorText, friendbot, networkConfig } from '../../../core/network.mjs';
 // @ts-expect-error JS module without types
 import * as w from '../../../core/wallet.mjs';
+// @ts-expect-error JS module without types
+import { findApprovals, untilText } from '../../../core/approvals.mjs';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { spotUsd } from '../lib/market';
 import type { CourierNft, DappApproval, HistoryItem, LaunchPool, LaunchTrade, NetworkName, Overview, Reply, Request, SendPreview, SwapPreview, WalletState } from '../lib/messages';
@@ -605,6 +607,14 @@ function prettyCalls(decoded: Decoded[], assets: { code: string; sac: string; de
     const token = c.contract ? tok(c.contract) : undefined;
     if (token && c.fn === 'transfer' && c.args.length === 3) {
       line = `${pad}${token.code} token: transfer ${fmt(BigInt(c.args[2] as bigint), token.decimals)} ${token.code} from ${name(String(c.args[0]))} to ${name(String(c.args[1]))}`;
+    } else if ((token || launchSymbols.has(String(c.contract))) && c.fn === 'approve' && c.args.length === 4 && typeof c.args[2] === 'bigint') {
+      const amount = c.args[2] as bigint;
+      const code = token?.code ?? launchSymbols.get(String(c.contract))!;
+      const most = (findApprovals([c]) as Permission[])[0].unlimited ? `any amount of ${code}` : `up to ${fmt(amount, token?.decimals ?? 7)} ${code}`;
+      line =
+        amount <= 0n
+          ? `${pad}${code} token: ${name(String(c.args[1]))} may no longer spend ${code} from ${name(String(c.args[0]))}`
+          : `${pad}${code} token: allow ${name(String(c.args[1]))} to spend ${most} from ${name(String(c.args[0]))} until ledger ${String(c.args[3])}`;
     } else if (router && c.contract === router && c.fn === 'swap_exact_tokens_for_tokens' && c.args.length === 5) {
       const path = c.args[2] as string[];
       const a = tok(path[0]);
@@ -1448,6 +1458,28 @@ async function handleDapp(origin: string, method: string, params: Record<string,
   throw new DappError(INVALID, `unknown method ${method}`);
 }
 
+type Permission = { kind: 'token' | 'nft' | 'nftAll'; contract: string; spender: string; amount?: bigint; unlimited?: boolean; tokenId?: number; until: number; revoke: boolean };
+/** One plain sentence per spending permission in the request (revoked ones are not a risk and are left out). */
+function permissionWarnings(calls: Decoded[], assets: { code: string; sac: string; decimals: number }[], latest: number): string[] {
+  return (findApprovals(calls) as Permission[])
+    .filter((p) => !p.revoke)
+    .map((p) => {
+      const known = assets.find((a) => a.sac === p.contract);
+      const symbol = known?.code ?? launchSymbols.get(p.contract);
+      const what =
+        p.kind === 'nftAll'
+          ? `every NFT you hold in ${p.contract}`
+          : p.kind === 'nft'
+            ? `NFT #${p.tokenId} of ${p.contract}`
+            : p.unlimited
+              ? `all of your ${symbol ?? `tokens of ${p.contract}`} (no limit)`
+              : symbol
+                ? `up to ${fmt(p.amount!, known?.decimals ?? 7)} ${symbol}`
+                : `up to ${p.amount} units of the token ${p.contract}`;
+      return `Spending permission: ${p.spender} will be able to take ${what} from your vault, without asking you again, for ${untilText(p.until, latest)}. Approve only if you trust this site.`;
+    });
+}
+
 /** Builds what the approval window shows. Needs the wallet unlocked. */
 async function prepareDapp(r: DappRequest): Promise<DappApproval> {
   const meta = await getMeta();
@@ -1493,7 +1525,9 @@ async function prepareDapp(r: DappRequest): Promise<DappApproval> {
     const warnings: string[] = [];
     if (!prep.calls.length) warnings.push('This call needs no authorization from your vault. Only the courier pays the network fee.');
     warnings.push('STEQ replaces the transaction source with your courier, which pays the fee. The site gets back a transaction ready to submit.');
-    return { ...base, calls, feeXlm: fmt(prep.feeStroops as bigint), warnings: withFeeWarning(warnings, prep.feeStroops as bigint) };
+    const now = (await (server as { getLatestLedger: () => Promise<{ sequence: number }> }).getLatestLedger()).sequence;
+    const permissions = permissionWarnings(prep.calls as Decoded[], assets, now);
+    return { ...base, calls, permission: permissions.length > 0, feeXlm: fmt(prep.feeStroops as bigint), warnings: [...permissions, ...withFeeWarning(warnings, prep.feeStroops as bigint)] };
   }
   // signAuthEntry
   let preimage;
@@ -1510,10 +1544,11 @@ async function prepareDapp(r: DappRequest): Promise<DappApproval> {
   const latest = (await (server as { getLatestLedger: () => Promise<{ sequence: number }> }).getLatestLedger()).sequence;
   const until = Number(body.signatureExpirationLedger);
   const warnings = ['The site will submit this authorization in its own transaction and pay the fee.'];
-  if (until - latest > 17_280) warnings.unshift(`This authorization stays valid for about ${Math.round(((until - latest) * 5) / 3600)} hours, longer than a day. Only approve if you expect that.`);
+  if (until - latest > 17_280) warnings.unshift(`This authorization stays valid for about ${Math.round(((until - latest) * 5) / 3600)} hours, longer than a day. Sign only if you expect that.`);
   if (until <= latest) throw new Error('this authorization has already expired');
   r.prepared = { preimageXdr: String(r.params.authEntry) };
-  return { ...base, calls: decorate([decoded]), validForMin: Math.round(((until - latest) * 5) / 60), warnings };
+  const permissions = permissionWarnings([decoded], assets, latest);
+  return { ...base, calls: decorate([decoded]), permission: permissions.length > 0, validForMin: Math.round(((until - latest) * 5) / 60), warnings: [...permissions, ...warnings] };
 }
 
 /** Runs the approved request and returns what the site receives. */

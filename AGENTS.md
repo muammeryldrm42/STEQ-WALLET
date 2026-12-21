@@ -2,7 +2,7 @@
 
 > **🧩 Try it now: [STEQ Wallet on the Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn)** · 🎬 [Demo video (5 min)](https://youtu.be/JT9DWcJ9ud0)
 >
-> The extension is published, and the store version is the same as this repository (0.5.15). Install it and you can test everything from there, with nothing to build. It works on **both testnet and mainnet**; switch the network inside the wallet:
+> The extension is published, and the store version is the same as this repository (0.5.16). Install it and you can test everything from there, with nothing to build. It works on **both testnet and mainnet**; switch the network inside the wallet:
 >
 > - **Testnet:** create a wallet, fund it with friendbot, create the ML-DSA-87 vault, then send, swap, receive, connect to dApps, mint, buy and list NFTs, and launch, trade and graduate tokens on the launchpad and STEQ DEX.
 > - **Mainnet:** the same features on the live mainnet contracts listed below. A small amount of XLM on the courier covers the vault and the fees.
@@ -27,7 +27,7 @@ No API keys, secrets or environment variables are needed for anything below exce
 
 ```bash
 npm ci
-npm test               # 47 JS tests: keys, SEP-0005 vectors, ML-DSA-87 derivation, encrypted key store, marketplace auth check, fee policy, launchpad math, chart candles
+npm test               # 52 JS tests: keys, SEP-0005 vectors, ML-DSA-87 derivation, encrypted key store, marketplace auth check, fee policy, launchpad math, chart candles
 npm run e2e:testnet    # live testnet: deploy a vault, ML-DSA-87 transfer, replay and forged-key refusals, Soroswap swap
 npm run e2e:dapp       # live testnet: SEP-43 signTransaction, signAuthEntry, signMessage and the refusals
 npm run e2e:nft        # live testnet: free-mint STEQ Genesis NFTs into a vault (ML-DSA-87), read, discover, send one

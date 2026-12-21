@@ -102,6 +102,8 @@ export interface CourierLaunchToken {
 
 /** What the approval window shows for a website's request. */
 export interface DappApproval {
+  /** the request gives someone else permission to take tokens or NFTs later */
+  permission?: boolean;
   id: string;
   origin: string;
   method: 'connect' | 'signTransaction' | 'signAuthEntry' | 'signMessage';

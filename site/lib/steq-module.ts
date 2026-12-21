@@ -40,10 +40,7 @@ export function waitForSteq(ms = 800): Promise<SteqProvider | undefined> {
 }
 
 const ICON =
-  'data:image/svg+xml;utf8,' +
-  encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="16" fill="#0b0b0f"/><path d="M20 22h24M20 32h24M20 42h24" stroke="#7c8cff" stroke-width="5" stroke-linecap="round"/></svg>',
-  );
+  'data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 48 48%22%3E%3Crect width=%2248%22 height=%2248%22 rx=%2211%22 fill=%22%235EEAD4%22/%3E%3Cpath d=%22M36 11H18Q12 11 12 17V18Q12 24 18 24H30Q36 24 36 30V31Q36 37 30 37H12%22 fill=%22none%22 stroke=%22%230A0C0F%22 stroke-width=%226%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3C/svg%3E';
 
 export class SteqModule implements ModuleInterface {
   moduleType = ModuleType.HOT_WALLET;

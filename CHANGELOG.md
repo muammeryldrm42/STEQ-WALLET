@@ -17,11 +17,13 @@ How the wallet protects keys and signatures, with the day each part landed. Deta
 - **18 Dec, session hardening:** auto-lock counts only what the user does, revealed recovery words sit behind the password, start blurred and hide by themselves after 60 seconds or when focus leaves, only the active account's seed is opened and kept encrypted in session memory under a non-exportable key, and seeds are overwritten on lock.
 - **19 Dec, launchpad safety:** launchpad actions are signed only when the authorization tree matches the review exactly, fee redirects are refused to accounts that cannot receive the asset, tickers of real assets are reserved and token info can never be changed after launch.
 
-## 22 December: extension 0.5.10 to 0.5.15
+## 22 December: extension 0.5.10 to 0.5.16
 
+- Website requests: the button says **Sign** when something is signed. **Approve** is kept for spending permissions, which now have their own title and a warning naming who may take what, how much and until when. Before, such a request looked like any other contract call. Unlimited amounts are called out, and taking a permission back shows no warning. Five new JavaScript tests (52 in total).
 - A busy network node is no longer mistaken for a missing account. The Stellar SDK reports any failed read as "Account not found"; the wallet now reads the entry itself, retries a failure on another node, and only calls an account missing when two nodes say so. Seven new JavaScript tests (47 in total).
 - Errors a network node returns are shown in words instead of "[object Object]".
 - After a vault key change the last screen no longer lists XLM on an old courier that was already closed.
+- The Stellar Wallets Kit module shows the current STEQ logo in the kit's wallet list (it still had an early one).
 - Checked on mainnet that a launchpad dev's fees survive both changes: fees earned before and after a [vault key change](https://stellar.expert/explorer/public/tx/e44cb3c6d6964eb9e5616b35b266a02e3a2e3e4a387d9553996713f6f763d38c) were [claimed with the new key](https://stellar.expert/explorer/public/tx/0b2faf6e598566c2dd0c7f95490381200089bb68f89319d86937ffd25f797975), and again [after a courier rotation](https://stellar.expert/explorer/public/tx/56c5a7e4eab2f2aeed1d2251afa790a7782f5c28d5ba58d0545abbbaf4d76f0e).
 - NFTs sent to the courier address show up in the NFTs tab under "On your courier" and move into the vault with one click. Rotating the courier and changing the vault key move them too.
 - The courier signs such a move only when it authorizes that one transfer and nothing else, and pays at most 1 XLM for it. Checked on testnet with a scam NFT written for the test: its transfer also asked for 1 XLM, nothing was signed, and it did not block the rotation. Three new JavaScript tests cover the check (40 in total).

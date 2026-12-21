@@ -98,14 +98,14 @@ export const inputClass =
 export function ErrorNote({ error }: { error: string | null }) {
   if (!error) return null;
   return (
-    <p role="alert" className="rounded-xl border border-bad/40 bg-bad/10 px-3 py-2 text-[13px] text-bad">
+    <p role="alert" className="rounded-xl border border-bad/40 bg-bad/10 px-3 py-2 text-[13px] [overflow-wrap:anywhere] text-bad">
       {error}
     </p>
   );
 }
 
 export function WarnNote({ children }: { children: ReactNode }) {
-  return <p className="rounded-xl border border-warn/40 bg-warn/8 px-3 py-2 text-[12.5px] leading-relaxed text-warn">{children}</p>;
+  return <p className="rounded-xl border border-warn/40 bg-warn/8 px-3 py-2 text-[12.5px] leading-relaxed [overflow-wrap:anywhere] text-warn">{children}</p>;
 }
 
 export function short(addr: string, head = 5, tail = 5) {

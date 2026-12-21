@@ -1,6 +1,6 @@
 # STEQ Wallet
 
-[![build](https://github.com/muammeryldrm42/STEQ-WALLET/actions/workflows/build.yml/badge.svg)](https://github.com/muammeryldrm42/STEQ-WALLET/actions/workflows/build.yml) ![contract tests](https://img.shields.io/badge/contract_tests-80_passing-2ea44f) ![js tests](https://img.shields.io/badge/js_tests-47_passing-2ea44f) ![license](https://img.shields.io/badge/license-MIT-blue)
+[![build](https://github.com/muammeryldrm42/STEQ-WALLET/actions/workflows/build.yml/badge.svg)](https://github.com/muammeryldrm42/STEQ-WALLET/actions/workflows/build.yml) ![contract tests](https://img.shields.io/badge/contract_tests-80_passing-2ea44f) ![js tests](https://img.shields.io/badge/js_tests-52_passing-2ea44f) ![license](https://img.shields.io/badge/license-MIT-blue)
 
 **A post-quantum Stellar wallet for Chrome.** Your funds live in a Soroban smart account (the *vault*) that only moves when it sees an **ML-DSA-87** signature (NIST FIPS 204), verified on chain with the ML-DSA-87 host function that Protocol 30 added (NIST security level 5).
 
@@ -578,7 +578,7 @@ Short version for agents and reviewers: [AGENTS.md](AGENTS.md).
 
 ### 🧩 The wallet (Chrome extension)
 
-The quickest way is the **[Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn)**. The store version is the same as this repository (0.5.15) and works on both testnet and mainnet. To build it from source instead:
+The quickest way is the **[Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn)**. The store version is the same as this repository (0.5.16) and works on both testnet and mainnet. To build it from source instead:
 
 ```bash
 npm ci
@@ -612,7 +612,7 @@ stellar contract build
 cargo test
 ```
 
-The committed `wasm/` files are byte-identical to a fresh build: CI rebuilds them on every push and fails if the hashes differ. The same workflow runs the 80 contract tests, the 47 JavaScript tests, a check that the ML-DSA-87 test vectors regenerate unchanged, the extension and site builds, and `npm audit`.
+The committed `wasm/` files are byte-identical to a fresh build: CI rebuilds them on every push and fails if the hashes differ. The same workflow runs the 80 contract tests, the 52 JavaScript tests, a check that the ML-DSA-87 test vectors regenerate unchanged, the extension and site builds, and `npm audit`.
 
 ### 📦 Deploy your own
 
@@ -676,7 +676,7 @@ On Vercel: import the repository, set **Root Directory** to `site`, keep the Nex
 
 ## ✅ Tests
 
-`npm test` runs 47 JavaScript tests: a busy or lagging network node is retried and never mistaken for a missing account, the check that an NFT leaves the courier only by its own transfer (a hidden payment is refused), BIP39 phrases, SEP-0005 courier keys against the official test vectors (including a 12-word phrase from another Stellar wallet landing on the same G address), deterministic ML-DSA-87 vault keys, the `steq/v1` context, the encrypted key store (wrong password, tampering, short passwords), and the authorization checks against fake NFTs (in the marketplace, or dropped into the vault) that try to slip extra transfers out of the vault, the shared fee policy, and the launchpad math the wallet shows (the $3,200 start, 16 times the price and about $48K at graduation, the bonded bar, and adding or taking out liquidity without ever paying out more than was put in) and the candles built from trades (every price inside its candle, each candle opening where the last one closed).
+`npm test` runs 52 JavaScript tests: spending permissions found inside a site's request, a busy or lagging network node is retried and never mistaken for a missing account, the check that an NFT leaves the courier only by its own transfer (a hidden payment is refused), BIP39 phrases, SEP-0005 courier keys against the official test vectors (including a 12-word phrase from another Stellar wallet landing on the same G address), deterministic ML-DSA-87 vault keys, the `steq/v1` context, the encrypted key store (wrong password, tampering, short passwords), and the authorization checks against fake NFTs (in the marketplace, or dropped into the vault) that try to slip extra transfers out of the vault, the shared fee policy, and the launchpad math the wallet shows (the $3,200 start, 16 times the price and about $48K at graduation, the bonded bar, and adding or taking out liquidity without ever paying out more than was put in) and the candles built from trades (every price inside its candle, each candle opening where the last one closed).
 
 `cargo test` runs 80 tests (5 for the NFT contract, 11 for the marketplace, 7 for the vault directory, 28 for the launchpad and STEQ DEX, 4 for launch tokens; see [Launchpad and STEQ DEX](#-launchpad-and-steq-dex)):
 
@@ -737,7 +737,7 @@ What STEQ protects against, and what it does not. ✅ protected · ⚠️ partly
 | A quantum computer breaks Ed25519 and derives the courier's key from its public key | ✅ | The attacker gets the courier: the fee money on it (the wallet keeps about 4 XLM there) and the power to pay fees. Every unit in the vault still needs an ML-DSA-87 signature, which a quantum computer is not known to forge. Rotate the courier and carry on. |
 | "Harvest now, break later": public keys recorded on chain today | ✅ | The vault's public key is ML-DSA-87, so recording it gains nothing. Only the courier's Ed25519 key is exposed, with the limits above. |
 | Someone replays a vault signature | ✅ | The signed payload includes the network id, a single-use nonce, an expiration ledger and the full call tree, so a signature is good for one call, once, on one network. |
-| A malicious site asks the wallet to sign | ⚠️ | Every request opens an approval window that decodes the calls (amounts, recipients, swap minimums) from the transaction itself. Calls into the vault contract (`rotate_key`, `upgrade`), calls that need the courier's own authorization and calls that need other signers are refused before signing. A user can still approve a harmful but clearly described transfer. |
+| A malicious site asks the wallet to sign | ⚠️ | Every request opens an approval window that decodes the calls (amounts, recipients, swap minimums) from the transaction itself. A request that would let someone take tokens or NFTs later (`approve`, `approve_for_all`, also when nested in another call) is titled **Approve spending** and says who, how much and for how long. Calls into the vault contract (`rotate_key`, `upgrade`), calls that need the courier's own authorization and calls that need other signers are refused before signing. A user can still approve a harmful but clearly described transfer. |
 | A fake NFT contract in the marketplace tries to take extra funds during a purchase | ✅ | For every marketplace action STEQ knows exactly which calls the vault should authorize (the marketplace call and, for a purchase, the one payment to the seller). If simulation returns anything more, such as a hidden transfer requested by the NFT contract, STEQ refuses to sign. Tested on testnet with a deliberately malicious NFT. Lookalike collections are hidden by default and marked as unknown in the "All" view; collections that use the STEQ name or whose purchase would take a hidden payment are moved into a collapsed **Spam listings** section. |
 | Someone drops a scam NFT into the vault, hoping the owner sends it on | ✅ | Anyone can send an NFT to any address, and the wallet lists what arrives. When the vault sends an NFT, STEQ signs only the transfer itself; if the NFT contract asks the vault for anything more, such as a hidden payment, STEQ refuses to sign. The wallet also tests every NFT that arrives and moves suspected scams (hidden payments, fakes using the STEQ name) into a collapsed **Spam NFTs** section at the bottom, with their pictures hidden until opened. Tested on testnet with a deliberately malicious airdrop. |
 | A malicious or broken RPC node | ⚠️ | The wallet builds the call itself and the signature covers that exact call, so a node cannot change what is signed. Fees follow one policy (`core/fees.mjs`): every preview shows the maximum the courier can be charged, and the courier refuses to sign a transaction that allows more than was approved. If the fee went up in the meantime, nothing is sent and the wallet asks first; the user can pay the new fee or cancel. After sending, the wallet shows what the network actually charged. Swap minimums are enforced by the pool contracts and, on mainnet, the pool price is checked against three oracles. A node could still show wrong balances or refuse to relay. |

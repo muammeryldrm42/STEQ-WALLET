@@ -27,7 +27,7 @@ export default function Privacy() {
         ← STEQ
       </a>
       <h1 className="mt-4 font-display text-4xl font-bold tracking-tight">Privacy policy</h1>
-      <p className="mt-2 text-[14px] text-mute">STEQ Wallet browser extension · last updated December 15, 2026</p>
+      <p className="mt-2 text-[14px] text-mute">STEQ Wallet browser extension · last updated December 21, 2026</p>
 
       <p className={p}>
         STEQ Wallet is a self-custodial Stellar wallet. There is no STEQ account, no STEQ server and no analytics. The developer never receives your keys, your
@@ -36,7 +36,7 @@ export default function Privacy() {
 
       <h2 className={h2}>What stays on your computer</h2>
       <p className={p}>
-        Everything the wallet keeps is stored by Chrome on your own device (<code>chrome.storage</code>): your 24-word recovery phrase, encrypted with AES-256-GCM
+        Everything the wallet keeps is stored by Chrome on your own device (<code>chrome.storage</code>): your recovery phrase (24 words, or the 12 or 24 words you import), encrypted with AES-256-GCM
         under a key derived from your password with Argon2id; while the wallet is unlocked, the decrypted phrase in memory only (<code>chrome.storage.session</code>
         ); your settings, account names, address book, the list of websites you connected, and a local history of your transactions. Removing the extension or
         using &quot;Reset wallet&quot; deletes all of it. Nothing is synced to any cloud by STEQ.

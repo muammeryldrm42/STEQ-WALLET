@@ -17,6 +17,11 @@ How the wallet protects keys and signatures, with the day each part landed. Deta
 - **18 Dec, session hardening:** auto-lock counts only what the user does, revealed recovery words sit behind the password, start blurred and hide by themselves after 60 seconds or when focus leaves, only the active account's seed is opened and kept encrypted in session memory under a non-exportable key, and seeds are overwritten on lock.
 - **19 Dec, launchpad safety:** launchpad actions are signed only when the authorization tree matches the review exactly, fee redirects are refused to accounts that cannot receive the asset, tickers of real assets are reserved and token info can never be changed after launch.
 
+## 21 December: extension 0.5.8
+
+- Every token in the Swap list now has its logo: USTRY, BLNT, DAWG, XTAR, CARBON, LIBRE, USDx, yXLM and XRF were lettered badges before. The files are bundled with the extension like the others, so no request leaves the browser to draw them.
+- Website: the NFT marketplace and the token launchpad are described on the landing page. Privacy policy and store listing brought up to date.
+
 ## 20 December: extension 0.5.3 to 0.5.7
 
 - Launchpad buy and sell panels get 25%, 50%, 75% and 100% buttons. A buy is kept under the per-buy limit.

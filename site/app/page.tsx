@@ -243,6 +243,8 @@ function Features() {
   const items = [
     ['Bring your Freighter wallet', 'Enter its 12 or 24 words: your old G address becomes the courier, and one tap moves everything into a quantum-safe vault.'],
     ['What you see is what you sign', 'The review screen is decoded from the transaction itself, not from the form you filled in.'],
+    ['NFT marketplace', 'Buy and sell NFTs from your vault for XLM or USDC. Listings sit in an escrow contract with no fees and no admin.'],
+    ['Token launchpad', 'Launch a fixed-supply token in one transaction and trade it from your vault. Graduation to STEQ DEX is proven on testnet; no token has graduated on mainnet yet.'],
     ['Multiple accounts', 'Create accounts from one seed or import another, each with its own vault and courier.'],
     ['Move funds', 'Choose exactly how much goes from the courier to the vault, or back to top up fees.'],
     ['Total or vault view', 'See vault plus courier at a glance, or only the quantum-safe part with one tap.'],
@@ -271,7 +273,7 @@ function Features() {
 
 function Security() {
   const items = [
-    ['Non-custodial', 'Your 24 words and keys stay in your browser. Nobody else can move your funds, and nobody can recover them for you.'],
+    ['Non-custodial', 'Your recovery words and keys stay in your browser. Nobody else can move your funds, and nobody can recover them for you.'],
     ['No server', 'STEQ talks only to public Stellar RPC nodes. There is no STEQ backend that sees your keys.'],
     ['Open source', 'Contracts, extension and scripts are on GitHub. The deployed contract code matches the repository byte for byte.'],
     ['Honest about limits', 'The contracts have not been audited yet. Use small amounts on mainnet.'],

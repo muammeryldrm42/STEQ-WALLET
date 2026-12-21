@@ -4,6 +4,8 @@
 
 **A post-quantum Stellar wallet for Chrome.** Your funds live in a Soroban smart account (the *vault*) that only moves when it sees an **ML-DSA-87** signature (NIST FIPS 204), verified on chain with the ML-DSA-87 host function that Protocol 30 added (NIST security level 5).
 
+**Non-custodial:** your keys never leave your browser, and there is no STEQ server and no admin key.
+
 🏆 Built for Stellar Hacks: Full Orbit.
 
 🔐 ML-DSA-87 vault · 🔑 change the vault key without moving funds · 🔁 bring your Freighter wallet · 🔄 swaps on 4 AMMs · 🎨 NFTs with on-chain art · 🛒 NFT marketplace with no fees · 🪙 token launchpad and STEQ DEX · 🔌 SEP-43 dApp connection · 🚀 live on mainnet
@@ -576,7 +578,7 @@ Short version for agents and reviewers: [AGENTS.md](AGENTS.md).
 
 ### 🧩 The wallet (Chrome extension)
 
-The quickest way is the **[Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn)**. The store version is the same as this repository (0.5.7) and works on both testnet and mainnet. To build it from source instead:
+The quickest way is the **[Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn)**. The store version is the same as this repository (0.5.8) and works on both testnet and mainnet. To build it from source instead:
 
 ```bash
 npm ci
@@ -760,6 +762,6 @@ What STEQ protects against, and what it does not. ✅ protected · ⚠️ partly
 
 MIT
 
-Token logos in `extension/public/tokens/` come from [web3icons](https://github.com/0xa3k5/web3icons) (MIT), [MetaMask contract-metadata](https://github.com/MetaMask/contract-metadata) (ISC) and Solv's [brand resources](https://github.com/solv-finance/solv-resources); see the folder's `NOTICE.txt`. They ship inside the extension, so drawing them makes no network request. Tokens without a bundled logo show a lettered badge.
+Token logos in `extension/public/tokens/` come from [web3icons](https://github.com/0xa3k5/web3icons) (MIT), [MetaMask contract-metadata](https://github.com/MetaMask/contract-metadata) (ISC), Solv's [brand resources](https://github.com/solv-finance/solv-resources) and, for USTRY, BLNT, DAWG, XTAR, CARBON, LIBRE, USDx, yXLM and XRF, each project's own published logo; see the folder's `NOTICE.txt`. They ship inside the extension, so drawing them makes no network request. Tokens without a bundled logo show a lettered badge.
 
 Launchpad charts are drawn with [TradingView Lightweight Charts™](https://www.tradingview.com/lightweight-charts/) (Apache-2.0), Copyright (c) 2025 TradingView, Inc. https://www.tradingview.com/. The data comes only from each token's own on-chain trades; nothing is sent to TradingView.

@@ -5,5 +5,8 @@ Token logos bundled with STEQ, so the wallet draws them without any network requ
 - AQUA, USDT0, USDY, USDGLO, yUSDC, VELO, CETES: MetaMask contract-metadata
   (https://github.com/MetaMask/contract-metadata), ISC License, Copyright (c) 2020 MetaMask.
 - SolvBTC: Solv Protocol's public brand resources (https://github.com/solv-finance/solv-resources).
+- USTRY, BLNT, DAWG, XTAR, CARBON, LIBRE, USDx, yXLM, XRF: each project's own published logo
+  (from its site, or the file Soroswap's token list links for the same asset contract).
+  Resized and cropped to a circle; CARBON and XRF placed on a white background.
 
 The logos are trademarks of their respective projects.

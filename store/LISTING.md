@@ -23,6 +23,7 @@ Your funds live in a vault: a Soroban smart account that only accepts ML-DSA-87 
 WHAT YOU CAN DO
 • Create or restore a wallet from 24 words; several accounts per wallet
 • Coming from Freighter? Enter its 12 or 24 words: your old address becomes the courier and one tap moves everything into the quantum-safe vault
+• Token launchpad: launch a fixed-supply token in one transaction against XLM, USDC, EURC or USDT0, and trade it from the vault. Graduation to STEQ DEX is proven on testnet with the same contract code; no token has graduated on mainnet yet
 • Send XLM, USDC and 25+ Stellar tokens straight from the vault, with live prices
 • Swap from the vault on Soroswap, Aquarius, SushiSwap v3 and Curve: the best quote across four AMMs, signed with ML-DSA-87
 • Price guard on mainnet: the pool price is checked against the median of Reflector, RedStone and Chainlink

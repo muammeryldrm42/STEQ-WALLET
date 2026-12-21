@@ -32,7 +32,7 @@ const TOKEN_COLOR: Record<string, string> = {
 const TOKEN_LOGOS: Record<string, string> = Object.fromEntries(
   ['XLM', 'USDC', 'EURC', 'AQUA', 'BLND', 'PYUSD', 'SHX', 'BTC', 'ETH', 'XRP', 'USDT0', 'USDY', 'USDGLO', 'yUSDC', 'VELO', 'SolvBTC']
     .map((c) => [c, `${c}.svg`])
-    .concat([['CETES', 'CETES.png']]),
+    .concat(['CETES', 'USTRY', 'BLNT', 'DAWG', 'XTAR', 'CARBON', 'LIBRE', 'USDx', 'yXLM', 'XRF'].map((c) => [c, `${c}.png`])),
 );
 
 export function TokenBadge({ code, size = 36 }: { code: string; size?: number }) {

@@ -117,12 +117,19 @@ export function Activity({ explorer, refreshKey }: { explorer: string; refreshKe
       (h) => live && setItems(h),
       () => live && setItems([]),
     );
-    // Then look on chain for new incoming transfers and refresh the list.
+    // Then look on chain for new incoming transfers and refresh the list. After a longer break the
+    // wallet catches up two days at a time.
     setScanning(true);
     setScanError(false);
-    call<number>({ type: 'scanIncoming' })
-      .then(() => call<HistoryItem[]>({ type: 'history' }))
-      .then((h) => live && setItems(h))
+    (async () => {
+      for (let i = 0; i < 5 && live; i++) {
+        const { upToDate } = await call<{ upToDate: boolean }>({ type: 'scanIncoming' }, { passive: i > 0 });
+        const h = await call<HistoryItem[]>({ type: 'history' }, { passive: true });
+        if (live) setItems(h);
+        if (upToDate) return;
+      }
+      if (live) setScanError(true);
+    })()
       .catch(() => live && setScanError(true))
       .finally(() => live && setScanning(false));
     return () => {
@@ -133,7 +140,7 @@ export function Activity({ explorer, refreshKey }: { explorer: string; refreshKe
   return (
     <div className="flex flex-col">
       {scanning && <p className="py-2 text-center text-xs text-mute">Checking the network for incoming transfers…</p>}
-      {scanError && <p className="py-2 text-center text-xs text-mute">Could not check incoming transfers right now. Your balance is still up to date.</p>}
+      {scanError && <p className="py-2 text-center text-xs text-mute">The network did not answer everything, so the newest incoming transfers may be missing here. Your balance is still up to date.</p>}
       {!items.length && !scanning && <p className="py-6 text-center text-[13px] text-mute">No activity yet.</p>}
       <ul className="flex flex-col">
         {items.map((it) => (
@@ -141,7 +148,7 @@ export function Activity({ explorer, refreshKey }: { explorer: string; refreshKe
             <div className="flex min-w-0 flex-col gap-0.5">
               <span className={`truncate text-[13.5px] ${it.kind === 'receive' && !it.warning ? 'text-good' : ''}`}>
                 {it.kind === 'receive' ? '+ ' : ''}
-                {it.summary.replace(/(G|C)[A-Z2-7]{55}/g, (m) => short(m))}
+                {it.summary.replace(/M[A-Z2-7]{68}|[GC][A-Z2-7]{55}/g, (m) => short(m))}
               </span>
               <span className="text-xs text-mute">
                 {new Date(it.at).toLocaleString()}
@@ -154,7 +161,9 @@ export function Activity({ explorer, refreshKey }: { explorer: string; refreshKe
           </li>
         ))}
       </ul>
-      <p className="pt-3 text-center text-[11.5px] text-mute">Incoming transfers are read from the network, starting about a day before you first opened this tab.</p>
+      <p className="pt-3 text-center text-[11.5px] text-mute">
+        Incoming transfers are read from the network, which remembers about a week: the list starts about a day before you first used this account here, and can miss some after a longer break. Balances are always complete.
+      </p>
     </div>
   );
 }

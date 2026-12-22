@@ -28,11 +28,12 @@ WHAT YOU CAN DO
 • Swap from the vault on Soroswap, Aquarius, SushiSwap v3 and Curve: the best quote across four AMMs, signed with ML-DSA-87
 • Price guard on mainnet: the pool price is checked against the median of Reflector, RedStone and Chainlink
 • Seed phrase exposed? Change the vault's key to new words without moving any funds: same address, same balances, and the new words alone find it again
-• Receive from exchanges through the courier address, then move funds into the vault
+• Exchanges, both ways: receive through the courier address and move the funds into the vault; send with the memo your exchange gives you, and STEQ asks for it when an address looks like it needs one
 • NFTs: see and send what your vault holds, and mint a free STEQ Genesis NFT whose art is drawn on chain
 • NFT marketplace in the full-page view: buy and sell NFTs from your vault for XLM or USDC, with no marketplace fees
 • Spam filter: scam NFTs sent to your vault and scam marketplace listings are moved to a separate Spam section
-• See incoming transfers, with warnings for address-poisoning lookalikes and dust
+• See what arrives, in any token, with warnings for address-poisoning lookalikes, dust and tokens that only borrow a known name
+• See which sites may still spend from your vault, and take a permission back
 • Address book that refuses lookalike addresses
 • Connect to Stellar dApps (SEP-43, Stellar Wallets Kit); every request opens an approval window
 • Mainnet and testnet, side panel and full-page view
@@ -47,6 +48,7 @@ SECURITY
 • Auto-lock that only counts what you do, growing delays after wrong passwords
 • Every fee shown is the most you can pay; if the network fee rises before signing, STEQ asks again
 • STEQ refuses to sign an NFT transfer or purchase that asks for more than the NFT itself, the trick scam NFTs use
+• Sending to a token's own contract, a classic way to lose money, is refused
 • Websites can never obtain the fee payer's authorization or call the vault contract itself
 • No accounts, no servers, no analytics, no remote code
 • Open source (MIT): https://github.com/muammeryldrm42/STEQ-WALLET
@@ -83,7 +85,7 @@ STEQ Wallet is a self-custodial wallet for the Stellar network: it holds the use
 | `alarms` | Locks the wallet automatically after the inactivity period the user chose. |
 | Host permissions (Stellar RPC servers and friendbot) | The wallet reads balances and contract state and submits transactions through public Stellar RPC servers (mainnet.sorobanrpc.com, rpc.lightsail.network, stellar.api.onfinality.io, soroban-rpc.mainnet.stellar.gateway.fm, soroban-rpc.creit.tech, rpc.ankr.com, soroban-testnet.stellar.org, soroban-rpc.testnet.stellar.gateway.fm). friendbot.stellar.org funds testnet accounts on request. No other hosts are contacted. |
 | Content script on https pages (and localhost) | Adds `window.steq`, the standard Stellar wallet interface (SEP-43), so websites can ask the user to connect and to sign. The script does not read or change page content; it only forwards a site's request to the wallet, which shows an approval window. Without it, Stellar dApps could not reach the wallet. |
-| `horizon.stellar.org`, `horizon-testnet.stellar.org` | Stellar's public Horizon servers: trade history for a token's price chart, and the recent trade price of held tokens the Reflector oracle does not cover. Price requests name the token, never the user's address. If the courier address has trustlines (for example an imported wallet), its public balances are read too, so the wallet can name assets it does not list. |
+| `horizon.stellar.org`, `horizon-testnet.stellar.org` | Stellar's public Horizon servers: trade history for a token's price chart, and the recent trade price of held tokens the Reflector oracle does not cover. Price requests name the token, never the user's address. If the courier address has trustlines (for example an imported wallet), its public balances are read too, so the wallet can name assets it does not list. When the user sends to a classic address without a memo, the latest public payments of that recipient are read, so the wallet can warn when it belongs to an exchange that needs a memo. |
 | NFT images and metadata (any https host in the content security policy) | The NFT gallery shows images and metadata from the address each NFT contract publishes (`token_uri`). The bundled testnet demo collection keeps both on chain; other collections can point to any https or IPFS host. Only loaded when the user opens the NFTs tab; scripts stay limited to the package. |
 | Remote code | No. All code is in the package; the content security policy forbids remote scripts. |
 

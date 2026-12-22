@@ -4,18 +4,22 @@ import { FACTORY } from '../../lib/config';
 import { AddressText, Button, CopyButton, ErrorNote, Field, inputClass, Modal, short, WarnNote } from '../components';
 import { AddressBook } from './AddressBook';
 import { ConnectedSites } from './ConnectedSites';
+import { PasswordForm } from './Onboarding';
+import { Permissions } from './Permissions';
 
 const REPO_URL = 'https://github.com/muammeryldrm42/STEQ-WALLET';
 /** How long revealed recovery words stay available (24 words take a while to write down). */
 const SEED_SHOW_S = 60;
 
-type Page = 'home' | 'backups' | 'autolock' | 'sites' | 'courier' | 'contacts' | 'network' | 'about' | 'reset';
+type Page = 'home' | 'backups' | 'autolock' | 'password' | 'sites' | 'permissions' | 'courier' | 'contacts' | 'network' | 'about' | 'reset';
 
 const TITLES: Record<Page, string> = {
   home: 'Settings',
   backups: 'Backups',
   autolock: 'Wallet lock',
+  password: 'Change password',
   sites: 'Connected sites',
+  permissions: 'Spending permissions',
   courier: 'Courier',
   contacts: 'Address book',
   network: 'Network',
@@ -36,6 +40,8 @@ function Icon({ d, className = '' }: { d: string; className?: string }) {
 const ICONS = {
   backups: 'M4 20h16M6 16l9.5-9.5a2.1 2.1 0 0 1 3 3L9 19H6v-3z',
   lock: 'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z',
+  password: 'M15.5 7.5a4.5 4.5 0 1 1-4.3 5.9L9 15.6H7v2H5v2H2.5v-2.7l6.7-6.7A4.5 4.5 0 0 1 15.5 7.5zM16.5 11h.01',
+  permissions: 'M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3zM9.5 9.5l5 5M14.5 9.5l-5 5',
   sites: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
   courier: 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM17.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z',
   contacts: 'M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM12 11a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8.5 15.5c.6-1.5 2-2.3 3.5-2.3s2.9.8 3.5 2.3',
@@ -134,8 +140,10 @@ export function Settings({
           <Group title="Wallet security">
             <Tile icon={ICONS.backups} label="Backups" onClick={() => go('backups')} />
             <Tile icon={ICONS.lock} label="Wallet lock" onClick={() => go('autolock')} />
-            <Tile icon={ICONS.sites} label="Connected sites" onClick={() => go('sites')} />
+            <Tile icon={ICONS.password} label="Password" onClick={() => go('password')} />
             {overview && <Tile icon={ICONS.courier} label="Courier" onClick={() => go('courier')} />}
+            <Tile icon={ICONS.sites} label="Connected sites" onClick={() => go('sites')} />
+            <Tile icon={ICONS.permissions} label="Spending permissions" onClick={() => go('permissions')} />
           </Group>
           <Group title="General">
             <Tile icon={ICONS.contacts} label="Address book" onClick={() => go('contacts')} />
@@ -184,7 +192,21 @@ export function Settings({
         </div>
       )}
 
-      {page === 'sites' && <ConnectedSites />}
+      {page === 'password' && <ChangePassword />}
+
+      {page === 'sites' && (
+        <div className="flex flex-col gap-3">
+          <ConnectedSites />
+          <p className="text-xs leading-relaxed text-mute">
+            Disconnecting a site does not end a spending permission you gave it.{' '}
+            <button type="button" className="font-semibold text-accent hover:underline" onClick={() => go('permissions')}>
+              Spending permissions
+            </button>
+          </p>
+        </div>
+      )}
+
+      {page === 'permissions' && <Permissions explorer={state.explorer} />}
 
       {page === 'courier' && overview && (
         <div className="flex flex-col gap-3">
@@ -302,6 +324,44 @@ export function Settings({
         </div>
       )}
     </Modal>
+  );
+}
+
+// ---------- Password ----------
+
+function ChangePassword() {
+  const [now, setNow] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [changed, setChanged] = useState(0);
+  return (
+    <div className="flex flex-col gap-4">
+      {changed > 0 && <p className="rounded-xl border border-good/40 bg-good/10 px-3 py-2 text-[13px] text-good">Password changed. Use the new one from now on; your recovery words stay the same.</p>}
+      <ErrorNote error={error} />
+      <Field label="Current password">
+        <input type="password" className={inputClass} autoComplete="current-password" value={now} onChange={(e) => setNow(e.target.value)} />
+      </Field>
+      <PasswordForm
+        key={changed}
+        label="New password"
+        cta="Change password"
+        busy={busy}
+        onSubmit={async (next) => {
+          setBusy(true);
+          setError(null);
+          try {
+            await call({ type: 'changePassword', password: now, next });
+            setNow('');
+            setChanged((n) => n + 1);
+          } catch (e) {
+            const m = (e as Error).message;
+            setError(m === 'wrong password' ? 'The current password is wrong.' : m);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      />
+    </div>
   );
 }
 

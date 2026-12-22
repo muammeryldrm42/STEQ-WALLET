@@ -29,12 +29,14 @@ Include what is affected (contract, extension or website), the network, and the 
 - **dApps:** each request opens an approval window that shows the origin reported by Chrome. Calls into the vault contract itself, calls needing the courier's own authorization and calls needing other signers are refused, both when the window opens and again on the exact transaction about to be signed, because a contract can behave differently the second time. A request is answered only by the account and network that were active when the site asked.
 - **Fees:** every preview shows the maximum fee; the courier refuses a transaction that allows more, and a higher fee is asked for again before anything is sent.
 - **Swaps:** minimum output is enforced on chain; on mainnet the pool price is checked against the median of Reflector, RedStone and Chainlink.
-- **Addresses and spam:** lookalike addresses and dust from unknown senders are flagged; suspected scam NFTs and marketplace listings are moved into collapsed spam sections.
+- **Spending permissions:** a request that lets someone take tokens or NFTs later is titled **Approve spending** and says who, how much and until when. Settings lists the open ones it knows of (signed in this browser, or given in about the last week) and takes them back.
+- **Where money goes:** a send to a token's own contract, or to a contract STEQ knows is no wallet, is refused; any other contract that is not a wallet gets a warning. A payment without a memo to an address that looks like an exchange's is stopped before anything is signed.
+- **Addresses and spam:** lookalike addresses and dust from unknown senders are flagged; suspected scam NFTs and marketplace listings are moved into collapsed spam sections; tokens STEQ does not list are shown apart, and one that borrows the name of a listed asset is marked.
 - **Browser hardening:** Manifest V3 with a strict Content Security Policy, no remote code and narrow host permissions.
 
 ## What stays classic
 
-Stellar transactions are submitted by an Ed25519 account (the courier), as the protocol requires. The courier only pays fees and keeps a few XLM; it has no power over the vault. If a quantum computer ever breaks Ed25519, the fee money on the courier is at risk, not the vault.
+Stellar transactions are submitted by an Ed25519 account (the courier), as the protocol requires. The courier only pays fees and keeps a few XLM; it has no power over the vault. If a quantum computer ever breaks Ed25519, the fee money on the courier is at risk, not the vault. One kind of payment passes through it: an exchange needs a memo, which a contract payment cannot carry, so the vault pays that amount to the courier and the courier pays it on a few seconds later.
 
 ## Audit status
 

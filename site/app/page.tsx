@@ -248,7 +248,7 @@ function Features() {
     ['Multiple accounts', 'Create accounts from one seed or import another, each with its own vault and courier.'],
     ['Move funds', 'Choose exactly how much goes from the courier to the vault, or back to top up fees.'],
     ['Total or vault view', 'See vault plus courier at a glance, or only the quantum-safe part with one tap.'],
-    ['Exchange deposits', 'Exchanges pay to G addresses. Deposit to the courier, then move it into the vault.'],
+    ['To and from exchanges', 'Deposit to the courier, then move it into the vault. Send with the memo your exchange gives you; STEQ asks for it when an address looks like it needs one.'],
     ['Locked down', 'Argon2id and AES-256-GCM at rest, auto-lock, no remote code, keys never leave the background worker.'],
   ];
   return (
@@ -389,6 +389,7 @@ function Faq() {
     ['Can someone get my 24 words from the courier key?', 'No. Keys are derived one way from your seed with SLIP-10 and HKDF. Going back would mean reversing SHA-2 based functions, which quantum computers cannot do in practice.'],
     ['What if I lose my 24 words?', 'Nobody can recover them, not even us. STEQ has no server and never sees your keys. Keep them offline.'],
     ['Why can exchanges not send to my vault directly?', 'Most exchanges only withdraw to classic G addresses. Send to your courier, then use Move funds to put it in the vault.'],
+    ['Can I send to an exchange?', 'Yes, with its memo. A contract payment cannot carry one, so your vault pays your courier with an ML-DSA-87 signature, and the courier pays it on with the memo a few seconds later. If that stops halfway, you can finish it or take it back.'],
     ['Is it audited?', 'Not yet. The contracts are small and heavily tested, but use small amounts on mainnet until an audit is done.'],
     ['What if I do not use my vault for months?', 'Stellar archives unused contract state but never deletes it, and since Protocol 23 the next transaction restores archived entries automatically. We tested this with an archived vault balance; a vault contract left unused long enough to be archived itself (about six months) has not been tested yet.'],
   ];

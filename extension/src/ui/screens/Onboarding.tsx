@@ -155,7 +155,7 @@ function strength(pw: string) {
   return Math.min(score, 4);
 }
 
-export function PasswordForm({ busy, onSubmit, cta }: { busy: boolean; onSubmit: (pw: string) => void; cta: string }) {
+export function PasswordForm({ busy, onSubmit, cta, label = 'Password' }: { busy: boolean; onSubmit: (pw: string) => void; cta: string; label?: string }) {
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
   const s = strength(pw);
@@ -169,7 +169,7 @@ export function PasswordForm({ busy, onSubmit, cta }: { busy: boolean; onSubmit:
         if (valid) onSubmit(pw);
       }}
     >
-      <Field label="Password (at least 10 characters)" hint={pw ? `Strength: ${labels[pw.length < 10 ? 0 : s]}` : undefined}>
+      <Field label={`${label} (at least 10 characters)`} hint={pw ? `Strength: ${labels[pw.length < 10 ? 0 : s]}` : undefined}>
         <input type="password" className={inputClass} autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />
       </Field>
       <Field label="Repeat password" hint={pw2 && pw !== pw2 ? 'Passwords do not match' : undefined}>

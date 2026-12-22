@@ -182,3 +182,32 @@ export async function accountBalances(network: string, address: string): Promise
   if (!res.ok) throw new Error(`could not read the courier's other assets (${res.status})`);
   return ((await res.json()) as { balances?: { asset_type: string; asset_code?: string; asset_issuer?: string; balance: string }[] }).balances ?? [];
 }
+
+/** A payment as Horizon tells it, with the memo of its transaction. */
+export interface PaymentRecord {
+  type: string;
+  from?: string;
+  to?: string;
+  to_muxed_id?: string;
+  amount?: string;
+  asset_type?: string;
+  asset_code?: string;
+  asset_issuer?: string;
+  transaction?: { memo_type?: string; memo?: string };
+}
+
+/** The latest payments of an address, to see whether the people who pay it add a memo. Throws when Horizon does not answer in time. */
+export async function recentPayments(network: string, address: string): Promise<PaymentRecord[]> {
+  const res = await fetch(`${HORIZON[network]}/accounts/${address}/payments?order=desc&limit=50&join=transactions`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(8_000) });
+  if (res.status === 404) return [];
+  if (!res.ok) throw new Error(`Horizon answered ${res.status}`);
+  return ((await res.json()) as { _embedded?: { records?: PaymentRecord[] } })._embedded?.records ?? [];
+}
+
+/** Whether a transaction went through, from Horizon, which keeps them far longer than the RPC nodes do. */
+export async function wentThrough(network: string, hash: string): Promise<boolean> {
+  const res = await fetch(`${HORIZON[network]}/transactions/${hash}`, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(8_000) });
+  if (res.status === 404) return false;
+  if (!res.ok) throw new Error(`Horizon answered ${res.status}, so it is not known yet whether the payment went through`);
+  return ((await res.json()) as { successful?: boolean }).successful === true;
+}

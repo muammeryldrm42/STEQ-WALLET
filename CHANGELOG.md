@@ -17,6 +17,22 @@ How the wallet protects keys and signatures, with the day each part landed. Deta
 - **18 Dec, session hardening:** auto-lock counts only what the user does, revealed recovery words sit behind the password, start blurred and hide by themselves after 60 seconds or when focus leaves, only the active account's seed is opened and kept encrypted in session memory under a non-exportable key, and seeds are overwritten on lock.
 - **19 Dec, launchpad safety:** launchpad actions are signed only when the authorization tree matches the review exactly, fee redirects are refused to accounts that cannot receive the asset, tickers of real assets are reserved and token info can never be changed after launch.
 
+## 22 December: extension 0.5.19
+
+Sending to exchanges, and seeing everything that is in the vault.
+
+- **Payments to exchanges work.** An exchange gives everyone the same address and tells deposits apart by a memo, but STEQ had no memo field and gave no warning, so such a payment could not be credited. Send now takes a memo (text or ID) and `M...` addresses. The vault is a contract and cannot attach a memo, so it pays the courier with ML-DSA-87, and the courier pays it on with the memo as an ordinary payment. If that stops halfway, the home screen offers to finish it or take it back, and it is never paid twice.
+- A payment without a memo is stopped when the address asks for one on the ledger (SEP-29) or when its latest payments look like an exchange's. Contacts can keep a memo.
+- Sending to a token's own contract, or to another contract STEQ knows, is refused: money sent there could never come back. Any other contract that is not a wallet gets a warning. The same goes for NFTs, launchpad tokens and redirected dev fees.
+- Tokens STEQ does not list were invisible. They now show on the home screen under **Not listed by STEQ**, can be sent, hidden or added by contract, and one that borrows the name of a listed token is marked as not the real one.
+- Activity shows what arrives in every token. Before, it read only 5 of the 26 tokens listed on mainnet. After a longer break it catches up instead of skipping the days in between.
+- NFTs from collections built with the current OpenZeppelin library are found by themselves; their events have a new form that the wallet did not read.
+- **Settings, Spending permissions:** what sites may still take from the vault, with **Take back**. **Settings, Password:** change the password; the words stay the same.
+- Rotating the courier removes the empty trustlines STEQ added to it first, so their 0.5 XLM moves too.
+- A first payment of less than 1 XLM to an address that does not exist yet is explained in words instead of a raw error.
+- Website: a shared link shows a picture.
+- Testnet transactions: `deployments/testnet-exchange.json`. 33 new JavaScript tests (106 in total).
+
 ## 22 December: extension 0.5.18
 
 What happens when the wallet is reinstalled, or open in two browsers. The money was always under the same words, but the wallet did not always look in the right place.

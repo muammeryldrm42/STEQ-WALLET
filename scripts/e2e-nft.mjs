@@ -58,7 +58,7 @@ async function main() {
   console.log(`  ${report.checks.read}`);
 
   const end = (await server.getLatestLedger()).sequence;
-  const found = await discoverNfts(server, cfg, vault, { startLedger: start, endLedger: end });
+  const { found } = await discoverNfts(server, cfg, vault, { startLedger: start, endLedger: end });
   if ((found[C] ?? []).length !== 3) throw new Error(`event discovery found ${JSON.stringify(found)}`);
   report.checks.discovery = 'the collection and all 3 ids were found from mint events alone';
 

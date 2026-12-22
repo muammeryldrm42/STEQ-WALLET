@@ -140,14 +140,16 @@ export function Nfts({ explorer, network }: { explorer: string; network: string 
   const [open, setOpen] = useState<{ col: NftCollection; id: number; uri: string | null } | null>(null);
   const [showSpam, setShowSpam] = useState(false);
 
-  const load = () =>
-    call<NftList>({ type: 'nfts' }).then(
-      (l) => {
-        setList(l);
-        setError(null);
-      },
-      (e: Error) => setError(e.message),
-    );
+  const load = async (rounds = 4): Promise<void> => {
+    try {
+      const l = await call<NftList>({ type: 'nfts' }, { passive: rounds < 4 });
+      setList(l);
+      setError(null);
+      if (l.more && !l.scanError && rounds > 1) await load(rounds - 1); // after a longer break the search goes on
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  };
   // looked up separately, so a slow search never holds back the vault's own NFTs
   const [onCourier, setOnCourier] = useState<CourierNft[]>([]);
   useEffect(() => {

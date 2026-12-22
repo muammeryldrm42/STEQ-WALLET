@@ -1,0 +1,61 @@
+{
+  "network": "testnet",
+  "date": "2026-12-22",
+  "about": "Payments with a memo and spending permissions taken back, run through the built extension (0.5.19). The first transaction of a payment is authorized by the vault with ML-DSA-87, the second is an ordinary payment by the courier.",
+  "vault": "CBFCFKVROMJBDERRAZF4LRGHJMC4VKKKEZCGKXEWKVJFBDOJUBJMRABR",
+  "payments": [
+    {
+      "case": "text memo; the browser was closed between the two steps and the payment finished later from the home screen",
+      "amount": "3 XLM",
+      "memo": "9405961",
+      "memoType": "text",
+      "vaultToCourier": "103c58440c7500df1b4857321b59389592198ec14cbb3e2ea423a2ca2ea1691d",
+      "courierToRecipient": "a30b12adbe3969eb18fd588d7de6d4fb6581d5607f3647bb58455227eb0585ba"
+    },
+    {
+      "case": "ID memo",
+      "amount": "1.25 XLM",
+      "memo": "1763579285836133015",
+      "memoType": "id",
+      "vaultToCourier": "cb283c0febaf54baf9c63703ea5860b3b1d0d141e41204f35962ef913ea27c67",
+      "courierToRecipient": "a6f683d36fc5ac0f303d18ef5379de04a35157663ad5d90e4af06556f2c09898"
+    },
+    {
+      "case": "M... address (the number travels inside the address)",
+      "amount": "2 XLM",
+      "muxedId": "555666",
+      "vaultToCourier": "dbd7f1c332f50d0b7c1990ea899c1c23d14451a51f057e308f664e78a50f956b",
+      "courierToRecipient": "ab134c2b177738b655613398a5d017c317d29dbecc7c49e7bd6e7e96c2b600af"
+    },
+    {
+      "case": "USDC with a memo",
+      "amount": "1.5 USDC",
+      "memo": "555000111",
+      "memoType": "text",
+      "vaultToCourier": "21eebfd285a16f4be6852ab36b37088e519f62683ea5f5a7491bcf902d94d9a9",
+      "courierToRecipient": "b67fafbb44305fc2e18f284afc2c20918c265e78d2d353682c6e51670e57a46e"
+    }
+  ],
+  "permissionsTakenBack": [
+    {
+      "case": "limited token allowance",
+      "call": "approve(vault, spender, 0, ...)",
+      "hash": "863a2cb67bc5e3740d01690d97ed02737c880b2ba195e7f3dfcc50c9cee976fa"
+    },
+    {
+      "case": "unlimited token allowance",
+      "call": "approve(vault, spender, 0, ...)",
+      "hash": "42a5a0ebcee9c80d64432d19c4626b8c2d08dfad3bed4859136e5dc61c1289b6"
+    },
+    {
+      "case": "every NFT of a collection",
+      "call": "approve_for_all(vault, operator, 0)",
+      "hash": "e2313d1816da8dba9b0543f1d1a8d4166083b5be1327baaba930c547489fc589"
+    },
+    {
+      "case": "one NFT",
+      "call": "approve(vault, approved, token_id, 0)",
+      "hash": "679aa320c5b207cef36d81ce73381558cfbd652676565513d510b86eefe28380"
+    }
+  ]
+}

@@ -116,7 +116,7 @@ export function parseUnits(text, decimals = 7) {
 // does not exist yet we simulate from a fixed, unfunded placeholder key.
 const SIM_SOURCE = Keypair.fromRawEd25519Seed(new Uint8Array(32).fill(7)).publicKey();
 
-async function simulateCall(server, cfg, contract, fn, args, source = SIM_SOURCE) {
+export async function simulateCall(server, cfg, contract, fn, args, source = SIM_SOURCE) {
   const tx = newTx(new Account(source, '0'), cfg)
     .addOperation(Operation.invokeContractFunction({ contract, function: fn, args }))
     .build();
@@ -1082,68 +1082,116 @@ export async function usdPrices(server, cfg, codes = ['XLM', 'USDC']) {
 /** Ledgers per events query; public mainnet RPCs refuse much larger ranges. */
 const EVENTS_CHUNK = 4000;
 
+const SCAN_LEDGERS = 2000; // per question: public nodes give up on a busier range after ten seconds
+const SCAN_PARALLEL = 2;
+
+/**
+ * Reads the events that match `filters` between two ledgers, a piece at a time. When the nodes give up on
+ * a piece, the result says how far it got (`lastLedger`, `complete`), so the next scan goes on from there.
+ */
+export async function scanEvents(server, filters, { startLedger, endLedger, step = SCAN_LEDGERS }) {
+  const pieces = [];
+  for (let from = startLedger; from <= endLedger; from += step) pieces.push([from, Math.min(from + step - 1, endLedger)]);
+  const read = async ([from, to]) => {
+    const events = [];
+    let cursor;
+    for (let page = 0; page < 10; page++) {
+      const res = await server.getEvents(cursor ? { filters, cursor, limit: 1000 } : { startLedger: from, endLedger: to + 1, filters, limit: 1000 });
+      const got = res.events ?? [];
+      events.push(...got.filter((ev) => ev.ledger <= to));
+      if (got.length < 1000) break;
+      cursor = res.cursor;
+    }
+    return events;
+  };
+  const events = [];
+  let lastLedger = startLedger - 1;
+  let error = null;
+  for (let i = 0; i < pieces.length && !error; i += SCAN_PARALLEL) {
+    const batch = pieces.slice(i, i + SCAN_PARALLEL);
+    const got = await Promise.allSettled(batch.map(read));
+    for (let j = 0; j < got.length && !error; j++) {
+      if (got[j].status === 'rejected') error = got[j].reason;
+      else {
+        events.push(...got[j].value);
+        lastLedger = batch[j][1];
+      }
+    }
+  }
+  if (error && lastLedger < startLedger) throw error;
+  return { events, lastLedger, complete: !error };
+}
+
+/** The amount in a token's transfer event: a number, or a map with it (muxed recipients). Null for anything else, such as an NFT. */
+function eventUnits(value) {
+  if (value?.type === 'scvI128') return BigInt(scValToNative(value));
+  if (value?.type !== 'scvMap') return null;
+  const { amount } = scValToNative(value);
+  return typeof amount === 'bigint' ? amount : null;
+}
+
+/** The id in an NFT's transfer or mint event: a u32, or a map with it (OpenZeppelin's newer contracts). Null for tokens. */
+function eventTokenId(value) {
+  if (value?.type === 'scvU32') return Number(scValToNative(value));
+  if (value?.type !== 'scvMap') return null;
+  const { token_id: id } = scValToNative(value);
+  return Number.isInteger(id) ? id : null;
+}
+
 /**
  * Transfers received by any of `addresses` between two ledgers, from token
  * transfer events. Since Protocol 23 classic payments emit the same events, so
- * exchange deposits to the courier show up too. Only the wallet's own tokens
- * are scanned (a filter over every contract is too heavy for public RPCs).
+ * exchange deposits to the courier show up too. Every token counts: listed ones
+ * come with their code and amount, any other one with its contract and raw units
+ * (and `asset`, "CODE:ISSUER", when it is a classic asset).
  * Transfers between our own addresses are left out (the wallet logs those).
- * Returns { items: [{ hash, at, from, to, code, amount }], lastLedger }.
+ * Returns { items: [{ hash, at, from, to, code, amount } | { hash, at, from, to, contract, units, asset }],
+ * lastLedger, complete }, see scanEvents.
  */
 export async function incomingTransfers(server, cfg, addresses, { startLedger, endLedger }) {
   const own = new Set(addresses);
-  const assets = knownAssets(cfg);
-  const contractIds = assets.map((a) => a.sac).slice(0, 5);
+  const listed = new Map(knownAssets(cfg).map((a) => [a.sac, a]));
   const transfer = xdr.ScVal.scvSymbol('transfer').toXDR('base64');
-  const filters = addresses.slice(0, 2).flatMap((addr) => {
+  const filters = addresses.slice(0, 5).map((addr) => {
     const to = Address.fromString(addr).toScVal().toXDR('base64');
-    // Stellar Asset Contract events have 4 topics (with the asset name), plain tokens 3.
-    return [
-      { type: 'contract', contractIds, topics: [[transfer, '*', to, '*']] },
-      { type: 'contract', contractIds, topics: [[transfer, '*', to]] },
-    ];
+    // "**": Stellar Asset Contract events have one more topic, the asset's name
+    return { type: 'contract', topics: [[transfer, '*', to, '**']] };
   });
   const items = [];
-  for (let from = startLedger; from <= endLedger; from += EVENTS_CHUNK) {
-    const to = Math.min(from + EVENTS_CHUNK - 1, endLedger);
-    let cursor;
-    for (let page = 0; page < 10; page++) {
-      const res = cursor ? await server.getEvents({ filters, cursor, limit: 100 }) : await server.getEvents({ startLedger: from, endLedger: to + 1, filters, limit: 100 });
-      for (const ev of res.events ?? []) {
-        if (ev.ledger > to) continue;
-        try {
-          const sender = scValToNative(ev.topic[1]);
-          const receiver = scValToNative(ev.topic[2]);
-          if (!own.has(receiver) || own.has(sender)) continue;
-          const raw = scValToNative(ev.value);
-          const units = typeof raw === 'object' && raw !== null && 'amount' in raw ? BigInt(raw.amount) : BigInt(raw);
-          const contract = String(ev.contractId);
-          const asset = assets.find((a) => a.sac === contract);
-          if (!asset) continue;
-          items.push({ hash: ev.txHash, at: Date.parse(ev.ledgerClosedAt), from: sender, to: receiver, code: asset.code, amount: formatUnits(units, asset.decimals) });
-        } catch {
-          // an event we cannot decode is skipped, never guessed
-        }
-      }
-      if (!res.events || res.events.length < 100) break;
-      cursor = res.cursor;
+  const { events, lastLedger, complete } = await scanEvents(server, filters, { startLedger, endLedger });
+  for (const ev of events) {
+    try {
+      const sender = scValToNative(ev.topic[1]);
+      const receiver = scValToNative(ev.topic[2]);
+      if (!own.has(receiver) || own.has(sender)) continue;
+      const units = eventUnits(ev.value);
+      if (units === null || units <= 0n) continue;
+      const contract = String(ev.contractId);
+      const known = listed.get(contract);
+      const seen = { hash: ev.txHash, at: Date.parse(ev.ledgerClosedAt), from: sender, to: receiver };
+      if (known) items.push({ ...seen, code: known.code, amount: formatUnits(units, known.decimals) });
+      else items.push({ ...seen, contract, units: String(units), asset: ev.topic[3] ? String(scValToNative(ev.topic[3])) : null });
+    } catch {
+      // an event we cannot decode is skipped, never guessed
     }
   }
   // A transfer paid by a contract inside a transaction this wallet sent (a swap's output
   // from a pool) is the wallet's own doing, not a gift from a stranger: mark it.
   const sources = new Map();
-  for (const it of items) {
-    if (!it.from.startsWith('C') || sources.has(it.hash)) continue;
-    try {
-      const r = await server.getTransaction(it.hash);
-      const tx = TransactionBuilder.fromXDR(r.envelopeXdr.toXdr('base64'), cfg.passphrase);
-      sources.set(it.hash, (tx.innerTransaction ?? tx).source);
-    } catch {
-      sources.set(it.hash, null);
-    }
-  }
+  const paidByContract = [...new Set(items.filter((it) => it.from.startsWith('C')).map((it) => it.hash))].slice(0, 60);
+  await Promise.all(
+    paidByContract.map(async (hash) => {
+      try {
+        const r = await server.getTransaction(hash);
+        const tx = TransactionBuilder.fromXDR(r.envelopeXdr.toXdr('base64'), cfg.passphrase);
+        sources.set(hash, (tx.innerTransaction ?? tx).source);
+      } catch {
+        /* unknown: shown like any other transfer */
+      }
+    }),
+  );
   for (const it of items) if (own.has(sources.get(it.hash))) it.own = true;
-  return { items: items.sort((a, b) => b.at - a.at), lastLedger: endLedger };
+  return { items: items.sort((a, b) => b.at - a.at), lastLedger, complete };
 }
 
 // Price oracles on mainnet. Contract addresses and feed ids from
@@ -1359,8 +1407,9 @@ export async function nftCollection(server, cfg, contract, owner, hintIds = []) 
 
 /**
  * NFT contracts that sent or minted tokens to `owner` in a ledger range, from
- * contract events: ("transfer", from, owner) or ("mint", owner) with a u32 token id
- * as data. Fungible transfers (i128 amounts) are ignored. Returns { contract: [ids] }.
+ * contract events: ("transfer", from, owner) or ("mint", owner) with the token id as
+ * data. Transfers of tokens (amounts) are ignored. Returns { found: { contract: [ids] }, lastLedger, complete },
+ * see scanEvents.
  */
 export async function discoverNfts(server, cfg, owner, { startLedger, endLedger }) {
   const to = Address.fromString(owner).toScVal().toXDR('base64');
@@ -1369,23 +1418,12 @@ export async function discoverNfts(server, cfg, owner, { startLedger, endLedger 
     { type: 'contract', topics: [[xdr.ScVal.scvSymbol('mint').toXDR('base64'), to]] },
   ];
   const found = {};
-  for (let from = startLedger; from <= endLedger; from += EVENTS_CHUNK) {
-    const end = Math.min(from + EVENTS_CHUNK - 1, endLedger);
-    let cursor;
-    for (let page = 0; page < 5; page++) {
-      const res = cursor ? await server.getEvents({ filters, cursor, limit: 100 }) : await server.getEvents({ startLedger: from, endLedger: end + 1, filters, limit: 100 });
-      for (const ev of res.events ?? []) {
-        if (ev.ledger > end) continue;
-        if (ev.value?.type !== 'scvU32') continue;
-        const id = Number(scValToNative(ev.value));
-        const c = String(ev.contractId);
-        (found[c] ??= []).push(id);
-      }
-      if (!res.events || res.events.length < 100) break;
-      cursor = res.cursor;
-    }
+  const { events, lastLedger, complete } = await scanEvents(server, filters, { startLedger, endLedger });
+  for (const ev of events) {
+    const id = eventTokenId(ev.value);
+    if (id !== null) (found[String(ev.contractId)] ??= []).push(id);
   }
-  return found;
+  return { found, lastLedger, complete };
 }
 
 /** The host function for an NFT contract call made by the vault (transfer or mint). */
@@ -1701,6 +1739,7 @@ export async function canReceive(server, cfg, sac, to) {
   const n = String(name);
   if (n === 'native' || !n.includes(':')) return null; // XLM, or a contract token: no trustline needed
   const [code, issuer] = n.split(':');
+  if (to === issuer) return null; // an issuer takes its own asset back without one
   try {
     await server.getTrustline(to, new Asset(code, issuer));
     return null;
@@ -1847,8 +1886,12 @@ export async function launchBalances(server, tokens, holder) {
   tokens.forEach((t, i) => {
     const val = found.get(keys[i].toXdr('base64'));
     // launch tokens store a bare i128; Stellar Asset Contracts store { amount, authorized, clawback }
-    const v = val ? scValToNative(val.contractData.val) : 0n;
-    out[t] = BigInt(typeof v === 'object' && v !== null && 'amount' in v ? v.amount : v);
+    try {
+      const v = val ? scValToNative(val.contractData.val) : 0n;
+      out[t] = BigInt(typeof v === 'object' && v !== null && 'amount' in v ? v.amount : v);
+    } catch {
+      out[t] = 0n; // a contract of someone else's that keeps something different there
+    }
   });
   return out;
 }

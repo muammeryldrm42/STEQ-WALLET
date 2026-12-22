@@ -16,7 +16,20 @@ export function useContacts() {
 }
 
 /** Small form that saves one address under a name. */
-export function SaveContactForm({ address, onSaved, compact = false }: { address?: string; onSaved: (c: Contact) => void; compact?: boolean }) {
+export function SaveContactForm({
+  address,
+  memo,
+  memoType,
+  onSaved,
+  compact = false,
+}: {
+  address?: string;
+  /** for an exchange: the memo that goes with the address, saved with it */
+  memo?: string;
+  memoType?: 'text' | 'id';
+  onSaved: (c: Contact) => void;
+  compact?: boolean;
+}) {
   const [name, setName] = useState('');
   const [addr, setAddr] = useState(address ?? '');
   const [busy, setBusy] = useState(false);
@@ -29,7 +42,7 @@ export function SaveContactForm({ address, onSaved, compact = false }: { address
         setBusy(true);
         setError(null);
         try {
-          const c = await call<Contact>({ type: 'saveContact', name, address: addr });
+          const c = await call<Contact>({ type: 'saveContact', name, address: addr, ...(memo ? { memo, memoType } : {}) });
           setName('');
           if (!address) setAddr('');
           onSaved(c);
@@ -43,7 +56,7 @@ export function SaveContactForm({ address, onSaved, compact = false }: { address
       {!address && (
         <input
           aria-label="Contact address"
-          placeholder="G... or C... address"
+          placeholder="G..., C... or M... address"
           className={`${inputClass} font-mono text-[12.5px]`}
           spellCheck={false}
           autoComplete="off"
@@ -78,6 +91,7 @@ export function AddressBook() {
                 <span className="truncate text-[13px] font-medium">{c.name}</span>
                 <span className="font-mono text-[11.5px] text-mute" title={c.address}>
                   {short(c.address, 6, 6)}
+                  {c.memo ? ` · memo ${c.memo}` : ''}
                 </span>
               </div>
               <button

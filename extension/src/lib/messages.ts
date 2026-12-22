@@ -105,6 +105,45 @@ export interface SendPreview {
   firstTime: boolean;
   /** name from the address book, if the recipient is saved there */
   contactName?: string;
+  /** goes in two steps: the vault pays the courier, which pays it on as an ordinary payment (with the memo, if any) */
+  onward?: { memo: string | null; memoType: 'text' | 'id' | null };
+}
+
+/** The second step of such a send while it has not gone through: the money is on the courier. */
+export interface WaitingPayment {
+  to: string;
+  memo: string | null;
+  code: string;
+  amount: string;
+}
+
+/** A token in the vault that STEQ does not list, as its own contract describes it. */
+export interface OtherToken {
+  contract: string;
+  code: string;
+  name: string;
+  decimals: number;
+  amount: string;
+  /** the issuer of a classic asset, else null */
+  issuer: string | null;
+  /** added by the user (shown even when empty) */
+  added: boolean;
+  /** the listed or reserved token whose name it uses, or null */
+  poses: string | null;
+}
+
+/** Someone who may take tokens or NFTs from the vault without another signature. */
+export interface SpendingPermission {
+  id: string;
+  /** "up to 5 XLM", "every NFT you hold in ..." */
+  what: string;
+  /** the listed token it is about, or null */
+  code: string | null;
+  spender: string;
+  /** the website STEQ signed it for in this browser, if known */
+  site: string | null;
+  /** "about 29 days" */
+  ends: string;
 }
 
 /** A launchpad token that sits on the courier (someone sent it to the G address). */
@@ -164,6 +203,8 @@ export interface CourierNft {
 export interface NftList {
   collections: NftCollection[];
   scanError: boolean;
+  /** the search for new ones has not reached today yet: ask again to go on */
+  more?: boolean;
   demo: string | null;
 }
 export interface NftSendPreview {
@@ -402,6 +443,9 @@ export interface Contact {
   id: string;
   name: string;
   address: string;
+  /** for an exchange: the memo that goes with the address */
+  memo?: string;
+  memoType?: 'text' | 'id';
 }
 
 export interface SwapPreview {
@@ -444,10 +488,21 @@ export type Request =
   | { type: 'overview' }
   | { type: 'fundTestnet' }
   | { type: 'createVault'; acceptFee?: string }
-  | { type: 'prepareSend'; code: string; to: string; amount: string }
+  /** `token`: a token STEQ does not list, by contract. `plain`: the user was given no memo, send it as an ordinary payment. */
+  | { type: 'prepareSend'; code: string; to: string; amount: string; token?: string; memo?: string; memoType?: 'text' | 'id'; plain?: boolean }
+  | { type: 'waitingPayment' }
+  | { type: 'finishPayment' }
+  | { type: 'takeBackPayment' }
+  | { type: 'otherTokens' }
+  | { type: 'addToken'; token: string }
+  | { type: 'hideToken'; contract: string }
+  | { type: 'permissions' }
+  | { type: 'prepareRevoke'; id: string }
+  | { type: 'confirmRevoke'; id: string; acceptFee?: string }
+  | { type: 'changePassword'; password: string; next: string }
   | { type: 'confirmSend'; id: string; acceptFee?: string }
   | { type: 'sweep' }
-  | { type: 'addTrustline' }
+  | { type: 'addTrustline'; code?: string }
   | { type: 'rotateCourier' }
   | { type: 'otherCouriers' }
   | { type: 'useCourier'; index: number }
@@ -500,11 +555,22 @@ export type Request =
   | ({ type: 'prepareLaunch' } & LaunchAction)
   | { type: 'confirmLaunch'; id: string; acceptFee?: string }
   | { type: 'listContacts' }
-  | { type: 'saveContact'; id?: string; name: string; address: string }
+  | { type: 'saveContact'; id?: string; name: string; address: string; memo?: string; memoType?: 'text' | 'id' }
   | { type: 'removeContact'; id: string }
   | { type: 'resetWallet'; password: string };
 
-export type Reply<T = unknown> = { ok: true; data: T } | { ok: false; error: string; feeUp?: { fee: string; limit: string }; needPassword?: boolean };
+/** What a page can do about an error: ask for a memo, offer a trustline on the courier, or show a payment that stopped halfway. */
+export interface ErrorDetail {
+  /** the address wants a memo: its owner says so ('required'), or its other payments show it ('likely') */
+  memo?: 'required' | 'likely';
+  /** the asset the courier needs a trustline for */
+  line?: string;
+  /** the money left the vault and is on the courier */
+  waiting?: true;
+}
+export type CallError = Error & { detail?: ErrorDetail };
+
+export type Reply<T = unknown> = { ok: true; data: T } | { ok: false; error: string; feeUp?: { fee: string; limit: string }; needPassword?: boolean; detail?: ErrorDetail };
 
 /**
  * Sends a request to the wallet. `passive` marks automatic refreshes (balances every
@@ -526,12 +592,12 @@ export async function call<T>(req: Request, opts: { passive?: boolean } = {}): P
       if (password) return call<T>({ ...req, password } as Request, opts);
       throw new Error('cancelled');
     }
-    throw new Error(res.error);
+    throw Object.assign(new Error(res.error), { detail: res.detail });
   }
   return res.data;
 }
 
-const FEE_UP_TYPES = new Set<Request['type']>(['confirmSend', 'confirmSwap', 'confirmMarket', 'confirmLaunch', 'confirmNftSend', 'createVault', 'rotationConfirm', 'dappDecide', 'mintDemoNft']);
+const FEE_UP_TYPES = new Set<Request['type']>(['confirmSend', 'confirmSwap', 'confirmMarket', 'confirmLaunch', 'confirmNftSend', 'createVault', 'rotationConfirm', 'dappDecide', 'mintDemoNft', 'confirmRevoke']);
 
 const xlm = (stroops: string) => {
   const s = BigInt(stroops);

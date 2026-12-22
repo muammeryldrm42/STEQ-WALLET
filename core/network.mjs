@@ -17,10 +17,11 @@ export const NETWORKS = {
     rpc: [
       'https://mainnet.sorobanrpc.com',
       'https://rpc.lightsail.network',
-      'https://stellar.api.onfinality.io/public',
       'https://soroban-rpc.mainnet.stellar.gateway.fm',
-      'https://soroban-rpc.creit.tech',
       'https://rpc.ankr.com/stellar_soroban',
+      // these two answer everything but searches through many ledgers of events, so they come last
+      'https://soroban-rpc.creit.tech',
+      'https://stellar.api.onfinality.io/public',
     ],
     friendbot: null,
     explorer: 'https://stellar.expert/explorer/public',
@@ -43,14 +44,14 @@ function statusOf(e) {
 
 /**
  * Wraps rpc.Server so a busy public endpoint does not break the wallet:
- * at most MAX_PARALLEL requests run at once, and a 429 or 5xx answer (or a
+ * at most `maxParallel` requests run at once, and a 429 or 5xx answer (or a
  * dropped connection) is retried with backoff, moving to the next endpoint.
  * Contract errors and other 4xx answers are passed through untouched.
  */
-export function resilient(servers) {
+export function resilient(servers, maxParallel = MAX_PARALLEL) {
   let active = 0;
   const queue = [];
-  const acquire = () => (active < MAX_PARALLEL ? (active++, Promise.resolve()) : new Promise((r) => queue.push(r)));
+  const acquire = () => (active < maxParallel ? (active++, Promise.resolve()) : new Promise((r) => queue.push(r)));
   const release = () => {
     const next = queue.shift();
     if (next) next();
@@ -125,7 +126,8 @@ export const isMissing = (e) => e instanceof MissingEntryError;
 
 function isNodeError(e) {
   const code = Number(e?.code);
-  return !(e instanceof Error) && (code === -32603 || (code <= -32000 && code >= -32099));
+  // some nodes keep a day of events, others a week: "not in my range" is also only this node's answer
+  return !(e instanceof Error) && (code === -32603 || (code <= -32000 && code >= -32099) || /within the ledger range/.test(String(e?.message)));
 }
 
 /** Readable text for anything thrown, including the plain objects JSON-RPC errors arrive as. */
@@ -172,7 +174,9 @@ async function firstHealthy(name, cfg, urls, key) {
   );
   const usable = checks.filter((c) => c.rank < 3).sort((a, b) => a.rank - b.rank);
   if (usable.length) {
-    const value = { server: resilient(usable.map((c) => c.server)), url: usable[0].url, cfg };
+    const nodes = usable.map((c) => c.server);
+    // searches through many ledgers of events are slow: they get their own line, so nothing else waits for them
+    const value = { server: resilient(nodes), scanner: resilient(nodes, 2), url: usable[0].url, cfg };
     cache.set(key, { at: Date.now(), value });
     return value;
   }
@@ -222,7 +226,7 @@ export async function sendAndWait(server, tx) {
 
 // What the network actually charged for recent transactions (stroops), by hash.
 const charged = new Map();
-function rememberFee(hash, fee) {
+export function rememberFee(hash, fee) {
   charged.set(hash, fee);
   if (charged.size > 200) charged.delete(charged.keys().next().value);
 }

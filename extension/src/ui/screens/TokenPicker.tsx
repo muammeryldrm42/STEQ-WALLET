@@ -1,20 +1,23 @@
 import { useState } from 'react';
-import type { AssetBalance, CourierLaunchToken, LaunchPool, UnlistedAsset } from '../../lib/messages';
-import { amountText, inputClass, usd } from '../components';
+import type { AssetBalance, CourierLaunchToken, LaunchPool, OtherToken, UnlistedAsset } from '../../lib/messages';
+import { amountText, inputClass, short, usd } from '../components';
 import { TokenBadge } from './Tabs';
 
 /** A launchpad token in the token lists: keyed by its contract so a ticker can never stand in for a real asset. */
 export const LP = 'lp:';
 export const lpKey = (p: LaunchPool) => `${LP}${p.token}`;
-export type Item = { key: string; code: string; name: string; amount: string; decimals: number; price: number | null; sac?: string; pool?: LaunchPool; /** a launchpad token on the courier */ launch?: CourierLaunchToken };
+export type Item = { key: string; code: string; name: string; amount: string; decimals: number; price: number | null; sac?: string; pool?: LaunchPool; /** a launchpad token on the courier */ launch?: CourierLaunchToken; /** a token STEQ does not list */ other?: OtherToken };
 export const assetItem = (a: AssetBalance): Item => ({ key: a.code, code: a.code, name: a.name, amount: a.amount, decimals: a.decimals, price: a.price, sac: a.sac });
 export const lpItem = (p: LaunchPool): Item => ({ key: lpKey(p), code: p.symbol, name: p.name, amount: p.holding, decimals: 7, price: p.quoteUsd !== null ? p.priceQuote * p.quoteUsd : null, sac: p.token, pool: p });
+
+/** A token STEQ does not list, keyed by its contract: its name is its own claim. */
+export const otherItem = (t: OtherToken): Item => ({ key: `xt:${t.contract}`, code: t.code, name: t.name, amount: t.amount, decimals: t.decimals, price: null, sac: t.contract, other: t });
 
 /** A launchpad token that sits on the courier, keyed by its contract. */
 export const courierItem = (t: CourierLaunchToken): Item => ({ key: t.token, code: t.symbol, name: t.name, amount: t.amount, decimals: 7, price: t.price, sac: t.token, launch: t });
 
-/** A launchpad token's own logo, or its ticker on a plain badge (never a bundled logo of a real asset). */
-function LpBadge({ pool, size }: { pool: { symbol: string; logo?: string | null }; size: number }) {
+/** A launchpad or unlisted token's own logo, or its ticker on a plain badge (never a bundled logo of a real asset). */
+export function LpBadge({ pool, size }: { pool: { symbol: string; logo?: string | null }; size: number }) {
   if (pool.logo) return <img src={pool.logo} alt="" width={size} height={size} style={{ width: size, height: size }} className="shrink-0 rounded-full object-cover" draggable={false} />;
   return (
     <span style={{ width: size, height: size }} className="flex shrink-0 items-center justify-center rounded-full bg-card2 text-[8.5px] font-bold text-soft">
@@ -25,6 +28,7 @@ function LpBadge({ pool, size }: { pool: { symbol: string; logo?: string | null 
 export function ItemBadge({ item, size }: { item: Item | undefined; size: number }) {
   if (item?.launch) return <LpBadge pool={item.launch} size={size} />;
   if (item?.pool) return <LpBadge pool={item.pool} size={size} />;
+  if (item?.other) return <LpBadge pool={{ symbol: item.other.code }} size={size} />;
   return <TokenBadge code={item?.code ?? '?'} size={size} />;
 }
 
@@ -54,7 +58,8 @@ export function TokenPicker({
   const [q, setQ] = useState('');
   const term = q.trim().toLowerCase();
   const hit = (a: Item) => !term || a.code.toLowerCase().includes(term) || a.name.toLowerCase().includes(term) || a.sac?.toLowerCase() === term;
-  const list = [...items, ...(term ? extra : [])].filter(hit).sort((a, b) => Number(b.amount) - Number(a.amount));
+  // largest balance first, but unlisted tokens always last: one that borrows a real token's name must never stand above it
+  const list = [...items, ...(term ? extra : [])].filter(hit).sort((a, b) => Number(Boolean(a.other)) - Number(Boolean(b.other)) || Number(b.amount) - Number(a.amount));
   const cur = [...items, ...extra].find((a) => a.key === value);
   return (
     <>
@@ -109,9 +114,10 @@ export function TokenPicker({
                         <span className="flex items-center gap-1.5 font-semibold">
                           {a.code}
                           {(a.pool || a.launch) && <span className="rounded-full border border-line2 px-1.5 py-px text-[10px] font-medium text-mute">Launchpad</span>}
+                          {a.other && <span className="rounded-full bg-warn/15 px-1.5 py-px text-[10px] font-medium text-warn">Not listed</span>}
                           {a.pool?.spam && <span className="rounded-full bg-warn/15 px-1.5 py-px text-[10px] font-medium text-warn">Check</span>}
                         </span>
-                        <span className="text-xs text-mute">{a.pool ? `${a.name} · trades against ${a.pool.quoteCode}` : a.name}</span>
+                        <span className="text-xs text-mute">{a.pool ? `${a.name} · trades against ${a.pool.quoteCode}` : a.other ? `${a.name} · ${short(a.other.contract)}` : a.name}</span>
                       </span>
                     </span>
                     <span className="text-[13px] text-soft">{Number(a.amount) > 0 ? amountText(a.amount) : ''}</span>

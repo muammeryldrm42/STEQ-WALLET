@@ -16,9 +16,14 @@ describe('RPC errors', () => {
     expect([a.calls(), b.calls()]).toEqual([1, 1]);
   });
   it('does not repeat a request the node calls invalid, and says why in words', async () => {
-    const a = node({ code: -32602, message: 'startLedger must be within the ledger range' });
-    await expect(resilient([a, node('ok')]).getX()).rejects.toThrow(/startLedger must be within/);
+    const a = node({ code: -32602, message: 'limit must not exceed 10000' });
+    await expect(resilient([a, node('ok')]).getX()).rejects.toThrow(/limit must not exceed/);
     expect(a.calls()).toBe(1);
+  });
+  it('asks a node with a longer memory when one no longer has the ledgers', async () => {
+    const a = node({ code: -32600, message: 'startLedger must be within the ledger range: 100 - 200' });
+    expect(await resilient([a, node('ok')]).getX()).toBe('ok');
+    await expect(resilient([a, a]).getX()).rejects.toThrow('100 - 200'); // nobody has them: the answer says which ones exist
   });
   it('never shows [object Object]', () => {
     for (const e of [{ code: 1 }, { error: { message: 'x' } }, {}, null, undefined, 'text', new Error('y')]) expect(errorText(e)).not.toMatch(/object Object|undefined|null/);

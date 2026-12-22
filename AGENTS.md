@@ -2,7 +2,7 @@
 
 > **🧩 Try it now: [STEQ Wallet on the Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn)** · 🎬 [Demo video (5 min)](https://youtu.be/JT9DWcJ9ud0)
 >
-> The extension is published, and the store version is the same as this repository (0.5.18). Install it and you can test everything from there, with nothing to build. It works on **both testnet and mainnet**; switch the network inside the wallet:
+> The extension is published, and the store version is the same as this repository (0.5.19). Install it and you can test everything from there, with nothing to build. It works on **both testnet and mainnet**; switch the network inside the wallet:
 >
 > - **Testnet:** create a wallet, fund it with friendbot, create the ML-DSA-87 vault, then send, swap, receive, connect to dApps, mint, buy and list NFTs, and launch, trade and graduate tokens on the launchpad and STEQ DEX.
 > - **Mainnet:** the same features on the live mainnet contracts listed below. A small amount of XLM on the courier covers the vault and the fees.
@@ -27,7 +27,7 @@ No API keys, secrets or environment variables are needed for anything below exce
 
 ```bash
 npm ci
-npm test               # 73 JS tests: keys, finding the courier in use, SEP-0005 vectors, ML-DSA-87 derivation, encrypted key store, marketplace auth check, fee policy, launchpad math, chart candles
+npm test               # 106 JS tests: payments with a memo, exchange addresses, spending permissions, keys, finding the courier in use, SEP-0005 vectors, ML-DSA-87 derivation, encrypted key store, marketplace auth check, fee policy, launchpad math, chart candles
 npm run e2e:testnet    # live testnet: deploy a vault, ML-DSA-87 transfer, replay and forged-key refusals, Soroswap swap
 npm run e2e:dapp       # live testnet: SEP-43 signTransaction, signAuthEntry, signMessage and the refusals
 npm run e2e:nft        # live testnet: free-mint STEQ Genesis NFTs into a vault (ML-DSA-87), read, discover, send one
@@ -78,6 +78,9 @@ Open `/demo` (on `http://localhost` the extension injects `window.steq` too). Co
 | `contracts/launch-token/src/lib.rs` | the fixed-supply token every launch creates |
 | `core/steq-core.mjs` | key derivation, auth-entry signing, SEP-53 messages, preimage signing |
 | `core/wallet.mjs` | balances, transfers, swaps (Soroswap, Aquarius, SushiSwap v3, Curve), oracles, dApp call preparation |
+| `core/exchange.mjs` | payments with a memo (vault to courier, courier to exchange) and spotting addresses that need one |
+| `core/recipients.mjs` | what a contract address is before anything is sent there: wallet, token or something else |
+| `core/approvals.mjs` | spending permissions: found in a site's request, listed from events, taken back |
 | `extension/src/background/index.ts` | service worker: the only place that holds keys; all request handlers |
 | `extension/src/dapp/` | `content.ts` (bridge) and `inpage.ts` (`window.steq`) |
 | `extension/src/ui/` | React UI (side panel, full page, `approve.tsx` for dApp approvals) |

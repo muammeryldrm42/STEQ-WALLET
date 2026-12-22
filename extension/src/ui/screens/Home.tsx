@@ -15,6 +15,8 @@ import { Nfts } from './Nfts';
 import { Market, MarketTeaser } from './Market';
 import { LaunchHoldings, Launchpad, LaunchTeaser } from './Launchpad';
 import { OtherCouriers } from './OtherCouriers';
+import { OtherTokens } from './OtherTokens';
+import { WaitingPayment } from './WaitingPayment';
 
 type Tab = 'assets' | 'nfts' | 'activity' | 'security';
 type Page = 'wallet' | 'market' | 'launchpad';
@@ -418,6 +420,7 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
           }}
         />
       )}
+      <WaitingPayment key={overview.courier} refreshKey={refreshKey} onChanged={refresh} />
       <OtherCouriers
         courier={overview.courier}
         low={courierXlm < 1.5}
@@ -467,6 +470,14 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
         {tab === 'assets' && (
           <div className="flex flex-col gap-4">
             <Assets overview={overview} network={state.network} vaultOnly={vaultOnly} onOpen={setDetail} />
+            <OtherTokens
+              explorer={state.explorer}
+              refreshKey={refreshKey}
+              onSend={(key) => {
+                setPreset(key);
+                setModal('send');
+              }}
+            />
             <LaunchHoldings network={state.network} refreshKey={refreshKey} onOpen={() => (wide ? setPage('launchpad') : void openFullPage('#launchpad'))} />
             <LaunchTeaser onOpenFull={() => (wide ? setPage('launchpad') : void openFullPage('#launchpad'))} />
           </div>

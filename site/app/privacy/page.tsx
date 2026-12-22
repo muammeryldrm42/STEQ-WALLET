@@ -27,7 +27,7 @@ export default function Privacy() {
         ← STEQ
       </a>
       <h1 className="mt-4 font-display text-4xl font-bold tracking-tight">Privacy policy</h1>
-      <p className="mt-2 text-[14px] text-mute">STEQ Wallet browser extension · last updated December 21, 2026</p>
+      <p className="mt-2 text-[14px] text-mute">STEQ Wallet browser extension · last updated December 22, 2026</p>
 
       <p className={p}>
         STEQ Wallet is a self-custodial Stellar wallet. There is no STEQ account, no STEQ server and no analytics. The developer never receives your keys, your
@@ -61,7 +61,8 @@ export default function Privacy() {
       <p className={p}>Each of these operators has its own privacy policy.</p>
       <p className={p}>
         When you open a token&apos;s page, the extension asks Stellar&apos;s public Horizon servers (<code>horizon.stellar.org</code>,{' '}
-        <code>horizon-testnet.stellar.org</code>) for that token&apos;s trade history; the request names the token, not your address. On mainnet the same servers are also asked for the recent trade price of tokens you hold that the Reflector oracle does not cover, again naming only the token. When you open the NFTs
+        <code>horizon-testnet.stellar.org</code>) for that token&apos;s trade history; the request names the token, not your address. On mainnet the same servers are also asked for the recent trade price of tokens you hold that the Reflector oracle does not cover, again naming only the token. If your courier address has trustlines (for example a wallet you imported), they are
+        also asked which assets that address holds, so STEQ can name the ones it does not list; that request contains the courier address, never your vault. When you open the NFTs
         tab, metadata stored on chain is read from the network; for NFTs whose metadata lives elsewhere, it is loaded from the address the NFT contract
         publishes (for example IPFS through <code>ipfs.io</code>), and those servers see your IP address.
       </p>

@@ -241,7 +241,7 @@ function Swaps() {
 
 function Features() {
   const items = [
-    ['Bring your Freighter wallet', 'Enter its 12 or 24 words: your old G address becomes the courier, and one tap moves everything into a quantum-safe vault.'],
+    ['Bring your Freighter wallet', 'Enter its 12 or 24 words: your old G address becomes the courier, and one tap moves its XLM and every token STEQ lists into a quantum-safe vault.'],
     ['What you see is what you sign', 'The review screen is decoded from the transaction itself, not from the form you filled in.'],
     ['NFT marketplace', 'Buy and sell NFTs from your vault for XLM or USDC. Listings sit in an escrow contract with no fees and no admin.'],
     ['Token launchpad', 'Launch a fixed-supply token in one transaction and trade it from your vault. Graduation to STEQ DEX is proven on testnet; no token has graduated on mainnet yet.'],

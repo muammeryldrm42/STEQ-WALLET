@@ -22,7 +22,7 @@ Your funds live in a vault: a Soroban smart account that only accepts ML-DSA-87 
 
 WHAT YOU CAN DO
 • Create or restore a wallet from 24 words; several accounts per wallet
-• Coming from Freighter? Enter its 12 or 24 words: your old address becomes the courier and one tap moves everything into the quantum-safe vault
+• Coming from Freighter? Enter its 12 or 24 words: your old address becomes the courier and one tap moves its XLM and every token STEQ lists into the quantum-safe vault
 • Token launchpad: launch a fixed-supply token in one transaction against XLM, USDC, EURC or USDT0, and trade it from the vault. Graduation to STEQ DEX is proven on testnet with the same contract code; no token has graduated on mainnet yet
 • Send XLM, USDC and 25+ Stellar tokens straight from the vault, with live prices
 • Swap from the vault on Soroswap, Aquarius, SushiSwap v3 and Curve: the best quote across four AMMs, signed with ML-DSA-87
@@ -83,7 +83,7 @@ STEQ Wallet is a self-custodial wallet for the Stellar network: it holds the use
 | `alarms` | Locks the wallet automatically after the inactivity period the user chose. |
 | Host permissions (Stellar RPC servers and friendbot) | The wallet reads balances and contract state and submits transactions through public Stellar RPC servers (mainnet.sorobanrpc.com, rpc.lightsail.network, stellar.api.onfinality.io, soroban-rpc.mainnet.stellar.gateway.fm, soroban-rpc.creit.tech, rpc.ankr.com, soroban-testnet.stellar.org, soroban-rpc.testnet.stellar.gateway.fm). friendbot.stellar.org funds testnet accounts on request. No other hosts are contacted. |
 | Content script on https pages (and localhost) | Adds `window.steq`, the standard Stellar wallet interface (SEP-43), so websites can ask the user to connect and to sign. The script does not read or change page content; it only forwards a site's request to the wallet, which shows an approval window. Without it, Stellar dApps could not reach the wallet. |
-| `horizon.stellar.org`, `horizon-testnet.stellar.org` | Stellar's public Horizon servers: trade history for a token's price chart, and the recent trade price of held tokens the Reflector oracle does not cover. Requests name the token, never the user's address. |
+| `horizon.stellar.org`, `horizon-testnet.stellar.org` | Stellar's public Horizon servers: trade history for a token's price chart, and the recent trade price of held tokens the Reflector oracle does not cover. Price requests name the token, never the user's address. If the courier address has trustlines (for example an imported wallet), its public balances are read too, so the wallet can name assets it does not list. |
 | NFT images and metadata (any https host in the content security policy) | The NFT gallery shows images and metadata from the address each NFT contract publishes (`token_uri`). The bundled testnet demo collection keeps both on chain; other collections can point to any https or IPFS host. Only loaded when the user opens the NFTs tab; scripts stay limited to the package. |
 | Remote code | No. All code is in the package; the content security policy forbids remote scripts. |
 

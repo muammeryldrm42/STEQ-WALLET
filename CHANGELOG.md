@@ -17,6 +17,17 @@ How the wallet protects keys and signatures, with the day each part landed. Deta
 - **18 Dec, session hardening:** auto-lock counts only what the user does, revealed recovery words sit behind the password, start blurred and hide by themselves after 60 seconds or when focus leaves, only the active account's seed is opened and kept encrypted in session memory under a non-exportable key, and seeds are overwritten on lock.
 - **19 Dec, launchpad safety:** launchpad actions are signed only when the authorization tree matches the review exactly, fee redirects are refused to accounts that cannot receive the asset, tickers of real assets are reserved and token info can never be changed after launch.
 
+## 22 December: extension 0.5.17
+
+Found in our own review and fixed right away. The vault was not affected by any of it.
+
+- **Security, courier only:** before signing, the wallet simulates a site's call once more. Until 0.5.16 it did not compare that second answer with the preview when the call needed nothing from the vault, so a malicious contract could look harmless in the window and then ask the courier for a payment. Written as a test contract, it took 1 testnet XLM from a 0.5.16 courier ([transaction](https://stellar.expert/explorer/testnet/tx/87a915e4ed4e075223061b9078f1ed802ecd92b85c835843652152f61c2249e4)); 0.5.17 refuses the same contract and signs nothing. The check now runs on the exact transaction about to be signed, for site requests and for every vault transaction the wallet sends, and tokens leave the courier only by the one transfer that was asked for.
+- Rotating the courier can no longer end with an empty new courier. NFTs that are expensive to move could use up the old courier's XLM first; moving them now has a budget (1 XLM each, 2 XLM in total) that never touches what the new courier needs, and the balance is checked again before switching. Changing the vault key follows the same rule.
+- Classic assets STEQ does not list (an imported wallet can hold any) are now named on the home screen, in Move everything, before a key change and after a rotation. They stay on the courier address and the same words open them in another Stellar wallet. The texts no longer say that everything moves. For an address with trustlines the list is read from Stellar's public Horizon server; the privacy page says so.
+- The site window shows which account signs. If you switch accounts while a request is open, nothing is signed and the site has to ask again.
+- About 60% fewer network requests while the wallet sits open: home screen prices are read once a minute instead of every 20 seconds, and starting the wallet checks each node once. Swaps still read the oracles fresh.
+- Nine new JavaScript tests (61 in total).
+
 ## 22 December: extension 0.5.10 to 0.5.16
 
 - Website requests: the button says **Sign** when something is signed. **Approve** is kept for spending permissions, which now have their own title and a warning naming who may take what, how much and until when. Before, such a request looked like any other contract call. Unlimited amounts are called out, and taking a permission back shows no warning. Five new JavaScript tests (52 in total).

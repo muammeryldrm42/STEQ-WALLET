@@ -175,3 +175,10 @@ export async function spotUsd(network: string, asset: AssetRef, usdc: AssetRef, 
   return value;
 }
 
+/** Every balance line of a classic account, from Horizon (the RPC cannot list an account's trustlines). */
+export async function accountBalances(network: string, address: string): Promise<{ asset_type: string; asset_code?: string; asset_issuer?: string; balance: string }[]> {
+  const res = await fetch(`${HORIZON[network]}/accounts/${address}`, { headers: { accept: 'application/json' } });
+  if (res.status === 404) return [];
+  if (!res.ok) throw new Error(`could not read the courier's other assets (${res.status})`);
+  return ((await res.json()) as { balances?: { asset_type: string; asset_code?: string; asset_issuer?: string; balance: string }[] }).balances ?? [];
+}

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
-import { call, type AssetBalance, type CourierLaunchToken, type SendPreview } from '../../lib/messages';
+import { call, type AssetBalance, type CourierLaunchToken, type SendPreview, type UnlistedAsset } from '../../lib/messages';
 import { amountText, Button, ErrorNote, Field, inputClass, Modal, ShieldBadge, TxLink, WarnNote } from '../components';
-import { assetItem, courierItem, fromUnits, type Item, ItemBadge, PercentChoice, TokenPicker, toUnits, Worth } from './TokenPicker';
+import { assetItem, courierItem, fromUnits, type Item, ItemBadge, PercentChoice, TokenPicker, toUnits, UnlistedNote, Worth } from './TokenPicker';
 
 export type Direction = 'toVault' | 'toCourier';
 
@@ -248,11 +248,13 @@ export function MoveFunds({
  */
 export function SweepAll({
   waiting,
+  unlisted,
   explorer,
   onClose,
   onDone,
 }: {
   waiting: Item[];
+  unlisted: UnlistedAsset[];
   explorer: string;
   onClose: () => void;
   onDone: () => void;
@@ -313,9 +315,10 @@ export function SweepAll({
           ))}
         </div>
         <p className="text-xs leading-relaxed text-mute">
-          Every token on the courier moves into the quantum-safe vault. The courier keeps up to 4 XLM so it can pay network fees. Each asset is its own transaction, signed by the
+          Everything listed above moves into the quantum-safe vault. The courier keeps up to 4 XLM so it can pay network fees. Each asset is its own transaction, signed by the
           courier.
         </p>
+        <UnlistedNote assets={unlisted} />
         <ErrorNote error={error} />
         <div className="flex gap-2">
           <Button variant="secondary" className="flex-1" onClick={onClose} disabled={busy}>

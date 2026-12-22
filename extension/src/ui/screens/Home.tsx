@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
-import { call, type CourierLaunchToken, type NetworkName, type Overview, type WalletState } from '../../lib/messages';
+import { call, type CourierLaunchToken, type NetworkName, type Overview, type UnlistedAsset, type WalletState } from '../../lib/messages';
 import { amountText, Button, Logo, Card, CopyButton, ErrorNote, ShieldBadge, short, Spinner, usd, WarnNote, Wordmark } from '../components';
 import { Setup } from './Setup';
 import { Send } from './Send';
 import { Receive } from './Receive';
 import { Swap } from './Swap';
 import { MoveFunds, SweepAll } from './MoveFunds';
-import { courierItem, plainItem, TokenAmounts } from './TokenPicker';
+import { courierItem, plainItem, TokenAmounts, UnlistedNote } from './TokenPicker';
 import { AccountButton, Accounts } from './Accounts';
 import { Settings } from './Settings';
 import { Activity, Assets, Security } from './Tabs';
@@ -220,11 +220,17 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
 
   // launchpad tokens someone sent to the courier: shown with the other deposits, so they can be moved to the vault
   const [courierLaunch, setCourierLaunch] = useState<CourierLaunchToken[]>([]);
+  // other classic assets on the courier (an imported wallet can hold any): named, so nothing seems to vanish
+  const [unlisted, setUnlisted] = useState<UnlistedAsset[]>([]);
   useEffect(() => {
     let live = true;
     call<CourierLaunchToken[]>({ type: 'courierLaunchTokens' }).then(
       (t) => live && setCourierLaunch(t),
       () => live && setCourierLaunch([]),
+    );
+    call<UnlistedAsset[]>({ type: 'courierUnlisted' }).then(
+      (a) => live && setUnlisted(a),
+      () => live && setUnlisted([]),
     );
     return () => {
       live = false;
@@ -436,6 +442,7 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
           </div>
         </Card>
       )}
+      <UnlistedNote assets={unlisted} />
     </>
   );
 
@@ -516,7 +523,7 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
         })()}
       {modal === 'send' && <Send assets={overview.assets} explorer={state.explorer} initialCode={preset} onClose={() => (setModal(null), setPreset(undefined))} onSent={refresh} />}
       {modal === 'move' && <MoveFunds initial="toVault" launch={courierLaunch} vaultAssets={overview.assets} courier={overview.courier} explorer={state.explorer} onClose={() => setModal(null)} onDone={refresh} />}
-      {modal === 'sweep' && <SweepAll waiting={deposits} explorer={state.explorer} onClose={() => setModal(null)} onDone={refresh} />}
+      {modal === 'sweep' && <SweepAll waiting={deposits} unlisted={unlisted} explorer={state.explorer} onClose={() => setModal(null)} onDone={refresh} />}
       {modal === 'swap' && <Swap assets={overview.assets} explorer={state.explorer} network={state.network} initialFrom={preset} onClose={() => (setModal(null), setPreset(undefined))} onSwapped={refresh} />}
       {modal === 'receive' && <Receive vault={overview.vault} courier={overview.courier} onClose={() => setModal(null)} />}
     </>

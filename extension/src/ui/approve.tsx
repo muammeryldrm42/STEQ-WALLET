@@ -2,7 +2,7 @@ import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 import { call, type DappApproval, type WalletState } from '../lib/messages';
-import { AddressText, Button, ErrorNote, Logo, ShieldBadge, Spinner, WarnNote } from './components';
+import { AddressText, Button, ErrorNote, Logo, ShieldBadge, Spinner, WarnNote, short } from './components';
 import { Lock } from './screens/Lock';
 
 const TITLES: Record<DappApproval['method'], string> = {
@@ -61,6 +61,12 @@ function Approve({ id }: { id: string }) {
         <p className="text-[13px] text-soft">
           <b className="break-all text-ink">{info.origin}</b> is asking, on <b className="text-ink capitalize">{info.network}</b>.
         </p>
+        {preview && (
+          <p className="text-xs text-mute">
+            Your account: <b className="text-ink">{preview.account}</b>
+            {preview.method !== 'connect' && <span className="font-mono"> · {short(preview.vault, 6, 6)}</span>}
+          </p>
+        )}
       </div>
       {preview && (
         <>

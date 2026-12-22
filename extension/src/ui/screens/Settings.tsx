@@ -203,7 +203,7 @@ export function Settings({
             onClick={() =>
               run('rotate', async () => {
                 const r = await call<{ courier: string; moved: string; tokens: string[]; left: string[] }>({ type: 'rotateCourier' });
-                return `New courier ${short(r.courier)}, moved ${r.moved} XLM to it${r.tokens.length ? ` and ${r.tokens.join(', ')} to your vault` : ''}.${r.left.length ? ` Could not move ${r.left.join(', ')}: still on the old courier.` : ''} Update the withdrawal address saved at your exchange.`;
+                return `New courier ${short(r.courier)}, moved ${r.moved} XLM to it${r.tokens.length ? ` and ${r.tokens.join(', ')} to your vault` : ''}.${r.left.length ? ` Could not move ${r.left.join(', ')}: still on the old courier, which your words also open in another Stellar wallet.` : ''} Update the withdrawal address saved at your exchange.`;
               })
             }
           >

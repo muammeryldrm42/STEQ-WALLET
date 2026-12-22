@@ -138,11 +138,13 @@ export function errorText(e) {
 
 const cache = new Map();
 const CACHE_MS = 10 * 60_000;
+const connecting = new Map();
 
 /**
  * Returns an rpc.Server for the network, honouring STELLAR_RPC_URL. The first
  * healthy endpoint becomes primary and the others are fallbacks. The result is
- * cached for 10 minutes, so handlers do not pay a health check each time.
+ * cached for 10 minutes, so handlers do not pay a health check each time, and
+ * handlers that start together share one round of checks.
  */
 export async function connect(name, override) {
   const cfg = networkConfig(name);
@@ -150,6 +152,11 @@ export async function connect(name, override) {
   const key = urls.join(' ');
   const hit = cache.get(key);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.value;
+  if (!connecting.has(key)) connecting.set(key, firstHealthy(name, cfg, urls, key).finally(() => connecting.delete(key)));
+  return connecting.get(key);
+}
+
+async function firstHealthy(name, cfg, urls, key) {
   // Health-check all endpoints at once. A busy endpoint (429) still counts as
   // reachable: it goes to the back of the list instead of failing the wallet.
   const checks = await Promise.all(

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { AssetBalance, CourierLaunchToken, LaunchPool } from '../../lib/messages';
+import type { AssetBalance, CourierLaunchToken, LaunchPool, UnlistedAsset } from '../../lib/messages';
 import { amountText, inputClass, usd } from '../components';
 import { TokenBadge } from './Tabs';
 
@@ -182,4 +182,17 @@ export function Worth({ amount, price }: { amount: string; price: number | null 
   if (!(n > 0) || !price) return null;
   const v = n * price;
   return <span className="text-xs text-mute">{v < 0.01 ? 'less than $0.01' : `about ${usd(v)} at the current price`}</span>;
+}
+
+/** Classic assets on the courier that STEQ does not list: they stay there, and the user is told so. */
+export function UnlistedNote({ assets }: { assets: UnlistedAsset[] }) {
+  if (!assets.length) return null;
+  const shown = assets.slice(0, 6).map((a) => `${amountText(a.amount)} ${a.code}`);
+  const more = assets.length - shown.length;
+  return (
+    <p className="rounded-xl border border-line bg-card px-4 py-3 text-xs leading-relaxed text-mute [overflow-wrap:anywhere]">
+      Also on the courier: <b className="font-medium text-soft">{shown.join(', ')}{more > 0 ? ` and ${more} more` : ''}</b>. STEQ does not list {assets.length === 1 ? 'this asset, so it stays' : 'these assets, so they stay'} on
+      the courier address, still yours. To move {assets.length === 1 ? 'it' : 'them'}, open the same words in another Stellar wallet such as Freighter.
+    </p>
+  );
 }

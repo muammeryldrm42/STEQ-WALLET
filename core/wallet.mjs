@@ -258,8 +258,8 @@ export async function courierSubmit(server, cfg, courier, op, { classic = false,
     // Soroban operations need simulation for footprint and resource fees;
     // classic operations (trustlines) are sent as they are.
     const ready = classic ? tx : await withResourceMargin(server, tx);
+    check?.(ready); // looks at the exact transaction about to be signed, before any question about its fee
     checkFee(ready, maxFee);
-    check?.(ready); // looks at the exact transaction about to be signed
     ready.sign(courier);
     try {
       return await sendAndWait(server, ready);
@@ -408,7 +408,22 @@ export async function sendPreparedVaultTx(server, cfg, { courier, vault, mlDsaSe
   const latest = await server.getLatestLedger();
   const signed = await signVaultEntries(entries, vault, mlDsaSecret, latest.sequence + SIGNATURE_TTL_LEDGERS, cfg.passphrase);
   const func = xdr.HostFunction.fromXdr(hostFnXdr, 'base64');
-  return courierSubmit(server, cfg, courier, Operation.invokeHostFunction({ func, auth: signed }), { maxFee });
+  return courierSubmit(server, cfg, courier, Operation.invokeHostFunction({ func, auth: signed }), { maxFee, check: (ready) => assertAuthUnchanged(ready, signed) });
+}
+
+/**
+ * The last check before the courier signs a vault transaction: it must carry exactly the
+ * authorizations the user saw (now signed by the vault) and nothing else. The transaction is
+ * simulated once more just before signing, and a contract can behave differently that time.
+ * The courier is the transaction's source, so its signature would also cover anything the
+ * contract asks of the courier: a payment, for example, that no preview ever showed.
+ */
+export function assertAuthUnchanged(ready, shown) {
+  const now = (ready.operations[0].auth ?? []).map((e) => e.toXdr('base64'));
+  const seen = shown.map((e) => e.toXdr('base64'));
+  if (now.length !== seen.length || now.some((e, i) => e !== seen[i])) {
+    throw new Error('this contract now asks for an authorization that was not in the preview, such as a payment from your courier. Nothing was signed');
+  }
 }
 
 /**
@@ -461,6 +476,7 @@ export async function signVaultTxXdr(server, cfg, { courier, vault, mlDsaSecret,
   const tx = newTx(account, cfg).addOperation(Operation.invokeHostFunction({ func, auth: signed })).build();
   // same fee policy as the wallet's own transactions, and the same ceiling check
   const ready = await withResourceMargin(server, tx);
+  assertAuthUnchanged(ready, signed);
   checkFee(ready, maxFee);
   ready.sign(courier);
   return ready.toXDR();
@@ -487,20 +503,7 @@ export async function sweepCourier(server, cfg, courier, vault) {
       if (spare < amount) amount = spare;
     }
     if (amount <= 0n) continue;
-    const { hash } = await courierSubmit(
-      server,
-      cfg,
-      courier,
-      Operation.invokeContractFunction({
-        contract: b.sac,
-        function: 'transfer',
-        args: [
-          Address.fromString(courier.publicKey()).toScVal(),
-          Address.fromString(vault).toScVal(),
-          nativeToScVal(amount, { type: 'i128' }),
-        ],
-      }),
-    );
+    const { hash } = await courierTokenTransfer(server, cfg, courier, b.sac, vault, amount);
     results.push({ code: b.code, units: amount, decimals: b.decimals, hash });
   }
   return results;
@@ -509,16 +512,21 @@ export async function sweepCourier(server, cfg, courier, vault) {
 /** Moves `units` of any token contract from the courier to `to`, signed and paid by the courier. */
 export async function courierTokenTransfer(server, cfg, courier, contract, to, units) {
   if (units <= 0n) throw new Error('enter an amount above 0');
-  return courierSubmit(
-    server,
-    cfg,
-    courier,
-    Operation.invokeContractFunction({
-      contract,
-      function: 'transfer',
-      args: [Address.fromString(courier.publicKey()).toScVal(), Address.fromString(to).toScVal(), nativeToScVal(units, { type: 'i128' })],
-    }),
-  );
+  const from = courier.publicKey();
+  const op = Operation.invokeContractFunction({
+    contract,
+    function: 'transfer',
+    args: [Address.fromString(from).toScVal(), Address.fromString(to).toScVal(), nativeToScVal(units, { type: 'i128' })],
+  });
+  return courierSubmit(server, cfg, courier, op, { check: onlyThisTransfer(contract, [from, to, units], 'this token contract asked for more than the transfer itself; nothing was signed') });
+}
+
+/** A `check` for courierSubmit: the courier may authorize this one transfer and nothing else. */
+function onlyThisTransfer(contract, args, message) {
+  return (ready) => {
+    const calls = courierAuthCalls(ready.operations[0].auth);
+    if (calls.length && !matchesExpectedCalls(calls, [{ contract, fn: 'transfer', args }])) throw new Error(message);
+  };
 }
 
 /**
@@ -541,20 +549,28 @@ export const COURIER_NFT_FEE_CAP_STROOPS = 10_000_000n;
  * transaction is signed only when it authorizes that one transfer and nothing else (a scam
  * contract could ask for the courier's XLM in the same call).
  */
-export async function courierNftTransfer(server, cfg, courier, contract, to, tokenId) {
+export async function courierNftTransfer(server, cfg, courier, contract, to, tokenId, { maxFee = COURIER_NFT_FEE_CAP_STROOPS } = {}) {
   const from = courier.publicKey();
-  const check = (ready) => {
-    const calls = courierAuthCalls(ready.operations[0].auth);
-    if (calls.length && !matchesExpectedCalls(calls, [{ contract, fn: 'transfer', args: [from, to, tokenId] }])) {
-      throw new Error('this NFT contract asked for more than the transfer itself (for example a payment). It may be a scam NFT; nothing was signed');
-    }
-  };
+  const check = onlyThisTransfer(contract, [from, to, tokenId], 'this NFT contract asked for more than the transfer itself (for example a payment). It may be a scam NFT; nothing was signed');
   const op = Operation.invokeContractFunction({
     contract,
     function: 'transfer',
     args: [Address.fromString(from).toScVal(), Address.fromString(to).toScVal(), xdr.ScVal.scvU32(tokenId)],
   });
-  return courierSubmit(server, cfg, courier, op, { check, maxFee: COURIER_NFT_FEE_CAP_STROOPS });
+  return courierSubmit(server, cfg, courier, op, { check, maxFee: maxFee < COURIER_NFT_FEE_CAP_STROOPS ? maxFee : COURIER_NFT_FEE_CAP_STROOPS });
+}
+
+/** What moving all of a courier's NFTs may cost in total when the courier changes (2 XLM). */
+export const COURIER_NFT_BUDGET_STROOPS = 20_000_000n;
+
+/**
+ * The most the next NFT move may cost while the courier is being changed: never above the cap for
+ * one NFT or what is left of the total, and never into `keep`, the XLM the next courier needs.
+ * Anyone can send NFTs that are expensive to move, so without this they could use up the fee money.
+ */
+export function nftMoveAllowance({ spendable, keep, spent }) {
+  const room = [COURIER_NFT_FEE_CAP_STROOPS, COURIER_NFT_BUDGET_STROOPS - spent, spendable - keep].reduce((a, b) => (b < a ? b : a));
+  return room > 0n ? room : 0n;
 }
 
 /** XLM kept spendable on the courier so it can keep paying fees after a deposit. */
@@ -588,16 +604,7 @@ export async function depositToVault(server, cfg, courier, vault, code, units) {
         : `the courier holds only ${formatUnits(limit.max, a.decimals)} ${code}`,
     );
   }
-  const { hash } = await courierSubmit(
-    server,
-    cfg,
-    courier,
-    Operation.invokeContractFunction({
-      contract: a.sac,
-      function: 'transfer',
-      args: [Address.fromString(courier.publicKey()).toScVal(), Address.fromString(vault).toScVal(), nativeToScVal(units, { type: 'i128' })],
-    }),
-  );
+  const { hash } = await courierTokenTransfer(server, cfg, courier, a.sac, vault, units);
   return { hash, units };
 }
 

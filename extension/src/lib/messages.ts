@@ -75,6 +75,13 @@ export interface Overview {
   pricesFrom: string | null;
 }
 
+/** A classic asset on the courier that STEQ does not list; it is shown, never moved. */
+export interface UnlistedAsset {
+  code: string;
+  issuer: string | null;
+  amount: string;
+}
+
 export interface SendPreview {
   id: string;
   code: string;
@@ -109,6 +116,8 @@ export interface DappApproval {
   method: 'connect' | 'signTransaction' | 'signAuthEntry' | 'signMessage';
   network: NetworkName;
   vault: string;
+  /** name of the account that signs */
+  account: string;
   /** decoded calls the vault would authorize */
   calls: string[];
   feeXlm?: string;
@@ -441,6 +450,7 @@ export type Request =
   | { type: 'deposit'; code: string; amount: string }
   /** launchpad tokens the courier holds: they are not in its asset list */
   | { type: 'courierLaunchTokens' }
+  | { type: 'courierUnlisted' }
   | { type: 'depositLaunch'; token: string; amount: string }
   | { type: 'revealSeed'; password: string; accountId?: string }
   | { type: 'setAutoLock'; minutes: number }

@@ -37,6 +37,14 @@ export function networkConfig(name) {
 
 const RETRY_STATUS = new Set([429, 502, 503, 504]);
 const MAX_PARALLEL = 4;
+/** What a page on the screen may have open at once. */
+const READ_PARALLEL = 6;
+/** Most answers take 0.2 seconds; when a node lets a page wait longer than this, a second node is asked as well. */
+const SECOND_MS = 600;
+/** Questions that change nothing, so asking them twice does no harm. */
+const READS = new Set(['getLedgerEntries', 'simulateTransaction']);
+/** A node that failed is not asked as the second one for this long. */
+const REST_MS = 60_000;
 /** A node that takes a request and never answers must not hold up the wallet: after this long the next one is asked. */
 const ANSWER_MS = 20_000;
 const HEALTH_MS = 5_000;
@@ -51,8 +59,12 @@ function statusOf(e) {
  * at most `maxParallel` requests run at once, and a 429 or 5xx answer (or a
  * dropped connection) is retried with backoff, moving to the next endpoint.
  * Contract errors and other 4xx answers are passed through untouched.
+ *
+ * With `secondMs` (pages only, never what gets signed or sent) a read that takes longer than that goes to a second
+ * node too, and the first good answer counts. `ledgers` is shared by all wrappers of a network: an answer from
+ * before this wallet's last transaction, or from a second node that is behind, is not taken.
  */
-export function resilient(servers, maxParallel = MAX_PARALLEL) {
+export function resilient(servers, maxParallel = MAX_PARALLEL, { secondMs = 0, ledgers = { newest: 0, ours: 0 } } = {}) {
   let active = 0;
   const queue = [];
   const acquire = () => (active < maxParallel ? (active++, Promise.resolve()) : new Promise((r) => queue.push(r)));
@@ -62,6 +74,37 @@ export function resilient(servers, maxParallel = MAX_PARALLEL) {
     else active--;
   };
   let current = 0;
+  const failedAt = servers.map(() => 0);
+  const ask = async (idx, prop, args) => {
+    try {
+      const res = await servers[idx][prop](...args);
+      ledgers.newest = Math.max(ledgers.newest, Number(res?.latestLedger ?? 0) || 0);
+      if (prop === 'pollTransaction' && res?.status === 'SUCCESS') ledgers.ours = Math.max(ledgers.ours, Number(res.ledger) || 0);
+      return res;
+    } catch (e) {
+      failedAt[idx] = Date.now();
+      throw e;
+    }
+  };
+  const upTo = (res, ledger) => {
+    if (Number(res?.latestLedger ?? ledger) < ledger) throw new BehindError();
+    return res;
+  };
+  /** Asks one node, and a second one when the first is slow. Whoever was faster is asked first from then on. */
+  const askQuickly = async (idx, prop, args) => {
+    const first = ask(idx, prop, args).then((res) => upTo(res, ledgers.ours));
+    const slow = await Promise.race([first.then(() => false, () => false), sleep(secondMs).then(() => true)]);
+    if (!slow) return first;
+    const others = servers.map((_, i) => (idx + 1 + i) % servers.length).filter((i) => i !== idx && Date.now() - failedAt[i] > REST_MS);
+    if (!others.length) return first;
+    const second = ask(others[0], prop, args).then((res) => {
+      upTo(res, Math.max(ledgers.ours, ledgers.newest - 1));
+      if (current === idx) current = others[0];
+      return res;
+    });
+    // when neither can answer, the first one's reason decides what happens next
+    return Promise.any([first, second]).catch(() => first);
+  };
   /**
    * One ledger entry, or null when it does not exist. The SDK's own getAccount and getTrustline report
    * every failure (a busy node included) as "not found", so the wallet reads the entry itself: a failure
@@ -101,13 +144,12 @@ export function resilient(servers, maxParallel = MAX_PARALLEL) {
         try {
           for (let attempt = 0; ; attempt++) {
             const idx = current;
-            const server = servers[idx];
             try {
-              return await server[prop](...args);
+              return await (secondMs && READS.has(prop) && attempt < 3 ? askQuickly(idx, prop, args) : ask(idx, prop, args));
             } catch (e) {
               const status = statusOf(e);
               // "undefined or null to object" is how the SDK stumbles over an empty answer
-              const network = !status && /network|timeout|ECONN|fetch failed|socket|undefined or null to object/i.test(String(e?.message ?? e));
+              const network = e instanceof BehindError || (!status && /network|timeout|ECONN|fetch failed|socket|undefined or null to object/i.test(String(e?.message ?? e)));
               // The SDK throws a node's JSON-RPC error as a plain { code, message } object. Codes -32603
               // and -32000 to -32099 are the node's own trouble: ask another node, at most twice.
               const node = !status && isNodeError(e) && attempt < 2;
@@ -123,6 +165,13 @@ export function resilient(servers, maxParallel = MAX_PARALLEL) {
     },
   });
   return proxy;
+}
+
+/** A node's answer from before something this wallet already did. */
+class BehindError extends Error {
+  constructor() {
+    super('the network node is behind, try again in a moment');
+  }
 }
 
 /** An account or trustline that is not on the ledger, as opposed to one that could not be read. */
@@ -181,7 +230,9 @@ async function firstHealthy(name, cfg, urls, key) {
   if (usable.length) {
     const nodes = usable.map((c) => c.server);
     // searches through many ledgers of events are slow: they get their own line, so nothing else waits for them
-    const value = { server: resilient(nodes), scanner: resilient(nodes, 2), url: usable[0].url, cfg };
+    // and so do the pages, which may ask a second node when one is slow. What is signed and sent goes through `server`
+    const ledgers = { newest: 0, ours: 0 };
+    const value = { server: resilient(nodes, MAX_PARALLEL, { ledgers }), scanner: resilient(nodes, 2), reader: resilient(nodes, READ_PARALLEL, { secondMs: SECOND_MS, ledgers }), url: usable[0].url, cfg };
     cache.set(key, { at: Date.now(), value });
     return value;
   }

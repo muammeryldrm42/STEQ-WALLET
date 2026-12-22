@@ -31,7 +31,7 @@ import { rentTimes } from '../../../core/testnet.mjs';
 import { COURIER_WINDOW, COURIER_WORTH_STROOPS, latestCourier, readCouriers, spareXlm } from '../../../core/couriers.mjs';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { accountBalances, recentPayments, spotUsd, wentThrough } from '../lib/market';
-import type { CourierNft, DappApproval, ErrorDetail, HistoryItem, LaunchPool, LaunchTrade, MarketPreview, NetworkName, OtherCourier, OtherToken, Overview, Reply, Request, SendPreview, SpendingPermission, SwapPreview, WaitingPayment, WalletState } from '../lib/messages';
+import type { CourierNft, DappApproval, ErrorDetail, HistoryItem, LaunchPool, LaunchTrade, MarketPreview, NetworkName, OtherCourier, OtherToken, Overview, Reply, Request, SendPreview, SpendingPermission, SwapPreview, WaitingPayment, WalletState, SeenPage } from '../lib/messages';
 import { COURIER_MIN_XLM, FACTORY } from '../lib/config';
 import { AQUARIUS_ERRORS, AQUARIUS_ROUTERS, aquariusLine, defiDays, defiDepth, defiHistory, defiPage, planDefi, rememberPool, type DefiContext, type DefiPlan } from './defi';
 // @ts-expect-error JS module without types
@@ -539,7 +539,7 @@ async function keysFor(network: NetworkName) {
 }
 
 async function net(network: NetworkName) {
-  return connect(network) as Promise<{ server: unknown; scanner: AnyServer; cfg: { name: string; explorer: string; passphrase: string } }>;
+  return connect(network) as Promise<{ server: unknown; scanner: AnyServer; /** for pages only, see resilient */ reader: AnyServer; cfg: { name: string; explorer: string; passphrase: string } }>;
 }
 
 async function vaultAddress(network: NetworkName): Promise<string> {
@@ -655,8 +655,27 @@ async function vaultLive(network: NetworkName, server: unknown, cfg: unknown, va
   const key = `${network}:${vault}`;
   if (liveVaults.has(key)) return true;
   const live = Boolean(await w.vaultExists(server, cfg, vault));
-  if (live) liveVaults.add(key);
+  if (live) {
+    liveVaults.add(key);
+    void chrome.storage.local.set({ [`live:${key}`]: true });
+  }
   return live;
+}
+/** Was this vault seen on the ledger before? Then the full page need not wait for the balances to open a tab. */
+async function vaultSeen(network: NetworkName, vault: string | null): Promise<boolean> {
+  if (!vault) return false;
+  const key = `live:${network}:${vault}`;
+  return liveVaults.has(`${network}:${vault}`) || Boolean((await chrome.storage.local.get(key))[key]);
+}
+
+// What the marketplace, the launchpad and the DeFi page showed last, so that they open at once and are brought up to
+// date behind it. Kept in memory until the wallet is locked or the browser closed, for this network and vault only.
+// Nothing is signed from it: every review reads the ledger again.
+const seenKey = (page: SeenPage, network: NetworkName, vault: string) => `seen:${page}:${network}:${vault}`;
+const SEEN_BYTES = 2_000_000; // the session has room for ten million
+async function keepSeen<T>(page: SeenPage, network: NetworkName, vault: string, data: T): Promise<T> {
+  if ((await isUnlocked()) && JSON.stringify(data).length <= SEEN_BYTES) await chrome.storage.session.set({ [seenKey(page, network, vault)]: data }).catch(() => undefined);
+  return data;
 }
 
 // Does the vault still answer to this wallet's words? Its key may have been changed in another browser,
@@ -1156,10 +1175,12 @@ function prettyCalls(decoded: Decoded[], assets: { code: string; sac: string; de
 
 /** The ledger of this wallet's last deposit, withdrawal or claim: the next one must not be simulated in that same ledger. */
 const defiLedger: Record<NetworkName, number> = { mainnet: 0, testnet: 0 };
-async function defiContext(): Promise<DefiContext> {
+/** `forPage`: only to be shown. What the vault signs is planned through the wallet's own line to the network. */
+async function defiContext(forPage = false): Promise<DefiContext> {
   const { network } = await getMeta();
-  const [vault, { server, scanner, cfg }] = [await vaultAddress(network), await net(network)];
-  return { network, server: server as AnyServer, scanner, cfg, vault, oracle: await oracleUsd(network, server, cfg) };
+  const [vault, { server: own, reader, scanner, cfg }] = [await vaultAddress(network), await net(network)];
+  const server = forPage ? reader : (own as AnyServer);
+  return { network, server, scanner, cfg, vault, oracle: await oracleUsd(network, server, cfg) };
 }
 
 // ---------- launchpad helpers ----------
@@ -2164,6 +2185,7 @@ async function handle(req: Request): Promise<unknown> {
         lockedUntil: meta.failed.until > Date.now() ? meta.failed.until : null,
         accountId: activeAccount(meta).id,
         accountName: activeAccount(meta).name,
+        vaultSeen: unlocked && (await vaultSeen(meta.network, meta.vault[meta.network])),
       };
       return state;
     }
@@ -3633,13 +3655,14 @@ async function handle(req: Request): Promise<unknown> {
       const network = meta.network;
       const market = (w.MARKETPLACE as Record<string, string | null>)[network] ?? null;
       const vault = await vaultAddress(network);
-      const { server, cfg } = await net(network);
+      const { reader: server, cfg } = await net(network);
       const assets = w.knownAssets(cfg) as { code: string; sac: string; decimals: number }[];
       const payTokens = assets.filter((a) => a.code === 'XLM' || a.code === 'USDC').map((a) => ({ code: a.code, sac: a.sac }));
       if (!market) return { market: null, vault, collections: [], listings: [], payTokens, total: 0, shown: 0 };
       // Collections STEQ ships are read from their own index, so no amount of
       // listings elsewhere can push them out; everything else up to 500 listings.
       const known = knownCollections(network);
+      const pricing = (network === 'mainnet' ? w.usdPrices(server, cfg, ['XLM', 'USDC']).catch(() => ({})) : Promise.resolve({})) as Promise<Record<string, { usd: number }>>;
       const pages = (await Promise.all([
         w.marketListingsPage(server, cfg, market, { max: 500 }),
         ...[...known].map((nft) => w.marketListingsPage(server, cfg, market, { nft, max: 1000 }).catch(() => ({ items: [], total: 0 }))),
@@ -3648,11 +3671,14 @@ async function handle(req: Request): Promise<unknown> {
       for (const p of pages) for (const l of p.items) byId.set(l.id, l);
       const raw = [...byId.values()];
       const totalAll = pages[0].total;
-      const prices = (network === 'mainnet' ? await w.usdPrices(server, cfg, ['XLM', 'USDC']).catch(() => ({})) : {}) as Record<string, { usd: number }>;
       const demo = (w.DEMO_NFT as Record<string, string>)[network];
       const contracts = [...new Set([...(demo ? [demo] : []), ...raw.map((l) => l.nft)])];
-      const info = await Promise.all(contracts.map((c) => collectionInfo(server, cfg, network, c)));
-      const stats = (await Promise.all(contracts.map((c) => w.marketStats(server, cfg, market, c).catch(() => ({ sales: 0, volume: {} }))))) as { sales: number; volume: Record<string, bigint> }[];
+      const [prices, info, statsRead] = await Promise.all([
+        pricing,
+        Promise.all(contracts.map((c) => collectionInfo(server, cfg, network, c))),
+        Promise.all(contracts.map((c) => w.marketStats(server, cfg, market, c).catch(() => ({ sales: 0, volume: {} })))),
+      ]);
+      const stats = statsRead as { sales: number; volume: Record<string, bigint> }[];
       const tokenOf = (sac: string) => assets.find((a) => a.sac === sac);
       const listings = raw.map((l) => {
         const t = tokenOf(l.payToken);
@@ -3692,7 +3718,7 @@ async function handle(req: Request): Promise<unknown> {
         const volume = Object.entries(stats[i].volume).map(([sac, units]) => `${fmt(BigInt(units), tokenOf(sac)?.decimals ?? 7)} ${tokenOf(sac)?.code ?? short(sac)}`);
         return { contract: c, name: info[i]?.name ?? short(c), symbol: info[i]?.symbol ?? '', listed: mine.length, floor, sales: stats[i].sales, volume, known: known.has(c), spam: spamOf.get(c) ?? null };
       });
-      return { market, vault, collections, listings, payTokens, total: totalAll, shown: raw.length };
+      return keepSeen('market', network, vault, { market, vault, collections, listings, payTokens, total: totalAll, shown: raw.length });
     }
 
     case 'launchpad': {
@@ -3700,30 +3726,35 @@ async function handle(req: Request): Promise<unknown> {
       const network = meta.network;
       const lp = (w.LAUNCHPAD as Record<string, string | null>)[network] ?? null;
       const vault = await vaultAddress(network);
-      const { server, cfg } = await net(network);
+      const { reader: server, cfg } = await net(network);
       const list = w.LAUNCH_QUOTES[network] as { code: string; sac: string }[];
-      const [usd, bals] = await Promise.all([
-        quoteUsdPrices(network, server, cfg),
-        w.launchBalances(server, list.map((q) => q.sac), vault).catch(() => ({})) as Promise<Record<string, bigint>>,
-      ]);
       // the vault's XLM lives in the account-like SAC balance; read it the usual way
       const xlmQ = list.find((q) => q.code === 'XLM');
-      if (xlmQ) bals[xlmQ.sac] = (await w.tokenBalance(server, cfg, xlmQ.sac, vault).catch(() => 0n)) as bigint;
+      const reading = lp ? (w.launchpadPools(server, cfg, lp) as Promise<{ items: RawPool[]; total: number }>) : null;
+      reading?.catch(() => undefined); // handled where it is awaited
+      const [usd, bals, xlm] = await Promise.all([
+        quoteUsdPrices(network, server, cfg),
+        w.launchBalances(server, list.map((q) => q.sac), vault).catch(() => ({})) as Promise<Record<string, bigint>>,
+        xlmQ ? (w.tokenBalance(server, cfg, xlmQ.sac, vault).catch(() => 0n) as Promise<bigint>) : 0n,
+      ]);
+      if (xlmQ) bals[xlmQ.sac] = xlm;
       const quotes = list.map((q) => ({ code: q.code, sac: q.sac, usd: usd[q.code] ?? null, balance: fmt(bals[q.sac] ?? 0n) }));
       const base = { vault, quotes, maxBuyUsd: MAX_LAUNCH_BUY_USD[network], reserved: w.LAUNCH_RESERVED_SYMBOLS as string[], startUsd: w.LAUNCH_START_USD as number };
-      if (!lp) return { launchpad: null, ...base, pools: [], total: 0 };
-      const { items, total } = (await w.launchpadPools(server, cfg, lp)) as { items: RawPool[]; total: number };
-      const held = (await w.launchBalances(server, items.map((p) => p.token), vault).catch(() => ({}))) as Record<string, bigint>;
-      const logos = await logosOf(network, server, items.map((p) => p.token));
+      if (!lp || !reading) return { launchpad: null, ...base, pools: [], total: 0 };
+      const { items, total } = await reading;
       // this vault's liquidity shares in each graduation pair
       const shares: Record<string, bigint> = {};
-      await Promise.all(
-        items.filter((p) => p.graduated).map(async (p) => {
-          shares[p.token] = ((await w.launchpadShare(server, cfg, lp, p.token, p.quote, vault).catch(() => 0n)) as bigint) ?? 0n;
-        }),
-      );
+      const [held, logos] = await Promise.all([
+        w.launchBalances(server, items.map((p) => p.token), vault).catch(() => ({})) as Promise<Record<string, bigint>>,
+        logosOf(network, server, items.map((p) => p.token)),
+        ...items
+          .filter((p) => p.graduated)
+          .map(async (p) => {
+            shares[p.token] = ((await w.launchpadShare(server, cfg, lp, p.token, p.quote, vault).catch(() => 0n)) as bigint) ?? 0n;
+          }),
+      ]);
       const pools = items.map((p) => ({ ...toLaunchPool(p, vault, usd, held[p.token] ?? 0n, network, shares[p.token] ?? 0n), logo: logos[p.token] ?? null }));
-      return { launchpad: lp, ...base, pools, total };
+      return keepSeen('launchpad', network, vault, { launchpad: lp, ...base, pools, total });
     }
 
     case 'launchDetail': {
@@ -3732,7 +3763,7 @@ async function handle(req: Request): Promise<unknown> {
       const lp = (w.LAUNCHPAD as Record<string, string | null>)[network];
       if (!lp) throw new Error('the launchpad is not deployed on this network yet');
       const vault = await vaultAddress(network);
-      const { server, cfg } = await net(network);
+      const { reader: server, cfg } = await net(network);
       const raw = (await w.launchpadPool(server, cfg, lp, req.token)) as RawPool | null;
       if (!raw) throw new Error('this token was not launched on the STEQ launchpad');
       const usd = await quoteUsdPrices(network, server, cfg);
@@ -4129,18 +4160,28 @@ async function handle(req: Request): Promise<unknown> {
       return hash;
     }
 
-    case 'defi':
+    case 'defi': {
+      const ctx = await defiContext(true);
+      return keepSeen('defi', ctx.network, ctx.vault, await defiPage(ctx));
+    }
+
     case 'defiMine':
-      return defiPage(await defiContext(), req.type === 'defiMine');
+      return defiPage(await defiContext(true), true);
 
     case 'defiDays':
-      return defiDays(await defiContext(), req.pool);
+      return defiDays(await defiContext(true), req.pool);
 
     case 'defiHistory':
-      return defiHistory(await defiContext(), req.pool, req.days);
+      return defiHistory(await defiContext(true), req.pool, req.days);
 
     case 'defiDepth':
-      return defiDepth(await defiContext(), req.pool);
+      return defiDepth(await defiContext(true), req.pool);
+
+    case 'seen': {
+      const { network } = await getMeta();
+      const key = seenKey(req.page, network, await vaultAddress(network));
+      return (await chrome.storage.session.get(key))[key] ?? null;
+    }
 
     case 'prepareDefi': {
       const ctx = await defiContext();
@@ -4188,7 +4229,7 @@ async function handle(req: Request): Promise<unknown> {
       const meta = await getMeta();
       const key = `${meta.network}:${req.contract}:${req.tokenId}`;
       if (!uriCache.has(key)) {
-        const { server, cfg } = await net(meta.network);
+        const { reader: server, cfg } = await net(meta.network);
         const v = await w.readCall(server, cfg, req.contract, 'token_uri', [xdr.ScVal.scvU32(Number(req.tokenId))]).catch(() => undefined);
         if (typeof v === 'string') uriCache.set(key, v);
         return typeof v === 'string' ? v : null;
@@ -4436,6 +4477,7 @@ const NEEDS_UNLOCK = new Set<Request['type']>([
   'defiDays',
   'defiHistory',
   'defiDepth',
+  'seen',
   'prepareDefi',
   'confirmDefi',
 ]);

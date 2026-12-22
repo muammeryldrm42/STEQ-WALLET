@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { describe, expect, it } from 'vitest';
 import { Keypair, rpc } from '@stellar/stellar-sdk';
 import { errorText, isMissing, resilient, sendAndWait } from './network.mjs';
-import { accountXlm, spendableXlm } from './wallet.mjs';
+import { accountXlm, countedPages, spendableXlm } from './wallet.mjs';
 
 const node = (...answers) => {
   let n = 0;
@@ -91,5 +91,74 @@ describe('reading an account', () => {
     const s = resilient([server({ code: -32602, message: 'bad' })]);
     await expect(spendableXlm(s, address)).rejects.toThrow(/bad/);
     await expect(accountXlm(s, {}, address)).rejects.toThrow(/bad/);
+  });
+});
+
+describe('pages ask a second node when the first is slow', () => {
+  const later = (ms, v) => new Promise((r, no) => setTimeout(() => (v instanceof Error ? no(v) : r(v)), ms));
+  /** a node that answers `value` after `ms`, or takes them from a list, and counts */
+  const reader = (...answers) => {
+    const n = { calls: 0 };
+    const next = () => later(...answers[Math.min(n.calls++, answers.length - 1)]);
+    return Object.assign(n, { getLedgerEntries: next, simulateTransaction: next, sendTransaction: next, pollTransaction: next, getEvents: next });
+  };
+  const at = (ledger, name) => ({ latestLedger: ledger, name });
+  const page = (nodes, ledgers) => resilient(nodes, 6, { secondMs: 20, ledgers });
+
+  it('leaves the second one alone while the first is quick', async () => {
+    const [a, b] = [reader([1, at(9, 'a')]), reader([1, at(9, 'b')])];
+    expect((await page([a, b]).getLedgerEntries()).name).toBe('a');
+    await later(40);
+    expect([a.calls, b.calls]).toEqual([1, 0]);
+  });
+  it('takes whoever answers first, and asks that one first from then on', async () => {
+    const [a, b] = [reader([200, at(9, 'a')]), reader([1, at(9, 'b')])];
+    const s = page([a, b]);
+    expect((await s.getLedgerEntries()).name).toBe('b');
+    expect((await s.simulateTransaction()).name).toBe('b');
+    expect([a.calls, b.calls]).toEqual([1, 2]);
+  });
+  it('does not take a second answer that is older than what was seen', async () => {
+    const ledgers = { newest: 100, ours: 0 };
+    const [a, b] = [reader([60, at(100, 'a')]), reader([1, at(98, 'b')])];
+    expect((await page([a, b], ledgers).getLedgerEntries()).name).toBe('a');
+  });
+  it("never shows the time before this wallet's own transaction", async () => {
+    const ledgers = { newest: 0, ours: 0 };
+    const sender = resilient([reader([1, { status: 'SUCCESS', ledger: 105, latestLedger: 105 }])], 4, { ledgers });
+    await sender.pollTransaction('hash');
+    expect(ledgers.ours).toBe(105);
+    const [a, b] = [reader([1, at(104, 'old')]), reader([1, at(105, 'new')])];
+    expect((await page([a, b], ledgers).getLedgerEntries()).name).toBe('new');
+  });
+  it('waits for the first when the second fails, and moves on when both do', async () => {
+    const s = page([reader([50, at(9, 'a')]), reader([1, new Error('network down')])]);
+    expect((await s.getLedgerEntries()).name).toBe('a');
+    const t = page([reader([40, new Error('timeout')], [1, at(9, 'a')]), reader([1, new Error('timeout')], [1, at(9, 'b')])]);
+    expect(['a', 'b']).toContain((await t.getLedgerEntries()).name);
+  });
+  it('never sends anything twice, and the way to sign and send asks one node at a time', async () => {
+    const [a, b] = [reader([60, at(9, 'a')]), reader([1, at(9, 'b')])];
+    expect((await page([a, b]).sendTransaction()).name).toBe('a');
+    expect((await page([a, b]).getEvents()).name).toBe('a');
+    expect((await resilient([a, b]).simulateTransaction()).name).toBe('a');
+    expect((await resilient([a, b]).getLedgerEntries()).name).toBe('a');
+    expect(b.calls).toBe(0);
+  });
+});
+
+describe('lists in pages', () => {
+  const pages = { 0: ['a', 'b'], 2: ['c', 'd'], 4: ['e'] };
+  it('asks for the number and the first page together, then for the rest', async () => {
+    const asked = [];
+    const at = async (start) => (asked.push(start), pages[start] ?? []);
+    expect(await countedPages(Promise.resolve(5n), at, 2, 500, 'no')).toEqual({ total: 5, pages: [['a', 'b'], ['c', 'd'], ['e']], partial: false });
+    expect(asked).toEqual([0, 2, 4]);
+    expect(await countedPages(Promise.resolve(5n), at, 2, 3, 'no')).toMatchObject({ total: 5, pages: [['a', 'b'], ['c', 'd']] });
+    expect(await countedPages(Promise.resolve(0n), at, 2, 500, 'no')).toEqual({ total: 0, pages: [], partial: false });
+  });
+  it('says when a page is missing, and fails without the number', async () => {
+    expect(await countedPages(Promise.resolve(5n), async (s) => (s === 2 ? undefined : pages[s]), 2, 500, 'no')).toEqual({ total: 5, pages: [['a', 'b'], ['e']], partial: true });
+    await expect(countedPages(Promise.resolve(undefined), async () => [], 2, 500, 'could not read')).rejects.toThrow('could not read');
   });
 });

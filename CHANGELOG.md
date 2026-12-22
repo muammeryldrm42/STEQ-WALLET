@@ -17,6 +17,17 @@ How the wallet protects keys and signatures, with the day each part landed. Deta
 - **18 Dec, session hardening:** auto-lock counts only what the user does, revealed recovery words sit behind the password, start blurred and hide by themselves after 60 seconds or when focus leaves, only the active account's seed is opened and kept encrypted in session memory under a non-exportable key, and seeds are overwritten on lock.
 - **19 Dec, launchpad safety:** launchpad actions are signed only when the authorization tree matches the review exactly, fee redirects are refused to accounts that cannot receive the asset, tickers of real assets are reserved and token info can never be changed after launch.
 
+## 23 December: extension 0.5.27
+
+Marketplace, Launchpad and DeFi open faster, and long lists have pages.
+
+- **Pages:** the launchpad shows 9 tokens and DeFi 10 pools at a time, the largest pools first, with page numbers below. Search, sorting and the pool categories still go through everything.
+- **A second node for slow answers:** when a node takes longer than 0.6 seconds for something a page only shows, another one is asked too, and the first good answer counts. An answer older than this wallet's last transaction is asked for again. Signing and sending are unchanged.
+- **Questions that do not depend on each other go out together** instead of one after another.
+- **What you saw last comes first:** a page you open again shows it at once, says so, and brings it up to date in the background. It is kept in session memory only, and gone when the wallet locks.
+- **axios 1.21.1** instead of the 1.20.0 that the Stellar SDK asks for, because of a security notice (GHSA-6746-99mh-37fc). Only the repository's scripts use it; the extension does not contain it.
+- 11 new JavaScript tests (188 in total).
+
 ## 22 December: extension 0.5.26
 
 The charts' dollar figures, checked against Aquarius' own.

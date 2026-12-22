@@ -267,6 +267,59 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
     />
   );
 
+  const pageNav = (
+    <div className="mx-auto flex max-w-[1200px] gap-6 px-8 pt-5" role="tablist">
+      {(
+        [
+          ['wallet', 'Wallet'],
+          ['market', 'NFT Marketplace'],
+          ['launchpad', 'Launchpad'],
+          ['defi', 'DeFi'],
+        ] as const
+      ).map(([k, label]) => (
+        <button
+          key={k}
+          type="button"
+          role="tab"
+          aria-selected={page === k}
+          onClick={() => setPage(k)}
+          className={`-mb-px border-b-2 pb-2 text-[15px] ${page === k ? 'border-accent font-semibold text-ink' : 'border-transparent text-mute hover:text-ink'}`}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+
+  // The other tabs read the ledger themselves. They wait for the home screen's balances only while it is not known
+  // whether this vault exists.
+  if (wide && page !== 'wallet' && (overview ? overview.deployed : state.vaultSeen)) {
+    return (
+      <div className="min-h-screen">
+        {header}
+        {pageNav}
+        <main className="mx-auto max-w-[1200px] px-8 py-7">
+          {page === 'launchpad' && <Launchpad key={state.accountId} explorer={state.explorer} network={state.network} />}
+          {page === 'market' && <Market key={state.accountId} explorer={state.explorer} network={state.network} />}
+          {page === 'defi' && (
+            <Defi
+              key={state.accountId}
+              explorer={state.explorer}
+              network={state.network}
+              onSwap={(code) => {
+                setPage('wallet');
+                setPreset(code);
+                setModal('swap');
+              }}
+            />
+          )}
+        </main>
+        {accountsModal}
+        {settingsModal}
+      </div>
+    );
+  }
+
   if (!overview) {
     return (
       <div className="min-h-screen">
@@ -545,81 +598,6 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
       {modal === 'receive' && <Receive vault={overview.vault} courier={overview.courier} onClose={() => setModal(null)} />}
     </>
   );
-
-  const pageNav = (
-    <div className="mx-auto flex max-w-[1200px] gap-6 px-8 pt-5" role="tablist">
-      {(
-        [
-          ['wallet', 'Wallet'],
-          ['market', 'NFT Marketplace'],
-          ['launchpad', 'Launchpad'],
-          ['defi', 'DeFi'],
-        ] as const
-      ).map(([k, label]) => (
-        <button
-          key={k}
-          type="button"
-          role="tab"
-          aria-selected={page === k}
-          onClick={() => setPage(k)}
-          className={`-mb-px border-b-2 pb-2 text-[15px] ${page === k ? 'border-accent font-semibold text-ink' : 'border-transparent text-mute hover:text-ink'}`}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
-  );
-
-  if (wide && page === 'launchpad') {
-    return (
-      <div className="min-h-screen">
-        {header}
-        {pageNav}
-        <main className="mx-auto max-w-[1200px] px-8 py-7">
-          <Launchpad explorer={state.explorer} network={state.network} />
-        </main>
-        {accountsModal}
-        {settingsModal}
-      </div>
-    );
-  }
-
-  if (wide && page === 'defi') {
-    return (
-      <div className="min-h-screen">
-        {header}
-        {pageNav}
-        <main className="mx-auto max-w-[1200px] px-8 py-7">
-          <Defi
-            key={state.accountId}
-            explorer={state.explorer}
-            network={state.network}
-            onSwap={(code) => {
-              setPage('wallet');
-              setPreset(code);
-              setModal('swap');
-            }}
-          />
-        </main>
-        {accountsModal}
-        {settingsModal}
-      </div>
-    );
-  }
-
-  if (wide && page === 'market') {
-    return (
-      <div className="min-h-screen">
-        {header}
-        {pageNav}
-        <main className="mx-auto max-w-[1200px] px-8 py-7">
-          <Market explorer={state.explorer} network={state.network} />
-        </main>
-        {accountsModal}
-{settingsModal}
-      </div>
-    );
-  }
 
   if (wide) {
     return (

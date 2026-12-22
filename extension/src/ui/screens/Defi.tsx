@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { call, type DefiAction, type DefiData, type DefiDay, type DefiPool, type DefiPosition, type MarketPreview } from '../../lib/messages';
 import { matchingAmounts, mostAmounts } from '../../../../core/pool-math.mjs';
 import { matchingInRange, mostInRange, rangeAmounts, type Range } from '../../../../core/range-math.mjs';
-import { amountText, Button, Card, ErrorNote, Field, inputClass, short, Spinner, usd } from '../components';
+import { pageOf } from '../../../../core/paging.mjs';
+import { amountText, Button, Card, ErrorNote, Field, inputClass, Pages, short, Spinner, usd } from '../components';
+import { Freshness, usePage } from '../usePage';
 import { Review, SlippageChoice, usdCompact } from './Launchpad';
 import { RangeEstimate, RangePicker, rangeText, useRange } from './DefiRange';
 import { PoolCharts } from './PoolCharts';
@@ -92,31 +94,19 @@ function useDefiAction(onDone: () => void) {
   };
 }
 
+const POOLS_PER_PAGE = 10;
+
 export function Defi({ explorer, network, onSwap }: { explorer: string; network: string; onSwap: (code: string) => void }) {
-  const [data, setData] = useState<DefiData | null>(null);
+  const { data, old, error, load } = usePage<DefiData>('defi', network);
   const [days, setDays] = useState<Record<string, DefiDay> | null | 'failed'>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [at, setAt] = useState({ key: '', page: 1 });
   const [open, setOpen] = useState<string | null>(null);
   const [q, setQ] = useState('');
   const [category, setCategory] = useState<(typeof CATEGORIES)[number][0]>('all');
   const [onlyHeld, setOnlyHeld] = useState(false);
   const [showSmall, setShowSmall] = useState(false);
 
-  const load = useCallback(
-    (passive = false) =>
-      call<DefiData>({ type: 'defi' }, { passive }).then(
-        (d) => {
-          setData(d);
-          setError(null);
-        },
-        // an automatic refresh that fails leaves what is on the page
-        (e: Error) => passive || setError(e.message),
-      ),
-    [],
-  );
   useEffect(() => {
-    setData(null);
-    void load();
     const t = setInterval(() => document.visibilityState === 'visible' && void load(true), 30_000);
     return () => clearInterval(t);
   }, [load, network]);
@@ -143,7 +133,7 @@ export function Defi({ explorer, network, onSwap }: { explorer: string; network:
     return (
       <div className="flex flex-col items-center gap-3 py-16">
         <ErrorNote error={error} />
-        <Button variant="secondary" onClick={() => (setError(null), void load())}>
+        <Button variant="secondary" onClick={() => void load()}>
           Try again
         </Button>
       </div>
@@ -162,6 +152,9 @@ export function Defi({ explorer, network, onSwap }: { explorer: string; network:
   const found = data.pools.filter((p) => (category === 'all' || p.kind === category) && (!onlyHeld || holds(p)) && (!term || name(p).toLowerCase().includes(term) || p.tokens.some((t) => t.code.toLowerCase().includes(term))));
   const small = found.filter((p) => p.small && !p.mine);
   const shown = showSmall ? found : found.filter((p) => !small.includes(p));
+  // the search and the buttons go through every pool, whatever page it is on; the largest are on the first
+  const listed = `${term}|${category}|${onlyHeld}|${showSmall}`;
+  const pools = pageOf(shown, POOLS_PER_PAGE, at, listed);
   const mine = data.pools.filter((p) => p.mine);
   const tradesOf = (p: DefiPool) => (days && days !== 'failed' ? days[p.pool] : undefined);
 
@@ -179,6 +172,7 @@ export function Defi({ explorer, network, onSwap }: { explorer: string; network:
           </a>
         </span>
       </nav>
+      <Freshness old={old} error={error} onRetry={() => void load()} />
 
       {pool ? (
         <PoolPage key={pool.pool} pool={pool} explorer={explorer} network={network} onBack={() => setOpen(null)} onChanged={() => void load()} onSwap={onSwap} />
@@ -248,7 +242,7 @@ export function Defi({ explorer, network, onSwap }: { explorer: string; network:
             ) : (
               <PoolTable
                 head={priced ? ['Pool', 'In the pool', 'Fee per trade', 'Traded in 24 hours', 'Earns a year, about', ''] : ['Pool', 'In the pool', 'Fee per trade', 'AQUA rewards', '']}
-                rows={shown.map((p) => ({
+                rows={pools.items.map((p) => ({
                   key: p.pool,
                   open: () => setOpen(p.pool),
                   cells: [
@@ -269,6 +263,7 @@ export function Defi({ explorer, network, onSwap }: { explorer: string; network:
                 }))}
               />
             )}
+            <Pages page={pools.page} count={pools.count} onPage={(page) => setAt({ key: listed, page })} label="Pages of pools" />
             {small.length > 0 && (
               <button type="button" className="self-start text-xs text-mute hover:text-ink" onClick={() => setShowSmall((v) => !v)}>
                 {showSmall ? 'Hide' : 'Show'} {small.length} pool{small.length === 1 ? '' : 's'} with less than $1,000 in {small.length === 1 ? 'it' : 'them'}

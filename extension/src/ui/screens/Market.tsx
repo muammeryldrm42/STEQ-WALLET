@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { call, type MarketAction, type MarketCollection, type MarketData, type MarketListing, type MarketPreview, type NftList } from '../../lib/messages';
+import { Freshness, usePage } from '../usePage';
 import { Button, Card, ErrorNote, Field, inputClass, Modal, short, ShieldBadge, Spinner, TxLink, usd, WarnNote } from '../components';
 import { plainItem, TokenPicker } from './TokenPicker';
 import { NftImage, resolve, useMeta } from './Nfts';
@@ -35,28 +36,14 @@ type View = { kind: 'home' } | { kind: 'collection'; contract: string } | { kind
  * no indexer, no fees. Every action is a vault call signed with ML-DSA-87.
  */
 export function Market({ explorer, network }: { explorer: string; network: string }) {
-  const [data, setData] = useState<MarketData | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { data, old, error, load } = usePage<MarketData>('market', network);
   const [view, setView] = useState<View>({ kind: 'home' });
   const [open, setOpen] = useState<MarketListing | null>(null);
   const [pay, setPay] = useState<'all' | string>('all');
   const [scope, setScope] = useState<'steq' | 'all'>('steq');
   const [showSpam, setShowSpam] = useState(false);
 
-  const load = () =>
-    call<MarketData>({ type: 'market' }).then(
-      (d) => {
-        setData(d);
-        setError(null);
-      },
-      (e: Error) => setError(e.message),
-    );
-  useEffect(() => {
-    setData(null);
-    void load();
-  }, [network]);
-
-  if (error)
+  if (error && !data)
     return (
       <div className="flex flex-col items-center gap-3 py-16">
         <ErrorNote error={error} />
@@ -105,6 +92,7 @@ export function Market({ explorer, network }: { explorer: string; network: strin
           </a>
         </span>
       </nav>
+      <Freshness old={old} error={error} onRetry={() => void load()} />
 
       {view.kind === 'home' && (
         <>

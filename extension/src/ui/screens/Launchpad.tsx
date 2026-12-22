@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { call, type LaunchAction, type LaunchData, type LaunchDetail, type LaunchHolder, type LaunchHolders, type LaunchInfo, type LaunchPool, type MarketPreview } from '../../lib/messages';
-import { amountText, Button, Card, ErrorNote, Field, inputClass, short, ShieldBadge, Spinner, TxLink, usd, WarnNote } from '../components';
+import { pageOf } from '../../../../core/paging.mjs';
+import { Freshness, usePage } from '../usePage';
+import { amountText, Button, Card, ErrorNote, Field, inputClass, Pages, short, ShieldBadge, Spinner, TxLink, usd, WarnNote } from '../components';
 import { resolve } from './Nfts';
 import { LaunchChart } from './LaunchChart';
 import { fromUnits, PercentChoice, toUnits } from './TokenPicker';
@@ -175,29 +177,19 @@ function LogoPicker({ logo, onChange }: { logo: { uri: string; size: number } | 
   );
 }
 
+/** Three rows of three. */
+const TOKENS_PER_PAGE = 9;
+
 export function Launchpad({ explorer, network }: { explorer: string; network: string }) {
-  const [data, setData] = useState<LaunchData | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { data, old, error, load } = usePage<LaunchData>('launchpad', network);
+  const [at, setAt] = useState({ key: '', page: 1 });
   const [view, setView] = useState<View>({ kind: 'explore' });
   const [poolTab, setPoolTab] = useState<'all' | 'mine'>('all');
   const [sort, setSort] = useState<Sort>('new');
   const [q, setQ] = useState('');
   const [showSpam, setShowSpam] = useState(false);
 
-  const load = () =>
-    call<LaunchData>({ type: 'launchpad' }).then(
-      (d) => {
-        setData(d);
-        setError(null);
-      },
-      (e: Error) => setError(e.message),
-    );
-  useEffect(() => {
-    setData(null);
-    void load();
-  }, [network]);
-
-  if (error)
+  if (error && !data)
     return (
       <div className="flex flex-col items-center gap-3 py-16">
         <ErrorNote error={error} />
@@ -230,6 +222,9 @@ export function Launchpad({ explorer, network }: { explorer: string; network: st
           ? (b.mcapUsd ?? 0) - (a.mcapUsd ?? 0)
           : (b.quoteUsd ?? 0) * Number(b.volumeQuote) - (a.quoteUsd ?? 0) * Number(a.volumeQuote),
   );
+  // searching and sorting go through every token, whatever page it is on
+  const listed = `${needle}|${sort}|${showSpam}`;
+  const tokens = pageOf(sorted, TOKENS_PER_PAGE, at, listed);
   const dexPools = data.pools.filter((p) => p.graduated && p.pair);
   // pairs this vault added liquidity to
   const myPositions = dexPools.filter((p) => Number(p.pair!.myShares) > 0);
@@ -269,6 +264,7 @@ export function Launchpad({ explorer, network }: { explorer: string; network: st
           </a>
         </span>
       </nav>
+      <Freshness old={old} error={error} onRetry={() => void load()} />
 
       {view.kind === 'explore' && (
         <>
@@ -309,11 +305,12 @@ export function Launchpad({ explorer, network }: { explorer: string; network: st
               <Card className="p-8 text-center text-[13.5px] text-mute">{needle ? 'No token matches your search.' : 'No tokens launched yet. Be the first.'}</Card>
             ) : (
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {sorted.map((p) => (
+                {tokens.items.map((p) => (
                   <PoolCard key={p.token} pool={p} onOpen={() => setView({ kind: 'token', token: p.token })} />
                 ))}
               </div>
             )}
+            <Pages page={tokens.page} count={tokens.count} onPage={(page) => setAt({ key: listed, page })} label="Pages of tokens" />
             {spamCount > 0 && (
               <button type="button" className="self-start text-xs text-mute hover:text-ink" onClick={() => setShowSpam((v) => !v)}>
                 {showSpam ? 'Hide' : 'Show'} {spamCount} suspicious token{spamCount === 1 ? '' : 's'} (lookalike tickers)

@@ -132,6 +132,20 @@ export async function readCall(server, cfg, contract, fn, args = []) {
   return scValToNative(sim.result.retval);
 }
 
+/**
+ * A list a contract hands out in pages. How many there are and the first page are asked together, since most lists fit
+ * in one; the other pages follow at once. A page that cannot be read is left out and reported through `partial`.
+ * @param {Promise<unknown>} counting @param {(start: number) => Promise<unknown[] | undefined>} pageAt
+ */
+export async function countedPages(counting, pageAt, size, max, failed) {
+  const [count, first] = await Promise.all([counting, pageAt(0)]);
+  if (count === undefined) throw new Error(failed);
+  const total = Number(count);
+  const starts = Array.from({ length: Math.ceil(Math.min(total, max) / size) }, (_, i) => i * size);
+  const pages = await Promise.all(starts.map((start) => (start === 0 ? first : pageAt(start))));
+  return { total, pages: pages.filter((p) => p !== undefined), partial: pages.includes(undefined) };
+}
+
 /** Token balance of any address (G or C), in integer units. */
 export async function tokenBalance(server, cfg, sac, holder) {
   const v = await readCall(server, cfg, sac, 'balance', [Address.fromString(holder).toScVal()]);
@@ -1090,20 +1104,29 @@ const REFLECTOR_MAINNET = 'CAFJZQWSED6YAWZU3GWRTOCNPPCGBN32L7QV43XX5LZLFTK6JLN34
  */
 export async function usdPrices(server, cfg, codes = ['XLM', 'USDC']) {
   if (cfg.name !== 'mainnet') return {};
-  const decimals = await readCall(server, cfg, REFLECTOR_MAINNET, 'decimals');
+  // only ask for symbols Reflector carries; unknown ones just cost a failed simulation
+  const asked = codes.filter((code) => REFLECTOR_SYMBOL[code]);
+  const [decimals, ...prices] = await Promise.all([oracleDecimals(server, cfg, REFLECTOR_MAINNET), ...asked.map((code) => oraclePrice(server, cfg, REFLECTOR_MAINNET, REFLECTOR_SYMBOL[code]))]);
   if (decimals === undefined) return {};
   const out = {};
-  for (const code of codes) {
-    // only ask for symbols Reflector carries; unknown ones just cost a failed simulation
-    const symbol = REFLECTOR_SYMBOL[code];
-    if (!symbol) continue;
-    const asset = xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('Other'), xdr.ScVal.scvSymbol(symbol)]);
-    const data = await readCall(server, cfg, REFLECTOR_MAINNET, 'lastprice', [asset]);
-    if (data && data.price !== undefined) {
-      out[code] = { usd: Number(data.price) / 10 ** Number(decimals), at: Number(data.timestamp) };
-    }
-  }
+  asked.forEach((code, i) => {
+    const data = prices[i];
+    if (data && data.price !== undefined) out[code] = { usd: Number(data.price) / 10 ** Number(decimals), at: Number(data.timestamp) };
+  });
   return out;
+}
+
+const oraclePrice = (server, cfg, oracle, symbol) => readCall(server, cfg, oracle, 'lastprice', [xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('Other'), xdr.ScVal.scvSymbol(symbol)])]);
+const oracleScale = new Map();
+/** How many decimals an oracle's prices have. That never changes, so it is asked once; questions at the same time share it. */
+function oracleDecimals(server, cfg, oracle) {
+  if (!oracleScale.has(oracle)) {
+    const asking = readCall(server, cfg, oracle, 'decimals');
+    oracleScale.set(oracle, asking);
+    const forget = () => oracleScale.delete(oracle);
+    asking.then((d) => d === undefined && forget(), forget);
+  }
+  return oracleScale.get(oracle);
 }
 
 /** Ledgers per events query; public mainnet RPCs refuse much larger ranges. */
@@ -1500,20 +1523,9 @@ export async function marketListingsPage(server, cfg, market, { nft, max = 500 }
     const sim = await simulateCall(server, cfg, market, fn, args);
     return sim?.result ? scValToNative(sim.result.retval) : undefined;
   };
-  const count = await read(nft ? 'count_of' : 'count', scope);
-  if (count === undefined) throw new Error('could not read the marketplace, try again');
-  const total = Number(count);
-  const items = [];
-  let partial = false;
-  for (let start = 0; start < Math.min(total, max); start += MARKET_PAGE) {
-    const page = await read(nft ? 'listings_of' : 'listings', [...scope, xdr.ScVal.scvU32(start), xdr.ScVal.scvU32(MARKET_PAGE)]);
-    if (page === undefined) {
-      partial = true;
-      continue;
-    }
-    for (const l of page) items.push(toListing(l));
-  }
-  return { items, total, partial };
+  const pageAt = (start) => read(nft ? 'listings_of' : 'listings', [...scope, xdr.ScVal.scvU32(start), xdr.ScVal.scvU32(MARKET_PAGE)]);
+  const { total, pages, partial } = await countedPages(read(nft ? 'count_of' : 'count', scope), pageAt, MARKET_PAGE, max, 'could not read the marketplace, try again');
+  return { items: pages.flat().map(toListing), total, partial };
 }
 
 /** Every active listing (up to 500). */
@@ -1740,13 +1752,18 @@ export function launchLiquidity(pool) {
 
 /** Fills in the graduation pair and remaining supply of graduated pools. */
 async function withPairs(server, cfg, launchpad, pools) {
-  for (const p of pools) {
-    if (!p.graduated) continue;
-    const pr = await readCall(server, cfg, launchpad, 'pair', [Address.fromString(p.token).toScVal(), Address.fromString(p.quote).toScVal()]);
-    if (pr) p.pair = toPair(pr);
-    const sup = await readCall(server, cfg, p.token, 'total_supply');
-    if (sup !== undefined) p.supply = BigInt(sup);
-  }
+  await Promise.all(
+    pools
+      .filter((p) => p.graduated)
+      .map(async (p) => {
+        const [pr, sup] = await Promise.all([
+          readCall(server, cfg, launchpad, 'pair', [Address.fromString(p.token).toScVal(), Address.fromString(p.quote).toScVal()]),
+          readCall(server, cfg, p.token, 'total_supply'),
+        ]);
+        if (pr) p.pair = toPair(pr);
+        if (sup !== undefined) p.supply = BigInt(sup);
+      }),
+  );
   return pools;
 }
 
@@ -1854,27 +1871,16 @@ export async function launchOraclePrice(server, cfg, network, code) {
   const q = (LAUNCH_QUOTES[network] ?? []).find((x) => x.code === code);
   const oracle = LAUNCH_ORACLE[network];
   if (!q || !oracle) return null;
-  const dec = await readCall(server, cfg, oracle, 'decimals');
-  const d = await readCall(server, cfg, oracle, 'lastprice', [xdr.ScVal.scvVec([xdr.ScVal.scvSymbol('Other'), xdr.ScVal.scvSymbol(q.oracle)])]);
+  const [dec, d] = await Promise.all([oracleDecimals(server, cfg, oracle), oraclePrice(server, cfg, oracle, q.oracle)]);
   if (!d || dec === undefined) return null;
   return { usd: Number(d.price) / 10 ** Number(dec), at: Number(d.timestamp) };
 }
 
 /** Every pool, newest last: { items, total, partial }. */
 export async function launchpadPools(server, cfg, launchpad, { max = 500 } = {}) {
-  const count = await readCall(server, cfg, launchpad, 'count');
-  if (count === undefined) throw new Error('could not read the launchpad, try again');
-  const total = Number(count);
-  const items = [];
-  let partial = false;
-  for (let start = 0; start < Math.min(total, max); start += LAUNCH_PAGE) {
-    const page = await readCall(server, cfg, launchpad, 'pools', [xdr.ScVal.scvU32(start), xdr.ScVal.scvU32(LAUNCH_PAGE)]);
-    if (page === undefined) {
-      partial = true;
-      continue;
-    }
-    for (const p of page) items.push(toPool(p));
-  }
+  const pageAt = (start) => readCall(server, cfg, launchpad, 'pools', [xdr.ScVal.scvU32(start), xdr.ScVal.scvU32(LAUNCH_PAGE)]);
+  const { total, pages, partial } = await countedPages(readCall(server, cfg, launchpad, 'count'), pageAt, LAUNCH_PAGE, max, 'could not read the launchpad, try again');
+  const items = pages.flat().map(toPool);
   await withPairs(server, cfg, launchpad, items);
   return { items, total, partial };
 }

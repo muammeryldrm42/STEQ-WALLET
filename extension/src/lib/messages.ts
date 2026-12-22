@@ -50,7 +50,11 @@ export interface WalletState {
   lockedUntil: number | null;
   accountId: string;
   accountName: string;
+  /** this vault was on the ledger before */
+  vaultSeen: boolean;
 }
+/** Pages that show what they showed last until the ledger has answered. */
+export type SeenPage = 'market' | 'launchpad' | 'defi';
 
 export interface AccountSummary {
   id: string;
@@ -657,6 +661,7 @@ export type Request =
   | { type: 'defiDays'; pool?: string }
   | { type: 'defiHistory'; pool: string; days: number }
   | { type: 'defiDepth'; pool: string }
+  | { type: 'seen'; page: SeenPage }
   | ({ type: 'prepareDefi' } & DefiAction)
   | { type: 'confirmDefi'; id: string; acceptFee?: string }
   | { type: 'listContacts' }

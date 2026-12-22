@@ -1,3 +1,4 @@
+import { pageNumbers } from '../../../core/paging.mjs';
 import { useEffect, useState, type ReactNode } from 'react';
 import QRCode from 'qrcode';
 import { call } from '../lib/messages';
@@ -227,4 +228,25 @@ export function amountText(amount: string) {
   const n = Number(amount);
   if (!Number.isFinite(n)) return amount;
   return n.toLocaleString('en-US', n !== 0 && Math.abs(n) < 0.01 ? { maximumSignificantDigits: 4 } : { maximumFractionDigits: 4 });
+}
+
+/** Page numbers under a list, at most ten at a time. Nothing when everything fits on one page. */
+export function Pages({ page, count, onPage, label }: { page: number; count: number; onPage: (page: number) => void; label: string }) {
+  if (count < 2) return null;
+  const step = 'flex h-8 min-w-8 items-center justify-center rounded-lg px-2 text-[13px] text-mute hover:text-ink disabled:opacity-35';
+  return (
+    <nav className="flex flex-wrap items-center justify-center gap-1" aria-label={label}>
+      <button type="button" className={step} aria-label="Previous page" disabled={page === 1} onClick={() => onPage(page - 1)}>
+        ‹
+      </button>
+      {pageNumbers(page, count).map((n) => (
+        <button key={n} type="button" aria-label={`Page ${n}`} aria-current={n === page ? 'page' : undefined} className={n === page ? 'h-8 min-w-8 rounded-lg bg-accent px-2 text-[13px] font-semibold text-bg' : step} onClick={() => onPage(n)}>
+          {n}
+        </button>
+      ))}
+      <button type="button" className={step} aria-label="Next page" disabled={page === count} onClick={() => onPage(page + 1)}>
+        ›
+      </button>
+    </nav>
+  );
 }

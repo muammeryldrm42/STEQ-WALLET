@@ -1,0 +1,117 @@
+{
+  "network": "mainnet",
+  "date": "2026-12-22",
+  "about": "Liquidity in Aquarius pools from a vault, driven through the extension's DeFi tab: every call is authorized by the vault with ML-DSA-87, the courier only pays the fee. First an ordinary pool, then a concentrated one.",
+  "vault": "CCGNA5I36KPDEP73SM75HWRMU2UQHKJUZEAA2H7K74D67SLXZX3C36KO",
+  "router": "CBQDHNBFBZYE4MKPWBSJOPIYLW4SFSXAXUTSXJN76GNKYVYPCKWC6QUK",
+  "pool": "CA6PUJLBYKZKUEKLZJMKBZLEKP2OTHANDEOWSFF44FTSYLKQPIICCJBE",
+  "pair": "XLM/USDC",
+  "add": {
+    "hash": "e667ee03a716640013cdbaebbb7fb77f20d4fe8b4661f6a40d160cd7456b3289",
+    "ledger": 66132750,
+    "at": "2026-12-22T15:59:10Z",
+    "signedForAtMost": [
+      "0.1065 XLM",
+      "0.0118234 USDC"
+    ],
+    "poolTook": [
+      "0.106447 XLM",
+      "0.0118234 USDC"
+    ],
+    "shares": "320177",
+    "feeXlm": 0.2092491
+  },
+  "claim": {
+    "hash": "25586353895623ecd21a536ee8eb7b015848a79dde6440becfeb03e3bff9291c",
+    "ledger": 66132956,
+    "at": "2026-12-22T16:16:20Z",
+    "received": "0.0000057 AQUA",
+    "feeXlm": 0.042203
+  },
+  "takeOut": {
+    "hash": "c92e11be1e38b613409cd45e4c45cecd4215facb4ecaf87eb818cb865e01bc61",
+    "ledger": 66133040,
+    "at": "2026-12-22T16:23:20Z",
+    "sharesGivenBack": "320177",
+    "received": [
+      "0.1067167 XLM",
+      "0.0117935 USDC"
+    ],
+    "feeXlm": 0.0056494
+  },
+  "claimAfterLeaving": {
+    "hash": "c9e4a19e19f154b1a9ef5c0bfd4341ee103124b8e7c0c92bc25949024eee48c1",
+    "ledger": 66133049,
+    "at": "2026-12-22T16:24:05Z",
+    "received": "0.0000024 AQUA",
+    "feeXlm": 0.0046438
+  },
+  "concentrated": {
+    "pool": "CBBMQBNHB2FYVZYV7VNHOJHUMTFJLR4PUMRVQYNW6RHIKZO2NQMIBUCV",
+    "pair": "XLM/USDC",
+    "range": {
+      "ticks": [
+        -23100,
+        -21060
+      ],
+      "prices": "0.09927 to 0.1217 USDC per XLM"
+    },
+    "add": {
+      "hash": "0395eae61b8dee1c91f82df9cec3f276f0a255e2df39f628f7519a4ae8c7c4bc",
+      "ledger": 66133489,
+      "at": "2026-12-22T17:00:45Z",
+      "poolTook": [
+        "0.2132697 XLM",
+        "0.0257827 USDC"
+      ],
+      "liquidity": "14930427",
+      "feeXlm": 0.3027655
+    },
+    "claimAqua": {
+      "hash": "b88ad1aa12337a0361aaf68c75f6bb8af42445ce746835258ada7c6d03b8d00a",
+      "ledger": 66133667,
+      "at": "2026-12-22T17:15:35Z",
+      "received": "0.0011677 AQUA",
+      "feeXlm": 0.0037548
+    },
+    "claimTradingFees": {
+      "hash": "53c86e46b870220d84301ae3ad2f040d369ade44f84bd1dac28a6bd9834299a1",
+      "ledger": 66133727,
+      "at": "2026-12-22T17:20:35Z",
+      "received": [
+        "0.0000004 XLM",
+        "0.0000001 USDC"
+      ],
+      "feeXlm": 0.0072482
+    },
+    "takeHalfOut": {
+      "hash": "4a57ffbbde748ffe36e736edbb7bf74b351e45ab92b1c9a74dc5f3df241fedea",
+      "ledger": 66133736,
+      "at": "2026-12-22T17:21:20Z",
+      "liquidityGivenBack": "7465213",
+      "received": [
+        "0.1054636 XLM",
+        "0.0130207 USDC"
+      ],
+      "feeXlm": 0.0091799
+    },
+    "takeTheRestOut": {
+      "hash": "ee7b9b724b43cfd1158dd859d4a6d34401810d252ddc003eddb00e7fc0fda684",
+      "ledger": 66133752,
+      "at": "2026-12-22T17:22:40Z",
+      "liquidityGivenBack": "7465214",
+      "received": [
+        "0.1060104 XLM",
+        "0.0129603 USDC"
+      ],
+      "feeXlm": 0.0092734
+    },
+    "claimAquaAfterLeaving": {
+      "hash": "3848eac39ae856494eb848b30743d0d9a30f278e79749495fde92043ec36075c",
+      "ledger": 66133761,
+      "at": "2026-12-22T17:23:25Z",
+      "received": "0.000505 AQUA",
+      "feeXlm": 0.0033671
+    }
+  }
+}

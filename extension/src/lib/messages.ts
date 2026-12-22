@@ -22,7 +22,7 @@ export interface AssetBalance {
 
 export interface HistoryItem {
   at: number;
-  kind: 'send' | 'swap' | 'deploy' | 'sweep' | 'trustline' | 'courier' | 'receive' | 'dapp';
+  kind: 'send' | 'swap' | 'deploy' | 'sweep' | 'trustline' | 'courier' | 'receive' | 'dapp' | 'defi';
   hash: string;
   summary: string;
   ok: boolean;
@@ -420,6 +420,81 @@ export type LaunchAction =
   | { action: 'addLiquidity'; token: string; amount: string; slippageBps: number }
   | { action: 'removeLiquidity'; token: string; percent: number; slippageBps: number };
 
+/** One of the two tokens of an Aquarius pool. Amounts are plain decimal text. */
+export interface DefiToken {
+  code: string;
+  sac: string;
+  decimals: number;
+  inPool: string;
+  /** what the vault holds of it */
+  balance: string;
+  price: number | null;
+}
+/** Liquidity between two prices, in a concentrated pool. */
+export interface DefiRange {
+  /** where it starts and ends, in the pool's ticks */
+  ticks: [number, number];
+  amounts: [string, string];
+  usd: number | null;
+  /** trading fees earned and not paid out yet */
+  fees: [string, string];
+  /** the price is inside: only then it earns */
+  active: boolean;
+}
+/** What the vault has in a pool, and what the pool owes it. */
+export interface DefiPosition {
+  /** percent of the whole pool; null in a concentrated pool, where it depends on the price */
+  pct: number | null;
+  amounts: [string, string];
+  usd: number | null;
+  aqua: string;
+  /** rewards somebody else pays on top of AQUA */
+  extra: { code: string; amount: string }[];
+  /** the price ranges in a concentrated pool; empty in any other */
+  ranges: DefiRange[];
+}
+export interface DefiPool {
+  pool: string;
+  kind: 'standard' | 'stable' | 'concentrated';
+  tokens: [DefiToken, DefiToken];
+  /** the fee of every trade, in percent, and how much of that fee stays with the liquidity, in percent */
+  feePct: number;
+  keepsPct: number;
+  /** everything in the pool, in dollars; null without prices (testnet) */
+  usd: number | null;
+  small: boolean;
+  /** AQUA paid to the whole pool per day, and what that comes to per year in percent, at the current rate */
+  aquaPerDay: string | null;
+  aquaYearPct: number | null;
+  /** other tokens somebody pays to the whole pool until a date */
+  extra: { code: string; perDay: string; yearPct: number | null; until: number }[];
+  /** Aquarius has paused deposits */
+  paused: boolean;
+  /** a concentrated pool: its price (as a square root, in smallest units), tick and spacing, the liquidity in range that shares the fees and the AQUA, and what one AQUA is worth */
+  curve?: { sqrt: number; tick: number; spacing: number; active: number; rewarded: number; aquaUsd: number | null };
+  mine: DefiPosition | null;
+}
+export interface DefiData {
+  router: string;
+  pools: DefiPool[];
+}
+/** What was traded in a pool over the last day. */
+export interface DefiDay {
+  trades: number;
+  /** how many hours were read: less than 24 when the nodes gave up */
+  hours: number;
+  volume: [string, string];
+  usd: number | null;
+  /** what those fees come to per year for the liquidity, in percent */
+  feesYearPct: number | null;
+}
+export type DefiAction =
+  | { action: 'add'; pool: string; /** which of the two tokens `amount` is of */ token: 0 | 1; amount: string; slippageBps: number; /** the ticks of the price range, in a concentrated pool */ range?: [number, number] }
+  | { action: 'remove'; pool: string; percent: number; slippageBps: number; range?: [number, number] }
+  | { action: 'claimFees'; pool: string; range: [number, number] }
+  | { action: 'claim'; pool: string }
+  | { action: 'claimExtra'; pool: string };
+
 export interface RotationPreview {
   network: NetworkName;
   vault: string;
@@ -558,6 +633,11 @@ export type Request =
   | { type: 'launchSymbol'; symbol: string }
   | ({ type: 'prepareLaunch' } & LaunchAction)
   | { type: 'confirmLaunch'; id: string; acceptFee?: string }
+  | { type: 'defi' }
+  | { type: 'defiMine' }
+  | { type: 'defiDays'; pool?: string }
+  | ({ type: 'prepareDefi' } & DefiAction)
+  | { type: 'confirmDefi'; id: string; acceptFee?: string }
   | { type: 'listContacts' }
   | { type: 'saveContact'; id?: string; name: string; address: string; memo?: string; memoType?: 'text' | 'id' }
   | { type: 'removeContact'; id: string }
@@ -601,7 +681,7 @@ export async function call<T>(req: Request, opts: { passive?: boolean } = {}): P
   return res.data;
 }
 
-const FEE_UP_TYPES = new Set<Request['type']>(['confirmSend', 'confirmSwap', 'confirmMarket', 'confirmLaunch', 'confirmNftSend', 'createVault', 'rotationConfirm', 'dappDecide', 'mintDemoNft', 'confirmRevoke']);
+const FEE_UP_TYPES = new Set<Request['type']>(['confirmSend', 'confirmSwap', 'confirmMarket', 'confirmLaunch', 'confirmDefi', 'confirmNftSend', 'createVault', 'rotationConfirm', 'dappDecide', 'mintDemoNft', 'confirmRevoke']);
 
 const xlm = (stroops: string) => {
   const s = BigInt(stroops);

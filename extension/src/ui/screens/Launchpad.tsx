@@ -48,7 +48,7 @@ function BondedBar({ pool, big = false }: { pool: LaunchPool; big?: boolean }) {
 }
 
 /** Slippage presets 0.5% / 1% / 3% and a custom value, up to 5%. */
-function SlippageChoice({ bps, onChange }: { bps: number; onChange: (bps: number) => void }) {
+export function SlippageChoice({ bps, onChange }: { bps: number; onChange: (bps: number) => void }) {
   const presets = [50, 100, 300];
   const [custom, setCustom] = useState(presets.includes(bps) ? '' : String(bps / 100));
   const [bad, setBad] = useState<string | null>(null);
@@ -561,7 +561,10 @@ function useLaunchAction(onDone: () => void) {
   return { preview, setPreview, busy, error, hash, prepare, confirm, onDone, reset };
 }
 
-function Review({ act, explorer, done }: { act: ReturnType<typeof useLaunchAction>; explorer: string; done: string }) {
+type Reviewed = Pick<ReturnType<typeof useLaunchAction>, 'preview' | 'setPreview' | 'busy' | 'error' | 'hash' | 'confirm' | 'onDone' | 'reset'>;
+
+/** What the vault is about to sign, then what came of it. */
+export function Review({ act, explorer, done }: { act: Reviewed; explorer: string; done: string }) {
   if (act.hash)
     return (
       <div className="flex flex-col items-center gap-2 py-2 text-center">
@@ -1317,9 +1320,9 @@ export function LaunchTeaser({ onOpenFull }: { onOpenFull: () => void }) {
   return (
     <Card className="flex flex-col gap-2 p-4">
       <span className="text-[13.5px] font-semibold">Launchpad</span>
-      <p className="text-[12.5px] text-soft">Launch a token from your vault, or trade launched tokens, signed with ML-DSA-87. Locked liquidity, no mint. Opens in the full page view.</p>
+      <p className="mb-auto text-[12.5px] text-soft">Launch a token from your vault, or trade launched ones. Locked liquidity, no mint.</p>
       <Button variant="secondary" onClick={onOpenFull}>
-        Open the launchpad
+        Open launchpad
       </Button>
     </Card>
   );

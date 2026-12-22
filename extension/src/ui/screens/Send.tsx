@@ -333,7 +333,7 @@ export function Send({
         )}
         {takesMemo && (
           <div className="flex flex-col gap-2">
-            <Field label="Memo" hint={memo ? undefined : 'Exchanges need one: copy it from their deposit page. Leave it empty for a normal wallet.'}>
+            <Field label="Memo" hint={memo ? undefined : 'Leave it empty for a normal wallet.'}>
               <input
                 aria-label="Memo"
                 className={`${inputClass} font-mono text-[12.5px]`}
@@ -359,7 +359,17 @@ export function Send({
                 <span className="text-xs text-mute">Most exchanges take Text. Pick ID if yours calls it a Memo ID.</span>
               </div>
             )}
+            {!memo && !detail?.memo && (
+              <WarnNote>
+                Sending to an exchange? Don't forget the memo from its deposit page. Without it, the exchange cannot tell that the money is yours.
+              </WarnNote>
+            )}
           </div>
+        )}
+        {/^C[A-Z2-7]{55}$/.test(to) && (
+          <WarnNote>
+            Sending to an exchange? Not to a C... address: the money can be lost. Use the G... address and the memo from its deposit page.
+          </WarnNote>
         )}
         <Field
           label="Amount"

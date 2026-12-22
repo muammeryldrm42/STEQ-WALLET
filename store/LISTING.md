@@ -26,6 +26,7 @@ WHAT YOU CAN DO
 • Token launchpad: launch a fixed-supply token in one transaction against XLM, USDC, EURC or USDT0, and trade it from the vault. Graduation to STEQ DEX is proven on testnet with the same contract code; no token has graduated on mainnet yet
 • Send XLM, USDC and 25+ Stellar tokens straight from the vault, with live prices
 • Swap from the vault on Soroswap, Aquarius, SushiSwap v3 and Curve: the best quote across four AMMs, signed with ML-DSA-87
+• DeFi tab in the full-page view: put two tokens into an Aquarius liquidity pool (stable, volatile or concentrated) straight from the vault, take them out again and claim fees and rewards
 • Price guard on mainnet: the pool price is checked against the median of Reflector, RedStone and Chainlink
 • Seed phrase exposed? Change the vault's key to new words without moving any funds: same address, same balances, and the new words alone find it again
 • Exchanges, both ways: receive through the courier address and move the funds into the vault; send with the memo your exchange gives you, and STEQ asks for it when an address looks like it needs one

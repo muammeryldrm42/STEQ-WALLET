@@ -2,9 +2,9 @@
 
 > **🧩 Try it now: [STEQ Wallet on the Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn)** · 🎬 [Demo video (5 min)](https://youtu.be/JT9DWcJ9ud0)
 >
-> The extension is published, and the store version is the same as this repository (0.5.20). Install it and you can test everything from there, with nothing to build. It works on **both testnet and mainnet**; switch the network inside the wallet:
+> The extension is published, and the store version is the same as this repository (0.5.24). Install it and you can test everything from there, with nothing to build. It works on **both testnet and mainnet**; switch the network inside the wallet:
 >
-> - **Testnet:** create a wallet, fund it with friendbot, create the ML-DSA-87 vault, then send, swap, receive, connect to dApps, mint, buy and list NFTs, and launch, trade and graduate tokens on the launchpad and STEQ DEX.
+> - **Testnet:** create a wallet, fund it with friendbot, create the ML-DSA-87 vault, then send, swap, receive, connect to dApps, mint, buy and list NFTs, launch, trade and graduate tokens on the launchpad and STEQ DEX, and add liquidity to Aquarius pools (**DeFi** tab in the full page view).
 > - **Mainnet:** the same features on the live mainnet contracts listed below. A small amount of XLM on the courier covers the vault and the fees.
 >
 > To build and run from source instead, see below.
@@ -13,7 +13,7 @@ Guide for coding agents and reviewers who want to build, run and verify STEQ wit
 
 ## What this is
 
-STEQ is a post-quantum Stellar wallet (Chrome extension). Funds live in a **vault**: a Soroban custom account (`contracts/vault`) whose `__check_auth` accepts only ML-DSA-87 signatures (Protocol 30 host function `ml_dsa_87_verify`, signing context `steq/v1`). A normal Ed25519 account, the **courier**, only pays network fees. The extension sends, swaps (Soroswap, Aquarius, SushiSwap v3, Curve), receives, and lets websites request signatures through SEP-43 (`window.steq`). Its full page view adds an NFT marketplace and a token launchpad whose tokens graduate to the STEQ DEX.
+STEQ is a post-quantum Stellar wallet (Chrome extension). Funds live in a **vault**: a Soroban custom account (`contracts/vault`) whose `__check_auth` accepts only ML-DSA-87 signatures (Protocol 30 host function `ml_dsa_87_verify`, signing context `steq/v1`). A normal Ed25519 account, the **courier**, only pays network fees. The extension sends, swaps (Soroswap, Aquarius, SushiSwap v3, Curve), receives, and lets websites request signatures through SEP-43 (`window.steq`). Its full page view adds an NFT marketplace, a token launchpad whose tokens graduate to the STEQ DEX, and a DeFi tab for liquidity in Aquarius pools.
 
 ## Requirements
 
@@ -27,7 +27,7 @@ No API keys, secrets or environment variables are needed for anything below exce
 
 ```bash
 npm ci
-npm test               # 120 JS tests: testnet's fee rules, payments with a memo, exchange addresses, spending permissions, keys, finding the courier in use, SEP-0005 vectors, ML-DSA-87 derivation, encrypted key store, marketplace auth check, fee policy, launchpad math, chart candles
+npm test               # 164 JS tests: testnet's fee rules, payments with a memo, exchange addresses, spending permissions, keys, finding the courier in use, SEP-0005 vectors, ML-DSA-87 derivation, encrypted key store, marketplace auth check, fee policy, launchpad math, chart candles, Aquarius pools
 npm run e2e:testnet    # live testnet: deploy a vault, ML-DSA-87 transfer, replay and forged-key refusals, Soroswap swap
 npm run e2e:dapp       # live testnet: SEP-43 signTransaction, signAuthEntry, signMessage and the refusals
 npm run e2e:nft        # live testnet: free-mint STEQ Genesis NFTs into a vault (ML-DSA-87), read, discover, send one
@@ -35,6 +35,7 @@ npm run e2e:market     # live testnet: two vaults list, reprice, buy and cancel 
 npm run e2e:rotate     # live testnet: rotate a vault to a new ML-DSA-87 key; the old key is refused, the new one spends; directory lookup
 npm run e2e:courier    # live testnet: rotate the fee payer three times, then find it again from the words alone, with a late payment on an old one
 npm run e2e:launchpad  # live testnet: launch, trade, claim and redirect dev fees, reconcile the books. The USDT0, EURC and graduation steps need the test asset issuer's key (not in the repo) and are skipped without it; their transactions are in deployments/testnet-launchpad-e2e.json
+npm run e2e:aquarius   # live testnet: a vault adds liquidity to Aquarius' pools (also between two prices), takes it out, claims AQUA and trading fees
 npm run ext:build      # builds the extension into extension/dist
 ```
 
@@ -80,11 +81,13 @@ Open `/demo` (on `http://localhost` the extension injects `window.steq` too). Co
 | `contracts/launch-token/src/lib.rs` | the fixed-supply token every launch creates |
 | `core/steq-core.mjs` | key derivation, auth-entry signing, SEP-53 messages, preimage signing |
 | `core/wallet.mjs` | balances, transfers, swaps (Soroswap, Aquarius, SushiSwap v3, Curve), oracles, dApp call preparation |
+| `core/aquarius.mjs`, `core/pool-math.mjs`, `core/range-math.mjs` | liquidity in Aquarius pools: reading pools, positions, price ranges and rewards, the calls and the exact authorization they need |
 | `core/exchange.mjs` | payments with a memo (vault to courier, courier to exchange) and spotting addresses that need one |
 | `core/testnet.mjs` | testnet only: free XLM from friendbot when testnet is overfull and its fees are high |
 | `core/recipients.mjs` | what a contract address is before anything is sent there: wallet, token or something else |
 | `core/approvals.mjs` | spending permissions: found in a site's request, listed from events, taken back |
 | `extension/src/background/index.ts` | service worker: the only place that holds keys; all request handlers |
+| `extension/src/background/defi.ts` | the DeFi tab's data and what a deposit, withdrawal or claim signs |
 | `extension/src/dapp/` | `content.ts` (bridge) and `inpage.ts` (`window.steq`) |
 | `extension/src/ui/` | React UI (side panel, full page, `approve.tsx` for dApp approvals) |
 | `site/lib/steq-module.ts` | Stellar Wallets Kit module for STEQ |
@@ -97,7 +100,7 @@ Open `/demo` (on `http://localhost` the extension injects `window.steq` too). Co
 | Testnet | `CBUSH3J3KWDZ3ZT54C2X3OC2T5BPK7VLN7SKGQOTLE3W2I76VJW6Z4CP` | `CBABWCK6QHI7EKXZ7E64IPCAWUZW7XMBHYVUDW3FC2VEJUFIDJO4JT2V` |
 | Mainnet | `CC6L5TTRBTRTW3MZ4UDE7HSGZSIER7GWZJMGMWKXUWKFGTOZOYQFIUSA` | `CB3NZHYFSDHB7NBXFVNQLU52SEQB222GSFX4ZY62HJWKCRT4E3N4M2TD` |
 
-Mainnet evidence (vault deploys, ML-DSA-87 transfers, swaps on all four protocols, NFT buys and listings, token launches, trades and dev fee claims) is in `deployments/mainnet-*.json` and the README tables. No token has graduated on mainnet yet; graduation is shown on testnet with the same launchpad code (same wasm hash).
+Mainnet evidence (vault deploys, ML-DSA-87 transfers, swaps on all four protocols, NFT buys and listings, token launches, trades and dev fee claims, a deposit with a memo that an exchange credited, liquidity added to a volatile and a concentrated Aquarius pool, AQUA and trading fees claimed and everything taken out again) is in `deployments/mainnet-*.json` and the README tables. No token has graduated on mainnet yet; graduation is shown on testnet with the same launchpad code (same wasm hash).
 
 ## Mainnet smoke tests (optional, costs a few cents)
 

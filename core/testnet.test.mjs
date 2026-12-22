@@ -37,6 +37,7 @@ function world({ resourceFee = 100_000n, courier = Keypair.random(), has = 10_00
       }
       return { status: 'PENDING', hash: 'h' };
     },
+    getTransaction: async () => ({ status: 'NOT_FOUND' }),
     pollTransaction: async () => ({ status: 'SUCCESS', resultXdr: { feeCharged: 1n } }),
   };
   return { server, courier, sent, balance, gifts: () => gifts };

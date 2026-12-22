@@ -24,7 +24,8 @@ export function Receive({ vault, courier, onClose }: { vault: string; courier: s
         <CopyButton text={value} label="Copy address" />
         {tab === 'vault' ? (
           <p className="text-center text-[12.5px] leading-relaxed text-mute">
-            Your vault (C... address). Funds sent here are protected by ML-DSA-87 immediately. No trustline needed.
+            Your vault (C... address). Funds sent here are protected by ML-DSA-87 immediately. No trustline needed. Withdrawing from an exchange?
+            Use the other tab: most exchanges can only pay G... addresses.
           </p>
         ) : (
           <WarnNote>

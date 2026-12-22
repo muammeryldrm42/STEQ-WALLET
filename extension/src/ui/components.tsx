@@ -219,9 +219,12 @@ export function priceText(n: number | null | undefined) {
   return '$' + n.toLocaleString('en-US', { maximumSignificantDigits: 3 });
 }
 
-/** Display amount: thousands separators, at most 4 decimals. Exact values stay in send forms. */
+/**
+ * Display amount: thousands separators, at most 4 decimals. Below 0.01 four digits that count instead, so that
+ * 0.0000335 BTC never reads as 0 BTC. Exact values stay in send forms.
+ */
 export function amountText(amount: string) {
   const n = Number(amount);
   if (!Number.isFinite(n)) return amount;
-  return n.toLocaleString('en-US', { maximumFractionDigits: 4 });
+  return n.toLocaleString('en-US', n !== 0 && Math.abs(n) < 0.01 ? { maximumSignificantDigits: 4 } : { maximumFractionDigits: 4 });
 }

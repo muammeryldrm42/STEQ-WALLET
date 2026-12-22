@@ -456,11 +456,11 @@ export function assertAuthUnchanged(ready, shown) {
  *  - calls that need other signers,
  *  - any call into the vault contract itself (key rotation, upgrade).
  */
-export async function prepareDappCall(server, cfg, { courierPub, vault, func }) {
+export async function prepareDappCall(server, cfg, { courierPub, vault, func, errors }) {
   const account = await server.getAccount(courierPub);
   const draft = newTx(account, cfg).addOperation(Operation.invokeHostFunction({ func, auth: [] })).build();
   const sim = await server.simulateTransaction(draft);
-  if (!sim.result) throw new Error(simulationError(sim));
+  if (!sim.result) throw new Error(simulationError(sim, errors));
   const entries = sim.result.auth ?? [];
   const calls = [];
   for (const e of entries) {
@@ -1338,8 +1338,11 @@ const LAUNCHPAD_ERRORS = {
   124: 'the dev fees of this token were already redirected; that can only be done once',
 };
 
-function simulationError(sim) {
+/** Why a call would fail, in words. `errors` explains the error numbers of the contract being called. */
+function simulationError(sim, errors = {}) {
   const raw = String(sim.error ?? 'simulation failed');
+  const own = errors[/Error\(Contract, #(\d+)\)/.exec(raw)?.[1]];
+  if (own) return own;
   const lp = /Error\(Contract, #(1(0[1-9]|1[0-9]|2[0-4]))\)/.exec(raw);
   if (lp && LAUNCHPAD_ERRORS[lp[1]]) return LAUNCHPAD_ERRORS[lp[1]];
   if (raw.includes('balance is not sufficient') || raw.includes('#10')) return 'not enough balance in the vault';

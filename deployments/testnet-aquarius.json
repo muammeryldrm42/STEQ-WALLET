@@ -1,0 +1,29 @@
+{
+  "network": "testnet",
+  "at": "2026-12-22T16:45:00.087Z",
+  "router": "CBCFTQSPDBAIZ6R6PJQKSQWKNKWH2QIV3I4J72SHWBIK3ADRRAM5A6GD",
+  "about": "Liquidity in Aquarius pools from a STEQ vault, every call signed with ML-DSA-87, run against Aquarius' own testnet deployment.",
+  "tx": {
+    "deploy_vault": "dfc21187adbe8fc71b25e5061080f8d6ae724483e73f00d7063f4c25b56c4363",
+    "fund_vault": "c584be84295d031a30ffed5955c49079f1c21b10efdca8864f955ad3bf0714d9",
+    "add_liquidity": "5a298ccebf7b2de74a4e5424e09cc2fd05f4ca1f7f6be99b6a415f3072a4489a",
+    "add_with_surplus": "9d8921714596df5a6d5736fcef23cfe1efdfeef02a51998f2c171621d7a3630d",
+    "take_half_out": "34e6448824c15bbdf4339657e64b7173c97914b8dd3bb681b391efd250ebfb22",
+    "take_the_rest_out": "7f88a9ce4d4b9cf7160a18a0a9db75993c530b451437b07e9ee08c120c7a1d3a",
+    "stable_add": "09d6f59c4213e1821b9db592eb05b17a529bbd30567cee273bb7fb7a9419bd0a",
+    "stable_take_out": "a5a79729accd8bfa5a55845054b16fce1de34c1a1a4a68f0adcf0ef8d7b4ce84",
+    "rewards_add": "e6811c7d71f54acac181549653591e992e942750ed2c64db980524a8bdd50e47",
+    "claim_aqua": "04aec9c5254da56c9987dbc05359548f739f94c353cf52f69eb0291c7937cc76",
+    "rewards_take_out": "f44a3179fb43556b48b35b865958ad714c00eb4b364f14071f9e6e8d59d8dad1",
+    "claim_after_leaving": "94cde4fbb6257ccbb932c63eb8a8dfd17c6d4289e67ff5847534eef5d2adb0fb",
+    "range_add": "9fcf5a12d70bd8329abff362ac24df39e7ae007e1d2e57eecb628533768221eb",
+    "range_trade": "f638b64bcbe6d5ce04734b4c0167adb3fce306d6ebfdc046dd149a85ffd57e65",
+    "range_claim_fees": "38e0914b1f4a1950479be9d3a2d5579d881584e4cdb9b8e188a0474a4ad37766",
+    "range_take_half_out": "ac2e363987172332d6e06ea8a709e13409b5a337f7a84566db72ed033d1480a1",
+    "range_take_the_rest_out": "fa645d483df49894c3c30febe659cde4f01d6caf3a32912b9dc493240ae2edcd",
+    "one_sided_add": "a56f6bddf3ea7f30108246ed2bcc7af905f33a518ba26d29adb5a1a2f56cba01",
+    "one_sided_take_out": "a767f62213a6c4bafceeb572036f74f88882221e418b27ce8b1a5e8a15e46b41"
+  },
+  "vault": "CCM4LNCN6R3AAWRPDXBPAQ556X3L6HLCV6AHAQXV3XO7VBL73PUJZA4R",
+  "impossible_minimum": "the pool moved beyond your slippage limit; review it again"
+}

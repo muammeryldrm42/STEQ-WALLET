@@ -1,0 +1,19 @@
+{
+  "network": "mainnet",
+  "date": "2026-12-22",
+  "about": "A deposit to a centralized exchange from a vault, sent through the extension with the memo the exchange gave. The first transaction is authorized by the vault with ML-DSA-87, the second is an ordinary payment by the courier, five seconds later. The exchange credited it.",
+  "amount": "2 XLM",
+  "memoType": "text",
+  "vaultToCourier": {
+    "hash": "95cde88599fece0f1214e352dddfda8133dd3fa81ca1933c7400be2c6d819545",
+    "ledger": 66131479,
+    "at": "2026-12-22T14:13:14Z",
+    "feeXlm": 0.0021917
+  },
+  "courierToExchange": {
+    "hash": "58003c024b7e666adb47cecc776beed4ef7066e2e8974a3190c80d3b1f54706f",
+    "ledger": 66131480,
+    "at": "2026-12-22T14:13:19Z",
+    "feeXlm": 0.00001
+  }
+}

@@ -1,0 +1,16 @@
+type Pair = [bigint, bigint];
+export type Range = [number, number];
+type Decimals = readonly [number, number];
+export function sqrtOf(x96: bigint): number;
+export function priceAt(tick: number, decimals: Decimals): number;
+export function priceNow(pool: { sqrt: number }, decimals: Decimals): number;
+export function fullRange(spacing: number): Range;
+export function isFullRange(range: Range, spacing: number): boolean;
+export function rangeOf(min: number, max: number, spacing: number, decimals: Decimals): Range | null;
+export function inRange(tick: number, range: Range): boolean;
+export function rangeAmounts(liquidity: number, sqrt: number, range: Range): [number, number];
+export function rangeLiquidity(amounts: readonly (number | bigint)[], sqrt: number, range: Range): number;
+export function matchingInRange(pool: { sqrt: number }, range: Range, index: number, units: bigint): Pair | null;
+export function mostInRange(pool: { sqrt: number }, range: Range, balances: Pair): Pair;
+export function leastLiquidity(expected: bigint, amounts: Pair, sqrt: number, range: Range, bps: number): bigint;
+export function leastAmounts(liquidity: bigint, sqrt: number, range: Range, bps: number): Pair;

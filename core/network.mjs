@@ -1,5 +1,6 @@
 // Network configuration and transaction helpers shared by scripts and extension.
 import { Account, Keypair, rpc, Networks, TransactionBuilder, xdr } from '@stellar/stellar-sdk';
+import { bytesToHex } from '@noble/hashes/utils.js';
 import { INCLUSION_FEE_STROOPS } from './fees.mjs';
 
 export const NETWORKS = {
@@ -36,6 +37,9 @@ export function networkConfig(name) {
 
 const RETRY_STATUS = new Set([429, 502, 503, 504]);
 const MAX_PARALLEL = 4;
+/** A node that takes a request and never answers must not hold up the wallet: after this long the next one is asked. */
+const ANSWER_MS = 20_000;
+const HEALTH_MS = 5_000;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function statusOf(e) {
@@ -102,7 +106,8 @@ export function resilient(servers, maxParallel = MAX_PARALLEL) {
               return await server[prop](...args);
             } catch (e) {
               const status = statusOf(e);
-              const network = !status && /network|timeout|ECONN|fetch failed|socket/i.test(String(e?.message ?? e));
+              // "undefined or null to object" is how the SDK stumbles over an empty answer
+              const network = !status && /network|timeout|ECONN|fetch failed|socket|undefined or null to object/i.test(String(e?.message ?? e));
               // The SDK throws a node's JSON-RPC error as a plain { code, message } object. Codes -32603
               // and -32000 to -32099 are the node's own trouble: ask another node, at most twice.
               const node = !status && isNodeError(e) && attempt < 2;
@@ -163,9 +168,9 @@ async function firstHealthy(name, cfg, urls, key) {
   // reachable: it goes to the back of the list instead of failing the wallet.
   const checks = await Promise.all(
     urls.map(async (url) => {
-      const server = new rpc.Server(url);
+      const server = new rpc.Server(url, { timeout: ANSWER_MS });
       try {
-        const health = await server.getHealth();
+        const health = await new rpc.Server(url, { timeout: HEALTH_MS }).getHealth();
         return { url, server, rank: health.status === 'healthy' ? 0 : 2 };
       } catch (e) {
         return { url, server, rank: RETRY_STATUS.has(statusOf(e)) ? 1 : 3 };
@@ -205,12 +210,27 @@ export async function sendAndWait(server, tx) {
     } catch {
       code = '';
     }
+    // A node that went silent may have passed the transaction on before the next one was asked. Its sequence number
+    // is then used up, which looks like a refusal: only the ledger knows.
+    if (code === 'txBadSeq' || code === 'tx_bad_seq') {
+      const hash = bytesToHex(Uint8Array.from(tx.hash()));
+      for (let i = 0; i < 3; i++) {
+        if (i) await sleep(1000);
+        const known = await server.getTransaction(hash).catch(() => null);
+        if (known && known.status !== 'NOT_FOUND') return settled(server, hash);
+      }
+    }
     if (code === 'txInsufficientBalance' || code === 'tx_insufficient_balance') throw new Error('the courier (your fee payer) does not have enough XLM for this network fee; send a little XLM to the courier and try again');
     throw new Error(`send failed (${sent.status}${code ? `, ${code}` : ''}): ${sent.errorResult?.toXDR('base64') ?? ''}`);
   }
-  const result = await server.pollTransaction(sent.hash, { attempts: 30, sleepStrategy: () => 1000 });
+  return settled(server, sent.hash);
+}
+
+/** Waits until a sent transaction is in a ledger. */
+async function settled(server, hash) {
+  const result = await server.pollTransaction(hash, { attempts: 30, sleepStrategy: () => 1000 });
   if (result.status !== 'SUCCESS') {
-    throw new Error(`transaction ${sent.hash} ${result.status}`);
+    throw new Error(`transaction ${hash} ${result.status}`);
   }
   let feeCharged = null;
   try {
@@ -218,11 +238,11 @@ export async function sendAndWait(server, tx) {
     // older SDK builds expose an accessor, newer ones a plain field
     const raw = typeof x.feeCharged === 'function' ? x.feeCharged() : x.feeCharged;
     feeCharged = BigInt(raw.toString());
-    rememberFee(sent.hash, feeCharged);
+    rememberFee(hash, feeCharged);
   } catch {
     /* older RPC answers without the result: fee stays unknown */
   }
-  return { hash: sent.hash, result, feeCharged };
+  return { hash, result, feeCharged };
 }
 
 // What the network actually charged for recent transactions (stroops), by hash.

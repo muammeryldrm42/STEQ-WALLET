@@ -17,6 +17,45 @@ How the wallet protects keys and signatures, with the day each part landed. Deta
 - **18 Dec, session hardening:** auto-lock counts only what the user does, revealed recovery words sit behind the password, start blurred and hide by themselves after 60 seconds or when focus leaves, only the active account's seed is opened and kept encrypted in session memory under a non-exportable key, and seeds are overwritten on lock.
 - **19 Dec, launchpad safety:** launchpad actions are signed only when the authorization tree matches the review exactly, fee redirects are refused to accounts that cannot receive the asset, tickers of real assets are reserved and token info can never be changed after launch.
 
+## 22 December: extension 0.5.24
+
+Concentrated pools.
+
+- **All, Stable, Volatile, Concentrated:** buttons above the pool list of the **DeFi** tab.
+- **Concentrated pools are in.** You choose the two prices your tokens work between: ±10%, ±25% or ±50% around the price, the full range, or your own numbers. The page says what a range would earn at the last day's pace, when it is out of range, and which tokens it takes. A vault can have several ranges in one pool.
+- **Trading fees can be claimed.** In concentrated pools they do not grow the share but wait apart; the page shows them per range, and taking a range out pays them too.
+- The vault signs only when the pool is asked for exactly the reviewed range, amounts and minimum.
+- Run on testnet with `npm run e2e:aquarius` and, with a few cents, on mainnet through the extension: added, AQUA and trading fees claimed, half taken out, then the rest (`deployments/mainnet-aquarius.json`).
+- A node that answers with nothing at all is now treated like a busy one, and the next is asked.
+- The pool list no longer makes a narrow window scroll sideways.
+- 15 new JavaScript tests (164 in total).
+
+## 22 December: extension 0.5.23
+
+Found while trying the DeFi tab on mainnet with a few cents.
+
+- **Liquidity on mainnet:** added, AQUA claimed, everything taken out, and the last AQUA claimed after leaving, all through the extension and signed with ML-DSA-87 (transactions: `deployments/mainnet-aquarius.json`).
+- **A silent node no longer stops the wallet.** When a public node took a request and never answered, STEQ waited for it without end. Now the next node is asked after 20 seconds (5 when connecting). If the silent one had passed a transaction on all the same, the wallet finds it on the ledger instead of reporting a failure or paying twice.
+- Small amounts are shown as they are: 0.0000335 BTC used to read "0 BTC".
+- 3 new JavaScript tests (149 in total).
+
+## 22 December: extension 0.5.22
+
+Liquidity from the vault.
+
+- New **DeFi** tab in the full page view: put two tokens from the vault into an [Aquarius](https://aqua.network) pool, take them out again and claim AQUA rewards, each signed with ML-DSA-87. STEQ has no contract of its own in between.
+- The list shows what every pool holds, its fee, the trades of the last 24 hours and what that comes to in a year, read from the ledger. Pools that need a price range and "stable" pools of two tokens that are not worth the same are left out.
+- The vault signs only when the simulated calls are exactly the reviewed ones. What is in pools shows on the home screen, apart from the balance.
+- Run on testnet against Aquarius' own contracts with `npm run e2e:aquarius` (transactions: `deployments/testnet-aquarius.json`). On mainnet the list and the reviews were checked, but no deposit has been sent yet.
+- **Fixed in the approval window for websites:** when a request held a swap and then a payment to somebody else, the review named the other address after the swap's pool ("the Soroswap XLM/USDC pool C..."). The amount and the address were right, the name in front was not. A pool's name now appears only inside its own swap.
+- The review of an Aquarius swap says that the payment goes to the Aquarius router, which is where it goes, instead of naming the pool.
+- 26 new JavaScript tests (146 in total).
+
+## 22 December: extension 0.5.21
+
+- Send reminds you of the memo for every `G...` address: "Sending to an exchange? Don't forget the memo from its deposit page." STEQ already stopped a payment without a memo to an address it recognizes as an exchange's, but it does not recognize all of them.
+- For a `C...` address Send says that an exchange deposit does not belong there. Receive says next to the vault's own `C...` address that most exchanges can only pay `G...` addresses.
+
 ## 22 December: extension 0.5.20
 
 Testnet, while it is overfull. Mainnet works exactly as before.
@@ -42,7 +81,7 @@ Sending to exchanges, and seeing everything that is in the vault.
 - Rotating the courier removes the empty trustlines STEQ added to it first, so their 0.5 XLM moves too.
 - A first payment of less than 1 XLM to an address that does not exist yet is explained in words instead of a raw error.
 - Website: a shared link shows a picture.
-- Testnet transactions: `deployments/testnet-exchange.json`. 33 new JavaScript tests (106 in total).
+- Testnet transactions: `deployments/testnet-exchange.json`. On mainnet, 2 XLM sent from a vault with a memo were credited by a centralized exchange: `deployments/mainnet-exchange.json`. 33 new JavaScript tests (106 in total).
 
 ## 22 December: extension 0.5.18
 

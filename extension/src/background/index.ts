@@ -33,6 +33,9 @@ import { bytesToHex } from '@noble/hashes/utils.js';
 import { accountBalances, recentPayments, spotUsd, wentThrough } from '../lib/market';
 import type { CourierNft, DappApproval, ErrorDetail, HistoryItem, LaunchPool, LaunchTrade, MarketPreview, NetworkName, OtherCourier, OtherToken, Overview, Reply, Request, SendPreview, SpendingPermission, SwapPreview, WaitingPayment, WalletState } from '../lib/messages';
 import { COURIER_MIN_XLM, FACTORY } from '../lib/config';
+import { AQUARIUS_ERRORS, AQUARIUS_ROUTERS, aquariusLine, defiDays, defiPage, planDefi, rememberPool, type DefiContext, type DefiPlan } from './defi';
+// @ts-expect-error JS module without types
+import { pastLedger } from '../../../core/aquarius.mjs';
 import { Address, Keypair, StrKey, TransactionBuilder, scValToNative, xdr } from '@stellar/stellar-sdk';
 // @ts-expect-error JS module without types
 import { decodeInvocation, matchesExpectedCalls, preimageBody, signVaultMessage, signVaultPreimage } from '../../../core/steq-core.mjs';
@@ -797,7 +800,7 @@ function incomingToHistory(items: Incoming[], vault: string, known: string[], cf
       at: it.at,
       kind: 'receive',
       hash: it.hash,
-      summary: it.own ? `Received ${it.amount} ${it.code} from ${it.from}, from your own swap` : `Received ${it.amount} ${it.code} from ${it.from}`,
+      summary: it.own ? `Received ${it.amount} ${it.code} from ${it.from}, in a transaction of your own` : `Received ${it.amount} ${it.code} from ${it.from}`,
       ok: true,
       to: it.to === vault ? 'vault' : 'courier',
       warning,
@@ -808,7 +811,7 @@ function incomingToHistory(items: Incoming[], vault: string, known: string[], cf
 // ---------- pending sends ----------
 
 interface Pending {
-  kind: 'send' | 'swap' | 'nft' | 'market' | 'launch' | 'revoke';
+  kind: 'send' | 'swap' | 'nft' | 'market' | 'launch' | 'defi' | 'revoke';
   summary: string;
   needsAck?: boolean;
   ttlMs: number;
@@ -824,6 +827,8 @@ interface Pending {
   maxFee: bigint;
   /** a send in two steps: the vault pays the courier, and the courier pays this on with a memo (core/exchange.mjs) */
   onward?: Onward;
+  /** an Aquarius deposit, withdrawal or claim */
+  defi?: DefiPlan;
 }
 interface Memo {
   type: 'text' | 'id';
@@ -840,6 +845,11 @@ const short = (s: string) => `${s.slice(0, 4)}…${s.slice(-4)}`;
 const SEND_TTL_MS = 120_000;
 const SWAP_TTL_MS = 30_000;
 const MAX_SLIPPAGE_BPS = 500;
+/** A slippage limit from the page, checked. */
+function slippage(bps: number): bigint {
+  if (!Number.isInteger(bps) || bps < 1 || bps > MAX_SLIPPAGE_BPS) throw new Error(`slippage must be between 0.01% and ${MAX_SLIPPAGE_BPS / 100}%`);
+  return BigInt(bps);
+}
 
 const MARKETS = new Set(Object.values(w.MARKETPLACE as Record<string, string | null>).filter(Boolean) as string[]);
 const LAUNCHPADS = new Set(Object.values(w.LAUNCHPAD as Record<string, string | null>).filter(Boolean) as string[]);
@@ -980,16 +990,45 @@ function knownContracts(network: NetworkName, cfg: unknown): Map<string, string>
   return new Map(names.filter((n): n is [string, string] => Boolean(n[0])));
 }
 
-/** Human-readable lines for what the vault signs, decoded from the simulated invocation tree. */
-function prettyCalls(decoded: Decoded[], assets: { code: string; sac: string; decimals: number }[], vault: string, router: string | null, courier?: string, aquaRouter?: string): string[] {
+/**
+ * Human-readable lines for what the vault signs, decoded from the simulated invocation tree. `aquaPool`: a contract
+ * known to be an Aquarius pool, and words for the calls it takes itself.
+ */
+function prettyCalls(decoded: Decoded[], assets: { code: string; sac: string; decimals: number }[], vault: string, router: string | null, courier?: string, aquaRouter?: string, aquaPool?: { pool: string; line?: (call: Decoded) => string | null }): string[] {
+  /** the pool a swap or a deposit goes to: what its own calls pay is paid there */
   let poolLabel: string | null = null;
-  const name = (addr: string) => (addr === vault ? 'your vault' : addr === courier ? `your courier ${addr}` : poolLabel ? `${poolLabel} ${addr}` : addr);
+  const name = (addr: string) => {
+    if (addr === vault) return 'your vault';
+    if (addr === courier) return `your courier ${addr}`;
+    if (AQUARIUS_ROUTERS.has(addr)) return `the Aquarius router ${addr}`; // a swap there goes through the router itself
+    return poolLabel ? `${poolLabel} ${addr}` : addr;
+  };
   const tok = (sac: string) => assets.find((a) => a.sac === sac);
   const walk = (c: Decoded, depth: number): string[] => {
+    const outer = poolLabel;
+    const lines = describe(c, depth);
+    poolLabel = outer; // the name holds only under that one call: another address next to it is not the pool
+    return lines;
+  };
+  const describe = (c: Decoded, depth: number): string[] => {
     const pad = '  '.repeat(depth);
     let line: string;
     const token = c.contract ? tok(c.contract) : undefined;
-    if (token && c.fn === 'transfer' && c.args.length === 3) {
+    const pool = aquariusLine(c, tok, name);
+    if (pool) {
+      poolLabel = pool.pool;
+      line = pad + pool.line;
+      // the router passes the same call on to the pool, and a withdrawal gives back exactly the shares it names
+      const same = (s: Decoded) => s.fn === c.fn && String(s.args) === String([c.args[0], ...c.args.slice(3)]);
+      const shares = (s: Decoded) => c.fn === 'withdraw' && s.fn === 'burn' && !s.subs.length && String(s.args) === String([c.args[0], c.args[3]]);
+      const under = (s: Decoded) => (shares(s) ? [`${pad}    Pool shares: give back ${String(c.args[3])} from ${name(String(c.args[0]))}`] : walk(s, depth + 2));
+      return [line, ...c.subs.flatMap((s) => (same(s) ? [`${pad}  ${pool.pool} ${s.contract}: the same, passed on to it`, ...s.subs.flatMap(under)] : walk(s, depth + 1)))];
+    } else if (aquaPool && c.contract === aquaPool.pool && c.fn === 'gauges_claim' && c.args.length === 1) {
+      line = `${pad}Aquarius pool ${c.contract}: pay the extra rewards earned there to ${name(String(c.args[0]))}`;
+    } else if (depth === 0 && aquaPool && c.contract === aquaPool.pool && aquaPool.line?.(c)) {
+      poolLabel = 'the pool';
+      line = aquaPool.line(c)!;
+    } else if (token && c.fn === 'transfer' && c.args.length === 3) {
       line = `${pad}${token.code} token: transfer ${fmt(BigInt(c.args[2] as bigint), token.decimals)} ${token.code} from ${name(String(c.args[0]))} to ${name(String(c.args[1]))}`;
     } else if ((token || launchSymbols.has(String(c.contract))) && c.fn === 'approve' && c.args.length === 4 && typeof c.args[2] === 'bigint') {
       const amount = c.args[2] as bigint;
@@ -1112,6 +1151,16 @@ function prettyCalls(decoded: Decoded[], assets: { code: string; sac: string; de
   return decoded.flatMap((c) => walk(c, 0));
 }
 
+
+// ---------- DeFi (defi.ts) ----------
+
+/** The ledger of this wallet's last deposit, withdrawal or claim: the next one must not be simulated in that same ledger. */
+const defiLedger: Record<NetworkName, number> = { mainnet: 0, testnet: 0 };
+async function defiContext(): Promise<DefiContext> {
+  const { network } = await getMeta();
+  const [vault, { server, scanner, cfg }] = [await vaultAddress(network), await net(network)];
+  return { network, server: server as AnyServer, scanner, cfg, vault, oracle: await oracleUsd(network, server, cfg) };
+}
 
 // ---------- launchpad helpers ----------
 
@@ -1768,12 +1817,13 @@ async function marketSpam(
   return reason;
 }
 
-/** Adds a warning when the maximum network fee is unusually high (above 0.25 XLM). */
-async function withFeeWarning(warnings: string[], maxFee: bigint, network: NetworkName): Promise<string[]> {
+/** Adds a warning when the maximum network fee is unusually high (above 0.25 XLM). `because`: a known reason for up to 1 XLM. */
+async function withFeeWarning(warnings: string[], maxFee: bigint, network: NetworkName, because?: string): Promise<string[]> {
   if (maxFee <= HIGH_FEE_STROOPS) return warnings;
   if ((await testnetTimes(network)) > CROWDED) {
     return [`Stellar's testnet is overfull right now, so its fees are far above normal: up to ${fmt(maxFee)} XLM here, which is free test money. Mainnet is not affected: usual vault transactions cost well under 0.1 XLM there.`, ...warnings];
   }
+  if (because && maxFee <= 4n * HIGH_FEE_STROOPS) return [`${because}: up to ${fmt(maxFee)} XLM, paid by your courier. Later ones cost well under 0.1 XLM.`, ...warnings];
   return [`The network fee is unusually high: up to ${fmt(maxFee)} XLM, paid by your courier. Usual vault transactions cost well under 0.1 XLM. Only continue if you expect this.`, ...warnings];
 }
 
@@ -3771,10 +3821,6 @@ async function handle(req: Request): Promise<unknown> {
       let title: string;
       let summary: string;
       let check: (calls: Decoded[]) => boolean;
-      const slip = (bps: number) => {
-        if (!Number.isInteger(bps) || bps < 1 || bps > MAX_SLIPPAGE_BPS) throw new Error(`slippage must be between 0.01% and ${MAX_SLIPPAGE_BPS / 100}%`);
-        return BigInt(bps);
-      };
       const usdOf = async (code: string) => ((await w.launchOraclePrice(server, cfg, network, code).catch(() => null)) as { usd: number } | null)?.usd ?? null;
       const capCheck = (units: bigint, code: string, usd: number | null) => {
         if (capUsd === null || usd === null) return;
@@ -3846,7 +3892,7 @@ async function handle(req: Request): Promise<unknown> {
         launchSymbols.set(raw.token, raw.symbol);
         const qc = quoteCode(raw.quote);
         launchQuoteCodes.set(raw.token, qc);
-        const bps = slip(req.slippageBps);
+        const bps = slippage(req.slippageBps);
         const units = w.parseUnits(req.amount, 7) as bigint;
         const feeBps = BigInt(raw.creatorFeeBps);
         const spam = launchSpam(raw.symbol, raw.name, network);
@@ -3982,7 +4028,7 @@ async function handle(req: Request): Promise<unknown> {
         const qc = quoteCode(raw.quote);
         launchQuoteCodes.set(raw.token, qc);
         const pr = raw.pair;
-        const bps = slip(req.slippageBps);
+        const bps = slippage(req.slippageBps);
         if (req.action === 'addLiquidity') {
           const maxToken = w.parseUnits(req.amount, 7) as bigint;
           if (maxToken <= 0n) throw new Error('enter how many tokens to add');
@@ -4081,6 +4127,55 @@ async function handle(req: Request): Promise<unknown> {
         if (!fresh.sentTo[p.network].includes(sentTo)) await setMeta({ sentTo: { ...fresh.sentTo, [p.network]: [...fresh.sentTo[p.network], sentTo] } });
       }
       return hash;
+    }
+
+    case 'defi':
+    case 'defiMine':
+      return defiPage(await defiContext(), req.type === 'defiMine');
+
+    case 'defiDays':
+      return defiDays(await defiContext(), req.pool);
+
+    case 'prepareDefi': {
+      const ctx = await defiContext();
+      const { courier } = await keysFor(ctx.network);
+      await pastLedger(ctx.server, defiLedger[ctx.network]);
+      const plan = await planDefi(ctx, req, 'slippageBps' in req ? Number(slippage(req.slippageBps)) : 0);
+      const prep = await w.prepareDappCall(ctx.server, ctx.cfg, { courierPub: courier.publicKey(), vault: ctx.vault, func: plan.func, errors: AQUARIUS_ERRORS });
+      const calls = prep.calls as Decoded[];
+      if (!plan.isExactly(calls)) throw new Error('the pool asked your vault to authorize something other than this. STEQ refused to sign it.');
+      const id = crypto.randomUUID();
+      pending.set(id, { kind: 'defi', summary: plan.title, ttlMs: SEND_TTL_MS, network: ctx.network, vault: ctx.vault, to: plan.ref.pool, code: '', amount: '0', hostFnXdr: prep.hostFnXdr, authXdr: prep.authXdr, createdAt: Date.now(), maxFee: prep.feeStroops as bigint, defi: plan });
+      return {
+        id,
+        title: plan.title,
+        details: plan.details,
+        calls: prettyCalls(calls, w.knownAssets(ctx.cfg) as { code: string; sac: string; decimals: number }[], ctx.vault, null, courier.publicKey(), undefined, { pool: plan.ref.pool, line: plan.line }),
+        feeXlm: fmt(prep.feeStroops as bigint),
+        warnings: await withFeeWarning(plan.warnings, prep.feeStroops as bigint, ctx.network, plan.first),
+      };
+    }
+
+    case 'confirmDefi': {
+      const p = pending.get(req.id);
+      pending.delete(req.id);
+      if (!p || p.kind !== 'defi' || Date.now() - p.createdAt > p.ttlMs) throw new Error('this preview expired, review it again');
+      const meta = await getMeta();
+      if (meta.network !== p.network) throw new Error('the network changed, review it again');
+      const { courier, vk } = await keysFor(p.network);
+      const { server, cfg } = await net(p.network);
+      await pastLedger(server, defiLedger[p.network]);
+      const { hash, result } = await keepOnFeeUp<{ hash: string; result: { ledger: number; returnValue?: unknown } }>(req.id, p, () => w.sendPreparedVaultTx(server, cfg, { courier, vault: p.vault, mlDsaSecret: vk.secretKey, hostFnXdr: p.hostFnXdr, authXdr: p.authXdr, maxFee: approvedFee(p.maxFee, req, p.network) }));
+      defiLedger[p.network] = Number(result.ledger);
+      await rememberPool(p, p.defi!.ref);
+      let summary = p.summary;
+      try {
+        summary = p.defi!.summary(scValToNative(result.returnValue as xdr.ScVal)); // what the pool really took or paid
+      } catch {
+        /* it went through all the same */
+      }
+      await pushHistory(p.network, { at: Date.now(), kind: 'defi', hash, summary, ok: true });
+      return { hash, summary };
     }
 
     case 'nftTokenUri': {
@@ -4330,6 +4425,11 @@ const NEEDS_UNLOCK = new Set<Request['type']>([
   'mintDemoNft',
   'prepareNftSend',
   'confirmNftSend',
+  'defi',
+  'defiMine',
+  'defiDays',
+  'prepareDefi',
+  'confirmDefi',
 ]);
 
 chrome.runtime.onMessage.addListener((req: Request | { type: 'dapp'; method: string; params: Record<string, unknown> }, sender, sendResponse: (r: Reply & { code?: number }) => void) => {

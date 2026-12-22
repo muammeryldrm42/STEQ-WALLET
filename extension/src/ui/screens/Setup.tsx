@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { AdoptVault } from './RotateKey';
 import { call, type AccountSummary, type NetworkName, type Overview } from '../../lib/messages';
 import { AddressText, amountText, Button, Card, CopyButton, ErrorNote, inputClass, Qr, ShieldBadge } from '../components';
+import { OtherCouriers } from './OtherCouriers';
 
 /** Pays this account's courier from another account's courier. */
 function FundFromAccount({ accountId, needs, onDone }: { accountId: string; needs: string; onDone: () => void }) {
@@ -90,6 +91,8 @@ export function Setup({ overview, network, accountId, onChanged }: { overview: O
           Your funds will live in a smart account that only accepts ML-DSA-87 signatures. A small courier account pays the network fees for it.
         </p>
       </Card>
+
+      {!overview.courierFunded && <OtherCouriers courier={overview.courier} low onChanged={onChanged} />}
 
       <Card className={`flex flex-col gap-3 p-5 ${step === 1 ? 'border-accent/50' : ''}`}>
         <div className="flex items-center justify-between">

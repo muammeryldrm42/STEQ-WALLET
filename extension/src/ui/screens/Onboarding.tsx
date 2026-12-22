@@ -228,6 +228,7 @@ function Restore({ onDone, onBack }: { onDone: () => void; onBack: () => void })
         Coming from Freighter or another Stellar wallet? Enter its 12 or 24 words. Your old G address becomes the courier, and one tap moves its XLM and every token STEQ
         lists into your new quantum-safe vault.
       </p>
+      <p className="text-xs leading-relaxed text-mute">Had more than one account? Create them again from the account menu: the same words bring back the same vaults.</p>
       <Field label={`Seed phrase (${count} ${count === 1 ? 'word' : 'words'}, 12 or 24)`}>
         <textarea
           className={`${inputClass} h-28 resize-none py-2`}
@@ -245,7 +246,7 @@ function Restore({ onDone, onBack }: { onDone: () => void; onBack: () => void })
           setBusy(true);
           setError(null);
           try {
-            await call({ type: 'importWallet', mnemonic: phrase, password });
+            await call({ type: 'importWallet', mnemonic: phrase, password, restored: true });
             onDone();
           } catch (e) {
             setError((e as Error).message);

@@ -1,0 +1,25 @@
+{
+  "network": "testnet",
+  "factory": "CBUSH3J3KWDZ3ZT54C2X3OC2T5BPK7VLN7SKGQOTLE3W2I76VJW6Z4CP",
+  "at": "2026-12-22T09:14:26.321Z",
+  "tx": {
+    "deploy_vault": "96286ec8ae92de39b7927e95c733af46511603f195529b59dba9e6074218102a",
+    "rotate_0_to_1": "624dba2ee3a69171383236a5a43f57c8a7626240fd96ecc45847f36cc64cea4f",
+    "rotate_1_to_2": "d842cadadcaccc1df8df02f55841f67e07911a6cc0567b0b0d204f376b38558c",
+    "rotate_2_to_3": "37171c94049a33b78b2e60e0e85c7e9b28e6c4f556afd1aac5d61048d29fa84c",
+    "late_payment": "5435e708f9d94a55e2d80db48363749e76a193e0a4045cf657f0c4b4f62956f2",
+    "collect": "7c4f3e80de6820877257e2d13040f28803963563a65b75f673c2b24d9c0cc9b2"
+  },
+  "checks": {
+    "found_after_rotations": "the ledger leads from courier 0 to courier 3",
+    "late_payment_seen": "courier 3 is still in use, and 24.99999 XLM is seen on courier 0",
+    "found_after_collecting": "courier 0 is empty again and the ledger still leads to courier 3",
+    "first_account_stays": "three accounts exist and account 0 stays the courier"
+  },
+  "couriers": [
+    "GCQD3F53YDTKJSHOOVS3QJZS6KLGTESRC6UI6QCGCQDB4UMHNFJHPULR",
+    "GD6NMGND7UVNKIWQIUNCKVSXT6R246HIGIE44WLGIML2WLG6XDVXSBPD",
+    "GAUZCM7DUD6R45SHZUWBGOKXTRSSZHCNH5II62ANDMOVA7ECIUXECELI",
+    "GAZRETZLUIBT7BRN5CO3NGO7OVMSC6JI45DQLE2PF4O635NPAUJV7ER7"
+  ]
+}

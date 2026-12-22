@@ -45,8 +45,8 @@ export default function Privacy() {
       <h2 className={h2}>What leaves your computer</h2>
       <p className={p}>
         To show balances, prices and history and to submit transactions, the extension talks to public Stellar RPC servers run by third parties. Those requests
-        contain your public addresses (vault and courier) and signed transactions, which are public on the Stellar network anyway, and the servers see your IP
-        address. They never receive your recovery phrase, password or private keys. The servers used are:
+        contain your public addresses (your vault, and the courier addresses that belong to your words, the next unused ones included) and signed transactions,
+        which are public on the Stellar network anyway, and the servers see your IP address. They never receive your recovery phrase, password or private keys. The servers used are:
       </p>
       <ul className="mt-3 list-disc pl-6 text-[15px] text-soft">
         {RPCS.map((r) => (

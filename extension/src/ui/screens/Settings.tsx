@@ -196,7 +196,7 @@ export function Settings({
               <CopyButton text={overview.courier} />
             </span>
           </div>
-          <p className="text-xs leading-relaxed text-mute">The courier pays the network fees for your vault. If its key leaks, only its fee balance is at risk. Rotating moves any tokens and NFTs it holds into your vault and its XLM to the next courier; the vault address stays the same.</p>
+          <p className="text-xs leading-relaxed text-mute">The courier pays the network fees for your vault. If its key leaks, only its fee balance is at risk. Rotating moves any tokens and NFTs it holds into your vault and its XLM to the next courier; the vault address stays the same. Money that still reaches an earlier courier shows up on the home screen.</p>
           <Button
             variant="secondary"
             busy={busy === 'rotate'}

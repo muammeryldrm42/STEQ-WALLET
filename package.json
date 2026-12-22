@@ -31,6 +31,7 @@
     "smoke:market": "node scripts/e2e-market.mjs mainnet",
     "e2e:rotate": "node scripts/e2e-rotate.mjs",
     "smoke:rotate": "node scripts/e2e-rotate.mjs mainnet",
+    "e2e:courier": "node scripts/e2e-courier.mjs",
     "deploy:directory": "node scripts/deploy-directory.mjs",
     "deploy:launchpad": "node scripts/deploy-launchpad.mjs",
     "e2e:launchpad": "node scripts/e2e-launchpad.mjs testnet",

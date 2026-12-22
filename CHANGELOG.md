@@ -17,6 +17,18 @@ How the wallet protects keys and signatures, with the day each part landed. Deta
 - **18 Dec, session hardening:** auto-lock counts only what the user does, revealed recovery words sit behind the password, start blurred and hide by themselves after 60 seconds or when focus leaves, only the active account's seed is opened and kept encrypted in session memory under a non-exportable key, and seeds are overwritten on lock.
 - **19 Dec, launchpad safety:** launchpad actions are signed only when the authorization tree matches the review exactly, fee redirects are refused to accounts that cannot receive the asset, tickers of real assets are reserved and token info can never be changed after launch.
 
+## 22 December: extension 0.5.18
+
+What happens when the wallet is reinstalled, or open in two browsers. The money was always under the same words, but the wallet did not always look in the right place.
+
+- **After a reinstall the wallet finds its courier by itself.** Which courier is in use is stored in the browser only. A wallet whose courier had been rotated came back with the first one, which looks empty, and did not show the XLM on the real one. It is now read from the ledger, however often the courier was rotated.
+- A courier rotated in one browser is followed by every other browser that has the same words, while it is open or when a site asks for a transaction.
+- XLM and listed tokens with a trustline that reach an old courier address, for example from an exchange that has it saved, show up on the home screen with **Move it here**. Before, nothing showed them. The other accounts of an imported wallet can be opened there too (**Use as courier**); the first one stays the courier until you choose.
+- Restored words that are already in use on mainnet open on mainnet instead of an empty testnet screen.
+- A wallet that still has the old words after a key change says that the vault answers to other words now, instead of failing with a raw error, and no longer moves anything into that vault.
+- Opening another account while the courier was rotating wrote the new courier number to the wrong account. It now always goes to the account that was rotated.
+- `npm run e2e:courier` checks the courier lookup on testnet. Twelve new JavaScript tests (73 in total).
+
 ## 22 December: extension 0.5.17
 
 Found in our own review and fixed right away. The vault was not affected by any of it.

@@ -21,9 +21,11 @@ import * as w from '../../../core/wallet.mjs';
 import { findApprovals, untilText } from '../../../core/approvals.mjs';
 // @ts-expect-error JS module without types
 import { unlistedAssets } from '../../../core/unlisted.mjs';
+// @ts-expect-error JS module without types
+import { COURIER_WINDOW, COURIER_WORTH_STROOPS, latestCourier, readCouriers, spareXlm } from '../../../core/couriers.mjs';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { accountBalances, spotUsd } from '../lib/market';
-import type { CourierNft, DappApproval, HistoryItem, LaunchPool, LaunchTrade, NetworkName, Overview, Reply, Request, SendPreview, SwapPreview, WalletState } from '../lib/messages';
+import type { CourierNft, DappApproval, HistoryItem, LaunchPool, LaunchTrade, NetworkName, OtherCourier, Overview, Reply, Request, SendPreview, SwapPreview, WalletState } from '../lib/messages';
 import { COURIER_MIN_XLM, FACTORY } from '../lib/config';
 import { Address, Keypair, StrKey, TransactionBuilder, scValToNative, xdr } from '@stellar/stellar-sdk';
 // @ts-expect-error JS module without types
@@ -142,8 +144,15 @@ function accountsSynced(meta: Meta): Account[] {
 // and the later write would undo the earlier one.
 let metaQueue: Promise<unknown> = Promise.resolve();
 function setMeta(patch: Partial<Meta>): Promise<Meta> {
+  return changeMeta(() => patch);
+}
+/** The same, for a change that depends on the settings at the moment it is written (null leaves them as they are). */
+function changeMeta(change: (now: Meta) => Partial<Meta> | null): Promise<Meta> {
   const run = metaQueue.then(async () => {
-    const meta = { ...(await getMeta()), ...patch };
+    const now = await getMeta();
+    const patch = change(now);
+    if (!patch) return now;
+    const meta = { ...now, ...patch };
     await chrome.storage.local.set({ meta });
     return meta;
   });
@@ -355,6 +364,81 @@ async function courierAt(i: number) {
   return courierKeypair(await seedFor(acct.seedId), acct.index * COURIER_STRIDE + i);
 }
 
+/** The couriers of the active account that exist on the ledger, numbered from `from` up (20 per request). */
+async function couriersOnLedger(network: NetworkName, from = 0): Promise<Courier[]> {
+  const acct = activeAccount(await getMeta());
+  const s = await seedFor(acct.seedId);
+  const { server } = await net(network);
+  const out: Courier[] = [];
+  for (let first = from; first < COURIER_STRIDE; first += COURIER_WINDOW) {
+    const addresses = Array.from({ length: COURIER_WINDOW }, (_, i) => courierKeypair(s, acct.index * COURIER_STRIDE + first + i).publicKey() as string);
+    const found = (await readCouriers(server, addresses, first)) as Courier[];
+    out.push(...found);
+    if (found.at(-1)?.index !== first + COURIER_WINDOW - 1) break; // rotations leave no gaps
+  }
+  return out;
+}
+interface Courier {
+  index: number;
+  address: string;
+  balance: bigint;
+  subEntries: number;
+}
+
+/** Do these words have an account on mainnet? Taken as "no" if the network does not answer within 8 seconds. */
+async function usedOnMainnet(phrase: string): Promise<boolean> {
+  const s = seedFromMnemonic(phrase) as Uint8Array;
+  const addresses = Array.from({ length: COURIER_WINDOW }, (_, i) => courierKeypair(s, i).publicKey() as string);
+  s.fill(0);
+  const look = net('mainnet').then(({ server }) => readCouriers(server, addresses)).then((found) => (found as Courier[]).length > 0, () => false);
+  return Promise.race([look, new Promise<boolean>((r) => setTimeout(() => r(false), 8_000))]);
+}
+
+/**
+ * Records the courier number of one account, even if another account was opened in the meantime.
+ * Nothing is written if that account has other words by now or already moved on from `from`.
+ */
+async function setCourierNumber(network: NetworkName, acct: Account, from: number, index: number): Promise<boolean> {
+  let done = false;
+  await changeMeta((now) => {
+    const a = accountsSynced(now).find((x) => x.id === acct.id);
+    if (!a || a.seedId !== acct.seedId || a.courierIndex[network] !== from) return null;
+    done = true;
+    const courierIndex = { ...a.courierIndex, [network]: index };
+    return now.activeAccount === a.id ? { courierIndex } : { accounts: now.accounts.map((x) => (x.id === a.id ? { ...x, courierIndex } : x)) };
+  });
+  return done;
+}
+
+/**
+ * Moves the active account on to its latest courier. The number is kept in this browser only: after a
+ * reinstall, or when the courier was rotated in another browser, the ledger shows where it went
+ * (core/couriers.mjs). Looked up once per unlock, or again if the last look is older than `maxAgeMs`.
+ * Returns true when the courier changed; a node that does not answer changes nothing.
+ */
+async function settleCourier(network: NetworkName, maxAgeMs = Infinity): Promise<boolean> {
+  const meta = await getMeta();
+  const acct = activeAccount(meta);
+  const key = `${network}:${acct.id}:${acct.seedId}`;
+  const looks = async () => ((await chrome.storage.session.get('courierLooks')).courierLooks ?? {}) as Record<string, number>;
+  const last = (await looks())[key];
+  if (last !== undefined && Date.now() - last < maxAgeMs) return false;
+  try {
+    const current = meta.courierIndex[network];
+    const couriers = await couriersOnLedger(network, current);
+    let latest = latestCourier(couriers, current) as number;
+    if (latest !== current && latestCourier(couriers, current, false) === current) {
+      // the current courier still has money: only leave it if these words really have a vault here
+      const { server, cfg } = await net(network);
+      if (!(await vaultLive(network, server, cfg, await vaultAddress(network)))) latest = current;
+    }
+    await chrome.storage.session.set({ courierLooks: { ...(await looks()), [key]: Date.now() } });
+    return latest !== current && (await setCourierNumber(network, acct, current, latest));
+  } catch {
+    return false;
+  }
+}
+
 async function lock() {
   forgetSeeds();
   pending.clear();
@@ -519,6 +603,27 @@ async function vaultLive(network: NetworkName, server: unknown, cfg: unknown, va
   const live = Boolean(await w.vaultExists(server, cfg, vault));
   if (live) liveVaults.add(key);
   return live;
+}
+
+// Does the vault still answer to this wallet's words? Its key may have been changed in another browser,
+// or by someone who got hold of the words. Read again after ten minutes; no answer counts as yes.
+const keyLooks = new Map<string, { at: number; ours: boolean }>();
+async function vaultIsOurs(network: NetworkName, server: unknown, cfg: unknown, vault: string): Promise<boolean> {
+  const mine = bytesToHex((await keysFor(network)).vk.publicKey);
+  const key = `${network}:${vault}:${mine.slice(0, 32)}`;
+  const hit = keyLooks.get(key);
+  if (hit && Date.now() - hit.at < 600_000) return hit.ours;
+  const onChain = (await w.vaultPublicKey(server, cfg, vault).catch(() => null)) as Uint8Array | null;
+  if (!onChain) return true;
+  const ours = bytesToHex(onChain) === mine;
+  keyLooks.set(key, { at: Date.now(), ours });
+  return ours;
+}
+
+/** Throws unless the vault exists and answers to this wallet's words: nothing is moved into it otherwise. */
+async function vaultReady(network: NetworkName, server: unknown, cfg: unknown, vault: string) {
+  if (!(await w.vaultExists(server, cfg, vault))) throw new Error('create your vault first');
+  if (!(await vaultIsOurs(network, server, cfg, vault))) throw new Error("this vault's key was changed to other words, so nothing was moved into it");
 }
 
 // Soroban-only tokens (no classic issuer, so no Horizon trades): USD from a swap quote of
@@ -1541,6 +1646,7 @@ async function prepareDapp(r: DappRequest): Promise<DappApproval> {
   if (meta.network !== r.network) throw new Error('the network changed since the site asked; ask again from the site');
   if (activeAccount(meta).id !== r.accountId) throw new Error('you switched accounts since the site asked; ask again from the site');
   const network = r.network;
+  if (r.method === 'signTransaction') await settleCourier(network, 0); // it pays the fee
   const { courier } = await keysFor(network);
   const vault = await vaultAddress(network);
   const { server, cfg } = await net(network);
@@ -1741,7 +1847,16 @@ async function handle(req: Request): Promise<unknown> {
           `Your courier also holds ${courierAssets.map((a) => `${fmt(BigInt(a.units), a.decimals)} ${a.code}`).join(', ')}. STEQ moves these into your vault right after the key change, paid by the old courier.${subEntries > 0 ? " A trustline other than USDC keeps its reserve (0.5 XLM) and the account's own 1 XLM on the old courier; the last screen lists anything left there." : ''}`,
         );
       } else {
-        warnings.push('The old courier is closed at the end: all of its XLM, the account reserve included, moves to the new courier, so nothing is left on the old words.');
+        warnings.push('The old courier is closed at the end: all of its XLM, the account reserve included, moves to the new courier.');
+      }
+      const inUse = meta.courierIndex[r.network];
+      const others = (await couriersOnLedger(r.network).catch(() => [])).filter((c) => c.index !== inUse);
+      if (others.length) {
+        const rich = others.filter((c) => (spareXlm(c) as bigint) >= COURIER_WORTH_STROOPS);
+        const names = (list: Courier[]) => list.map((c) => `${c.address.slice(0, 5)}…${c.address.slice(-5)}`).join(', ');
+        warnings.push(
+          `Your current words also control ${others.length === 1 ? 'another account' : `${others.length} other accounts`} (${names(others)}), such as a courier you rotated away from. ${others.length === 1 ? 'It stays' : 'They stay'} with the old words, and an account always keeps a reserve of about 1 XLM.${rich.length ? ` ${names(rich)} ${rich.length === 1 ? 'holds' : 'hold'} more than that: move it first from the home screen.` : ''}`,
+        );
       }
       const unlisted = await unlistedOn(r.network, server, cfg, courier.publicKey()).catch(() => []);
       if (unlisted.length) {
@@ -1897,8 +2012,10 @@ async function handle(req: Request): Promise<unknown> {
       if (!isValidMnemonic(phrase)) throw new Error('this is not a valid 12- or 24-word seed phrase');
       if (req.password.length < MIN_PASSWORD_LENGTH) throw new Error(`use at least ${MIN_PASSWORD_LENGTH} characters`);
       const keystore = await seal(phrase, req.password);
+      // restored words that are already in use on mainnet open there: on testnet the wallet would look empty
+      const network = req.restored && (await usedOnMainnet(phrase)) ? 'mainnet' : DEFAULT_META.network;
       await chrome.storage.local.set({ keystore });
-      await setMeta({ ...DEFAULT_META });
+      await setMeta({ ...DEFAULT_META, network });
       await startSession(PRIMARY, phrase);
       await touch();
       return true;
@@ -1943,13 +2060,16 @@ async function handle(req: Request): Promise<unknown> {
       return true;
 
     case 'overview': {
+      const { network } = await getMeta();
+      await settleCourier(network);
       const meta = await getMeta();
-      const network = meta.network;
       const { courier } = await keysFor(network);
       const vault = await vaultAddress(network);
       const { server, cfg } = await net(network);
-      const [deployed, vaultBalances, courierBalances, prices] = await Promise.all([
-        vaultLive(network, server, cfg, vault),
+      const live = vaultLive(network, server, cfg, vault);
+      const [deployed, ours, vaultBalances, courierBalances, prices] = await Promise.all([
+        live,
+        live.then((yes) => !yes || vaultIsOurs(network, server, cfg, vault)),
         w.balances(server, cfg, vault),
         w.balances(server, cfg, courier.publicKey()),
         oracleUsd(network, server, cfg),
@@ -2007,6 +2127,7 @@ async function handle(req: Request): Promise<unknown> {
       const overview: Overview = {
         vault,
         deployed: Boolean(deployed),
+        keyChanged: Boolean(deployed) && !ours,
         courier: courier.publicKey(),
         courierXlm: courierUnits === null ? null : fmt(courierUnits as bigint),
         courierFunded: courierCourierUnits >= (deployed ? keepUnits / 2n : minUnits),
@@ -2020,6 +2141,8 @@ async function handle(req: Request): Promise<unknown> {
         totalUsdAll: totals.some((x) => x.usd !== null) ? totals.reduce((s, x) => s + (x.usd ?? 0), 0) : null,
         pricesFrom: priced.length ? 'Reflector oracle' : null,
       };
+      // a courier without XLM may have been rotated in another browser
+      if (!overview.courierFunded && (await settleCourier(network, 30_000))) return handle(req);
       return overview;
     }
 
@@ -2135,7 +2258,7 @@ async function handle(req: Request): Promise<unknown> {
       const { courier } = await keysFor(meta.network);
       const { server, cfg } = await net(meta.network);
       const vault = await vaultAddress(meta.network);
-      if (!(await w.vaultExists(server, cfg, vault))) throw new Error('create your vault first');
+      await vaultReady(meta.network, server, cfg, vault);
       // launchpad tokens first, while the courier still has all of its XLM for the fees
       const launch: { code: string; units: bigint; decimals: number; hash: string }[] = [];
       for (const t of await launchTokensOn(meta.network, server, cfg, courier.publicKey())) {
@@ -2162,7 +2285,7 @@ async function handle(req: Request): Promise<unknown> {
       const { courier } = await keysFor(meta.network);
       const { server, cfg } = await net(meta.network);
       const vault = await vaultAddress(meta.network);
-      if (!(await w.vaultExists(server, cfg, vault))) throw new Error('create your vault first');
+      await vaultReady(meta.network, server, cfg, vault);
       const asset = (w.knownAssets(cfg) as { code: string; decimals: number }[]).find((a) => a.code === req.code);
       if (!asset) throw new Error('unknown asset');
       const units = w.parseUnits(req.amount, asset.decimals) as bigint;
@@ -2200,7 +2323,7 @@ async function handle(req: Request): Promise<unknown> {
       const { courier } = await keysFor(meta.network);
       const { server, cfg } = await net(meta.network);
       const vault = await vaultAddress(meta.network);
-      if (!(await w.vaultExists(server, cfg, vault))) throw new Error('create your vault first');
+      await vaultReady(meta.network, server, cfg, vault);
       const t = (await launchTokensOn(meta.network, server, cfg, courier.publicKey())).find((x) => x.token === req.token);
       if (!t) throw new Error('the courier does not hold this launchpad token');
       const units = w.parseUnits(req.amount, 7) as bigint;
@@ -2222,6 +2345,7 @@ async function handle(req: Request): Promise<unknown> {
     case 'rotateCourier': {
       const meta = await getMeta();
       const network = meta.network;
+      const acct = activeAccount(meta);
       const oldIndex = meta.courierIndex[network];
       const oldCourier = await courierAt(oldIndex);
       const newCourier = await courierAt(oldIndex + 1);
@@ -2233,7 +2357,7 @@ async function handle(req: Request): Promise<unknown> {
         throw new Error(`the courier has only ${fmt(spendable)} XLM to spare, too little to fund a new one. Send it at least 3 XLM first.`);
       }
       const vault = await vaultAddress(network);
-      const deployed = await w.vaultExists(server, cfg, vault);
+      const deployed = (await w.vaultExists(server, cfg, vault)) && (await vaultIsOurs(network, server, cfg, vault));
       let tokens: string[] = [];
       if (deployed) {
         try {
@@ -2252,27 +2376,75 @@ async function handle(req: Request): Promise<unknown> {
       }
       const unlisted = await unlistedOn(network, server, cfg, oldCourier.publicKey()).catch(() => []);
       const moved = (await w.moveCourierXlm(server, cfg, oldCourier, newCourier.publicKey())) as { hash: string; units: bigint } | null;
-      await setMeta({ courierIndex: { ...meta.courierIndex, [network]: oldIndex + 1 } });
+      await setCourierNumber(network, acct, oldIndex, oldIndex + 1);
       if (moved) {
         await pushHistory(network, { at: Date.now(), kind: 'courier', hash: moved.hash, summary: `Courier rotated, moved ${fmt(moved.units)} XLM`, ok: true });
       }
       return { courier: newCourier.publicKey(), moved: moved ? fmt(moved.units) : '0', tokens, left: [...unlisted.map((a) => `${a.amount} ${a.code}`), ...nfts.left] };
     }
 
-    case 'findCourier': {
-      // Recovery: switch back to the earlier courier (same seed) that still holds the most XLM.
+    case 'otherCouriers': {
+      // Couriers from the same words, other than the one in use, that hold money: someone paid an
+      // address from before a rotation, or the words came from a wallet with several accounts.
       const meta = await getMeta();
       const network = meta.network;
-      const { server, cfg } = await net(network);
       const current = meta.courierIndex[network];
-      let best = { index: current, units: 0n };
-      for (let i = 0; i <= current + 1; i++) {
-        const units = ((await w.accountXlm(server, cfg, (await courierAt(i)).publicKey())) as bigint | null) ?? 0n;
-        if (units > best.units || (units === best.units && i === current)) best = { index: i, units };
+      const { server, cfg } = await net(network);
+      const out: OtherCourier[] = [];
+      for (const c of await couriersOnLedger(network)) {
+        if (c.index === current) continue;
+        const spare = spareXlm(c) as bigint;
+        const tokens = c.subEntries ? ((await w.balances(server, cfg, c.address)) as { code: string; units: bigint; decimals: number }[]).filter((b) => b.code !== 'XLM' && b.units > 0n) : [];
+        if (spare < COURIER_WORTH_STROOPS && !tokens.length) continue;
+        out.push({ index: c.index, address: c.address, xlm: fmt(spare), tokens: tokens.map((t) => ({ code: t.code, amount: fmt(t.units, t.decimals) })), later: c.index > current });
       }
-      if (best.units < 15_000_000n) throw new Error('no courier from this seed holds enough XLM. Send 3 or more XLM to the courier address.');
-      if (best.index !== current) await setMeta({ courierIndex: { ...meta.courierIndex, [network]: best.index } });
-      return { courier: (await courierAt(best.index)).publicKey(), index: best.index, xlm: fmt(best.units) };
+      return out;
+    }
+
+    case 'useCourier': {
+      // Only ever forward: an earlier courier may have been left because its key leaked.
+      const meta = await getMeta();
+      const network = meta.network;
+      const current = meta.courierIndex[network];
+      const to = (await couriersOnLedger(network, current)).find((c) => c.index === req.index && c.index > current);
+      if (!to) throw new Error('that courier is not on the ledger');
+      await setCourierNumber(network, activeAccount(meta), current, to.index);
+      return { courier: to.address };
+    }
+
+    case 'collectCourier': {
+      // Empties an earlier courier: its tokens go into the vault, its XLM to the courier in use.
+      const meta = await getMeta();
+      const network = meta.network;
+      const current = meta.courierIndex[network];
+      if (!Number.isInteger(req.index) || req.index < 0 || req.index >= current) throw new Error('that is not an earlier courier');
+      const { server, cfg } = await net(network);
+      const from = await courierAt(req.index);
+      const to = await courierAt(current);
+      const vault = await vaultAddress(network);
+      let tokens: string[] = [];
+      let failed: string | null = null;
+      let lent = 0n;
+      if ((await w.vaultExists(server, cfg, vault)) && (await vaultIsOurs(network, server, cfg, vault))) {
+        const holds = ((await w.balances(server, cfg, from.publicKey())) as { code: string; units: bigint }[]).some((b) => b.code !== 'XLM' && b.units > 0n);
+        if (holds && ((await w.spendableXlm(server, from.publicKey())) as bigint) < 10_000_000n) {
+          // it cannot pay for moving its tokens: lend it 1 XLM, which comes back with the rest below
+          if (((await w.spendableXlm(server, to.publicKey())) as bigint) < 15_000_000n) throw new Error('your courier needs about 3 XLM first, to pay for moving these tokens');
+          lent = 10_000_000n;
+          await w.payCourier(server, cfg, to, from.publicKey(), lent);
+        }
+        try {
+          tokens = await courierTokensToVault(network, server, cfg, from, vault);
+        } catch (e) {
+          failed = errorText(e) as string; // the XLM, a loan included, still comes back
+        }
+      }
+      const moved = (await w.moveCourierXlm(server, cfg, from, to.publicKey())) as { hash: string; units: bigint } | null;
+      const own = (moved?.units ?? 0n) - lent; // what was there before the loan
+      if (moved) {
+        await pushHistory(network, { at: Date.now(), kind: 'courier', hash: moved.hash, summary: own > 0n ? `Moved ${fmt(moved.units)} XLM from an earlier courier` : `Got back ${fmt(moved.units)} XLM lent to an earlier courier for fees`, ok: true });
+      }
+      return { xlm: own > 0n ? fmt(own) : '0', tokens, failed };
     }
 
     case 'getSlippage':
@@ -2759,7 +2931,7 @@ async function handle(req: Request): Promise<unknown> {
       const { courier } = await keysFor(meta.network);
       const { server, cfg } = await net(meta.network);
       const vault = await vaultAddress(meta.network);
-      if (!(await w.vaultExists(server, cfg, vault))) throw new Error('create your vault first');
+      await vaultReady(meta.network, server, cfg, vault);
       const tokenId = Number(req.tokenId);
       if (!StrKey.isValidContract(req.contract) || !Number.isInteger(tokenId) || tokenId < 0) throw new Error('invalid NFT');
       const { hash } = (await w.courierNftTransfer(server, cfg, courier, req.contract, vault, tokenId)) as { hash: string };
@@ -3546,7 +3718,9 @@ const NEEDS_UNLOCK = new Set<Request['type']>([
   'sweep',
   'addTrustline',
   'rotateCourier',
-  'findCourier',
+  'otherCouriers',
+  'useCourier',
+  'collectCourier',
   'depositLimits',
   'courierLaunchTokens',
   'courierUnlisted',

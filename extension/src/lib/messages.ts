@@ -62,6 +62,8 @@ export interface AccountSummary {
 export interface Overview {
   vault: string;
   deployed: boolean;
+  /** the vault answers to other words than this wallet's: its key was changed elsewhere */
+  keyChanged: boolean;
   courier: string;
   courierXlm: string | null; // null = courier account not created yet
   courierFunded: boolean;
@@ -73,6 +75,16 @@ export interface Overview {
   totals: { code: string; amount: string; usd: number | null }[];
   totalUsdAll: number | null;
   pricesFrom: string | null;
+}
+
+/** Another courier from the same words that holds money. `later` ones can be used, earlier ones emptied into the wallet. */
+export interface OtherCourier {
+  index: number;
+  address: string;
+  /** XLM it can give away (above its reserve) */
+  xlm: string;
+  tokens: { code: string; amount: string }[];
+  later: boolean;
 }
 
 /** A classic asset on the courier that STEQ does not list; it is shown, never moved. */
@@ -425,7 +437,7 @@ export type Request =
   | { type: 'rotationPreview'; id: string }
   | { type: 'rotationConfirm'; id: string; password: string; acceptFee?: string }
   | { type: 'adoptVault'; address: string }
-  | { type: 'importWallet'; mnemonic: string; password: string }
+  | { type: 'importWallet'; mnemonic: string; password: string; restored?: boolean }
   | { type: 'unlock'; password: string }
   | { type: 'lock' }
   | { type: 'setNetwork'; network: NetworkName }
@@ -437,7 +449,9 @@ export type Request =
   | { type: 'sweep' }
   | { type: 'addTrustline' }
   | { type: 'rotateCourier' }
-  | { type: 'findCourier' }
+  | { type: 'otherCouriers' }
+  | { type: 'useCourier'; index: number }
+  | { type: 'collectCourier'; index: number }
   | { type: 'depositLimits' }
   | { type: 'listAccounts' }
   | { type: 'scanIncoming' }

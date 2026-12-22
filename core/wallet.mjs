@@ -17,6 +17,7 @@ import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { isMissing, newTx, sendAndWait } from './network.mjs';
 import { marginResourceFee, maxNetworkFee, FeeTooHighError, DEFAULT_FEE_CAP_STROOPS } from './fees.mjs';
+import { COURIER_LEAVES_STROOPS } from './couriers.mjs';
 import { signVaultEntries, decodeInvocation, entryAddress, matchesExpectedCalls, SIGNATURE_TTL_LEDGERS } from './steq-core.mjs';
 
 /** XLM kept on the courier: base reserve, a trustline reserve, fees, and enough to fund a new courier on rotation. */
@@ -624,8 +625,7 @@ export async function spendableXlm(server, address) {
     return 0n;
   }
   const reserve = BigInt(2 + entry.numSubEntries) * 5_000_000n;
-  const feeBuffer = 1_000_000n;
-  const spendable = BigInt(entry.balance) - reserve - feeBuffer;
+  const spendable = BigInt(entry.balance) - reserve - COURIER_LEAVES_STROOPS;
   return spendable > 0n ? spendable : 0n;
 }
 

@@ -14,6 +14,7 @@ import { TokenDetail } from './TokenDetail';
 import { Nfts } from './Nfts';
 import { Market, MarketTeaser } from './Market';
 import { LaunchHoldings, Launchpad, LaunchTeaser } from './Launchpad';
+import { OtherCouriers } from './OtherCouriers';
 
 type Tab = 'assets' | 'nfts' | 'activity' | 'security';
 type Page = 'wallet' | 'market' | 'launchpad';
@@ -112,29 +113,24 @@ function ActionButton({ label, onClick, disabled, children }: { label: string; o
   );
 }
 
-function CourierRescue({ courier, network, canSearch, onFixed }: { courier: string; network: NetworkName; canSearch: boolean; onFixed: () => void }) {
-  const [busy, setBusy] = useState<'friendbot' | 'find' | null>(null);
+function CourierRescue({ courier, network, onFixed }: { courier: string; network: NetworkName; onFixed: () => void }) {
+  const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function run(kind: 'friendbot' | 'find') {
-    setBusy(kind);
+  async function fund() {
+    setBusy(true);
     setError(null);
     setNote(null);
     try {
-      if (kind === 'friendbot') {
-        await call({ type: 'fundTestnet' });
-        setNote('Courier funded with testnet XLM.');
-      } else {
-        const r = await call<{ courier: string; index: number; xlm: string }>({ type: 'findCourier' });
-        setNote(`Switched to courier ${short(r.courier)} with ${amountText(r.xlm)} XLM.`);
-      }
+      await call({ type: 'fundTestnet' });
+      setNote('Courier funded with testnet XLM.');
       onFixed();
     } catch (e) {
       const msg = (e as Error).message;
-      setError(kind === 'friendbot' && /fund|exist|400/i.test(msg) ? 'Friendbot refused (it only funds a brand new account). Send XLM to the courier instead.' : msg);
+      setError(/fund|exist|400/i.test(msg) ? 'Friendbot refused (it only funds a brand new account). Send XLM to the courier instead.' : msg);
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   }
 
@@ -143,19 +139,10 @@ function CourierRescue({ courier, network, canSearch, onFixed }: { courier: stri
       <span className="text-[13px] text-warn">
         The courier is low on XLM and cannot pay fees. Send 3 or more XLM to {short(courier, 6, 6)} (Receive, "From an exchange").
       </span>
-      {(network === 'testnet' || canSearch) && (
-        <div className="flex flex-wrap gap-2">
-          {network === 'testnet' && (
-            <Button className="min-h-9 px-3 text-xs" busy={busy === 'friendbot'} disabled={busy !== null} onClick={() => void run('friendbot')}>
-              Fund with friendbot
-            </Button>
-          )}
-          {canSearch && (
-            <Button variant="secondary" className="min-h-9 px-3 text-xs" busy={busy === 'find'} disabled={busy !== null} onClick={() => void run('find')}>
-              Use an earlier courier
-            </Button>
-          )}
-        </div>
+      {network === 'testnet' && (
+        <Button className="min-h-9 self-start px-3 text-xs" busy={busy} onClick={() => void fund()}>
+          Fund with friendbot
+        </Button>
       )}
       {note && <span className="text-xs text-good">{note}</span>}
       <ErrorNote error={error} />
@@ -317,7 +304,7 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
 
   const courierXlm = Number(overview.courierXlm ?? 0);
   // The courier keeps about 4 XLM for fees; only flag XLM well above that (a deposit or an imported wallet).
-  const deposits = [...overview.courierAssets.filter((a) => a.code !== 'XLM' || Number(a.amount) > 6).map(plainItem), ...courierLaunch.map(courierItem)];
+  const deposits = overview.keyChanged ? [] : [...overview.courierAssets.filter((a) => a.code !== 'XLM' || Number(a.amount) > 6).map(plainItem), ...courierLaunch.map(courierItem)];
 
   const vaultXlm = overview.assets.find((a) => a.code === 'XLM')?.amount ?? '0';
   const totalXlm = overview.totals?.find((a) => a.code === 'XLM')?.amount ?? vaultXlm;
@@ -373,7 +360,7 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
 
   const actions = (
     <div className="grid grid-cols-4 gap-2">
-      <ActionButton label="Send" onClick={() => setModal('send')} disabled={courierXlm < 1.1}>
+      <ActionButton label="Send" onClick={() => setModal('send')} disabled={courierXlm < 1.1 || overview.keyChanged}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5EEAD4" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M12 19V5M5 12l7-7 7 7" />
         </svg>
@@ -383,7 +370,7 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
           <path d="M12 5v14M5 12l7 7 7-7" />
         </svg>
       </ActionButton>
-      <ActionButton label="Swap" onClick={() => setModal('swap')} disabled={courierXlm < 1.1}>
+      <ActionButton label="Swap" onClick={() => setModal('swap')} disabled={courierXlm < 1.1 || overview.keyChanged}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5EEAD4" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" />
         </svg>
@@ -415,17 +402,31 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
 
   const banners = (
     <>
+      {overview.keyChanged && (
+        <WarnNote>
+          This vault answers to other words now: its key was changed. To spend from it, restore STEQ with the new words. If you did not change the key yourself, someone else had your words: do not send
+          anything more to this vault.
+        </WarnNote>
+      )}
       {courierXlm < 1.5 && (
         <CourierRescue
           courier={overview.courier}
           network={state.network}
-          canSearch={state.courierIndex > 0}
           onFixed={() => {
             refresh();
             onStateChange();
           }}
         />
       )}
+      <OtherCouriers
+        courier={overview.courier}
+        low={courierXlm < 1.5}
+        refreshKey={refreshKey}
+        onChanged={() => {
+          refresh();
+          onStateChange();
+        }}
+      />
       {deposits.length > 0 && (
         <Card className="flex items-center justify-between gap-3 border-accent/40 px-4 py-3">
           <span className="flex flex-col gap-1 text-[13px]">

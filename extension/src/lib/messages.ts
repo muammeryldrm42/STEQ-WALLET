@@ -3,6 +3,10 @@
 // only in the two moments the user must see it: creation and an explicit,
 // password-protected reveal.
 
+import type { DepthStep, PoolSlot } from '../../../core/chart-math.mjs';
+
+export type { DepthStep, PoolSlot };
+
 export type NetworkName = 'testnet' | 'mainnet';
 
 export interface AssetBalance {
@@ -474,6 +478,21 @@ export interface DefiPool {
   curve?: { sqrt: number; tick: number; spacing: number; active: number; rewarded: number; aquaUsd: number | null };
   mine: DefiPosition | null;
 }
+/** A pool's last days for its charts, from its own events. Times are in seconds. */
+export interface DefiHistory {
+  slots: PoolSlot[];
+  /** what was really read */
+  from: number;
+  to: number;
+  /** false when the nodes gave up before all the days asked for were read */
+  complete: boolean;
+  /** what volume and value are counted in: "usd", or the code of a token where there are no prices (testnet) */
+  unit: string;
+  /** the token a price reads best in: dollars, else XLM. A concentrated pool keeps the way its price ranges are in */
+  quote: 0 | 1;
+  /** neither token is worth a dollar: past amounts are counted at today's prices */
+  todaysPrices: boolean;
+}
 export interface DefiData {
   router: string;
   pools: DefiPool[];
@@ -636,6 +655,8 @@ export type Request =
   | { type: 'defi' }
   | { type: 'defiMine' }
   | { type: 'defiDays'; pool?: string }
+  | { type: 'defiHistory'; pool: string; days: number }
+  | { type: 'defiDepth'; pool: string }
   | ({ type: 'prepareDefi' } & DefiAction)
   | { type: 'confirmDefi'; id: string; acceptFee?: string }
   | { type: 'listContacts' }

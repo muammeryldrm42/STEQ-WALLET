@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AreaSeries, CandlestickSeries, ColorType, createChart, CrosshairMode, LineStyle, type IChartApi, type ISeriesApi, type MouseEventParams, type UTCTimestamp } from 'lightweight-charts';
+import { chartNumber } from '../../../../core/chart-math.mjs';
 import { autoInterval, buildCandles, candleSlots, CANDLE_INTERVALS, MAX_CANDLE_SLOTS } from '../../../../core/candles.mjs';
 
 // Charts by TradingView Lightweight Charts (Apache-2.0, https://www.tradingview.com/), drawn from the
@@ -30,31 +31,18 @@ function savePrefs(p: Prefs) {
   }
 }
 
-const SUB = '₀₁₂₃₄₅₆₇₈₉';
-/** A number for the chart: compact for big ones, and 0.0₅123 for tiny prices. */
-export function chartNumber(v: number): string {
-  const a = Math.abs(v);
-  if (a === 0) return '0';
-  if (a >= 1e9) return `${(v / 1e9).toFixed(2)}B`;
-  if (a >= 1e6) return `${(v / 1e6).toFixed(2)}M`;
-  if (a >= 1e4) return `${(v / 1e3).toFixed(1)}K`;
-  if (a >= 1) return v.toLocaleString('en-US', { maximumFractionDigits: 2 });
-  if (a >= 0.001) return v.toPrecision(4).replace(/0+$/, '');
-  // 0.000001234 -> 0.0₅1234
-  const zeros = Math.floor(-Math.log10(a)) - 1;
-  const digits = Math.round(a * 10 ** (zeros + 4)).toString().slice(0, 4).replace(/0+$/, '') || '0';
-  const sub = String(zeros)
-    .split('')
-    .map((d) => SUB[Number(d)])
-    .join('');
-  return `${v < 0 ? '-' : ''}0.0${sub}${digits}`;
-}
-
 // The chart draws in UTC; shifting by the local offset makes its axis read in local time.
-const tz = (t: number) => (t - new Date(t * 1000).getTimezoneOffset() * 60) as UTCTimestamp;
-const untz = (t: number) => t + new Date(t * 1000).getTimezoneOffset() * 60;
+export const tz = (t: number) => (t - new Date(t * 1000).getTimezoneOffset() * 60) as UTCTimestamp;
+export const untz = (t: number) => t + new Date(t * 1000).getTimezoneOffset() * 60;
 
-const COLORS = { up: '#3ddc97', down: '#f87171', text: '#8a94a3', grid: 'rgba(138,148,163,0.08)', line: '#262b33', label: '#181c22' };
+export const COLORS = { up: '#3ddc97', down: '#f87171', text: '#8a94a3', grid: 'rgba(138,148,163,0.08)', line: '#262b33', label: '#181c22' };
+
+/** The link the library's license asks for. Its own logo brings a style of its own, which the extension's content security policy blocks. */
+export const ChartCredit = () => (
+  <a className="hover:underline" href="https://www.tradingview.com/" target="_blank" rel="noreferrer">
+    Charts by TradingView
+  </a>
+);
 
 export function LaunchChart({ points, quoteUsd, code, supply }: { points: Point[]; quoteUsd: number | null; code: string; supply: number }) {
   const [prefs, setPrefs] = useState<Prefs>(loadPrefs);
@@ -91,7 +79,7 @@ export function LaunchChart({ points, quoteUsd, code, supply }: { points: Point[
     if (!el || points.length < 2) return;
     const c = createChart(el, {
       autoSize: true,
-      layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: COLORS.text, fontFamily: 'Inter, system-ui, sans-serif', fontSize: 11, attributionLogo: true },
+      layout: { background: { type: ColorType.Solid, color: 'transparent' }, textColor: COLORS.text, fontFamily: 'Inter, system-ui, sans-serif', fontSize: 11, attributionLogo: false },
       grid: { vertLines: { color: COLORS.grid }, horzLines: { color: COLORS.grid } },
       rightPriceScale: { borderVisible: false, scaleMargins: { top: 0.12, bottom: 0.08 } },
       timeScale: { borderVisible: false, timeVisible: sec < 86400, secondsVisible: false, rightOffset: 2, fixLeftEdge: true, lockVisibleTimeRangeOnResize: true },
@@ -208,7 +196,12 @@ export function LaunchChart({ points, quoteUsd, code, supply }: { points: Point[
           </>
         )}
       </div>
-      <div ref={box} className="h-[320px] w-full" />
+      <div className="relative h-[320px] w-full">
+        <div ref={box} className="absolute inset-0" />
+      </div>
+      <div className="text-right text-[11px] text-mute">
+        <ChartCredit />
+      </div>
     </div>
   );
 }

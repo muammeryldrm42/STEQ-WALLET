@@ -17,7 +17,7 @@ import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { launchBalances, nftCall, readCall, scanEvents } from './wallet.mjs';
 import { matchesExpectedCalls } from './steq-core.mjs';
 import { priceNow, sqrtOf } from './range-math.mjs';
-export { atLeast, matchingAmounts, mostAmounts, shareAmounts } from './pool-math.mjs';
+export { atLeast, matchingAmounts, mostAmounts, shareAmounts, tradeSize } from './pool-math.mjs';
 export * from './range-math.mjs';
 
 /** The Aquarius router and its reward token (AQUA). From docs.aqua.network, "Addresses & networks". */
@@ -47,6 +47,11 @@ const SAME_WORTH = [
   ['XLM', 'yXLM'],
   ['BTC', 'SolvBTC'],
 ];
+/** Which of a pool's tokens is worth a dollar: its place (0 or 1), or null when neither is. */
+export const dollarSide = (codes) => {
+  const best = SAME_WORTH[0].find((code) => codes.includes(code));
+  return best ? codes.indexOf(best) : null;
+};
 /** May these two tokens (by the codes STEQ lists them under) be in a stable pool together? */
 export const worthTheSame = (a, b) => SAME_WORTH.some((group) => group.includes(a) && group.includes(b));
 
@@ -439,24 +444,28 @@ export const TRADES_AT_ONCE = 25;
 /**
  * The trades of up to 25 pools between two ledgers, from the pools' events: how many, and how much of each token was
  * paid in. `lastLedger` is how far the nodes got: before `endLedger` when they gave up on the way.
- * @returns {Promise<{ byPool: Map<string, { trades: number, paidIn: [bigint, bigint] }>, lastLedger: number }>}
+ * With `sizeOf(state, amounts, i)`, amounts in smallest units and `i` the token that was paid in, the sizes are added
+ * up as well.
+ * @returns {Promise<{ byPool: Map<string, { trades: number, paidIn: [bigint, bigint], size: number }>, lastLedger: number }>}
  */
-export async function poolTrades(server, states, { startLedger, endLedger }) {
+export async function poolTrades(server, states, { startLedger, endLedger }, sizeOf = () => 0) {
   const pools = states.slice(0, TRADES_AT_ONCE);
   const trade = xdr.ScVal.scvSymbol('trade').toXDR('base64');
   const filters = [];
   for (let i = 0; i < pools.length; i += 5) filters.push({ type: 'contract', contractIds: pools.slice(i, i + 5).map((s) => s.pool), topics: [[trade, '**']] });
-  const byPool = new Map(pools.map((s) => [s.pool, { trades: 0, paidIn: [0n, 0n] }]));
-  const tokens = new Map(pools.map((s) => [s.pool, s.tokens]));
+  const byPool = new Map(pools.map((s) => [s.pool, { trades: 0, paidIn: [0n, 0n], size: 0 }]));
+  const stateOf = new Map(pools.map((s) => [s.pool, s]));
   const { events, lastLedger } = await scanEvents(server, filters, { startLedger, endLedger });
   for (const ev of events) {
     const pool = String(ev.contractId);
     try {
-      const i = tokens.get(pool).indexOf(String(scValToNative(ev.topic[1])));
-      const units = BigInt(scValToNative(ev.value)[0]);
+      const state = stateOf.get(pool);
+      const i = state.tokens.indexOf(String(scValToNative(ev.topic[1])));
+      const [units, got] = scValToNative(ev.value).map(BigInt);
       if (i < 0) continue;
       const seen = byPool.get(pool);
       seen.paidIn[i] += units;
+      seen.size += sizeOf(state, i === 0 ? [units, got] : [got, units], i);
       seen.trades++;
     } catch {
       /* an event of another shape is no trade */

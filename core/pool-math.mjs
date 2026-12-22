@@ -24,3 +24,10 @@ export const shareAmounts = ({ reserves, shares }, part) => reserves.map((r) => 
 
 /** `value` less the slippage, in hundredths of a percent. */
 export const atLeast = (value, bps) => (value * (10_000n - BigInt(bps))) / 10_000n;
+
+/**
+ * How large a trade was, from what its two sides were worth: the side whose worth is known best, unless the other
+ * one was worth less than half of it. Pushing the price of a small pool far away and back in one transaction looks
+ * like a large trade on one side only.
+ */
+export const tradeSize = (best, other) => (other < best / 2 ? other : best);

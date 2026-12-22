@@ -63,6 +63,19 @@ describe('reading transfers from the network', () => {
     expect([lastLedger, complete]).toEqual([4000, false]);
     await expect(scanEvents(node([], () => true), [], day)).rejects.toThrow('processing limit');
   });
+  it('stops paging where the piece ends, although a cursor would go on', async () => {
+    const pages = [];
+    const busy = {
+      // 1000 events a page, four of them per ledger; only the first question knows where to stop
+      getEvents: async ({ startLedger, cursor }) => {
+        const from = cursor ? Number(cursor) : startLedger;
+        pages.push(from);
+        return { events: Array.from({ length: 1000 }, (_, i) => event(from + Math.floor(i / 4), xlm, friend, vault, i128(1n), 'native')), cursor: String(from + 250) };
+      },
+    };
+    const { events, complete } = await scanEvents(busy, [], { startLedger: 1, endLedger: 600 });
+    expect([pages, events.length, complete]).toEqual([[1, 251, 501], 2400, true]);
+  });
   it('finds NFTs from both kinds of contracts', async () => {
     const map = xdr.ScVal.scvMap([new xdr.ScMapEntry({ key: word('token_id'), val: xdr.ScVal.scvU32(326) })]);
     const s = node([event(10, nft, friend, vault, xdr.ScVal.scvU32(3)), event(20, other, friend, vault, map), event(30, foo, friend, vault, i128(9n))]);

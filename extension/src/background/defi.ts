@@ -6,8 +6,10 @@ import { StrKey } from '@stellar/stellar-sdk';
 // @ts-expect-error JS module without types
 import * as aq from '../../../core/aquarius.mjs';
 // @ts-expect-error JS module without types
+import { poolDepth, poolMoments, poolSlots, rateFrom } from '../../../core/pool-history.mjs';
+// @ts-expect-error JS module without types
 import { balances, formatUnits, knownAssets, parseUnits } from '../../../core/wallet.mjs';
-import type { DefiAction, DefiData, DefiDay, DefiPool, DefiPosition, DefiRange, NetworkName } from '../lib/messages';
+import type { DefiAction, DefiData, DefiDay, DefiHistory, DefiPool, DefiPosition, DefiRange, DepthStep, NetworkName } from '../lib/messages';
 
 export interface DefiContext {
   network: NetworkName;
@@ -250,26 +252,148 @@ export async function defiDays(ctx: DefiContext, only?: string): Promise<Record<
   const missing = wanted.filter((s) => Date.now() - (days.get(s.pool)?.at ?? 0) > DAY_TTL_MS);
   const endLedger = missing.length ? Number((await ctx.scanner.getLatestLedger()).sequence) : 0;
   const startLedger = endLedger - DAY_LEDGERS;
+  /** a trade in dollars: the dollar side of it, or what was paid in */
+  const sizeOf = (s: PoolState, amounts: [bigint, bigint], from: 0 | 1) => {
+    const sides = amounts.map((x, i) => (Number(x) / 10 ** decimals.get(s.tokens[i])!) * (usd[s.tokens[i]] ?? 0));
+    const best = (aq.dollarSide(s.tokens.map((t) => assets.get(t)!.code)) as 0 | 1 | null) ?? from;
+    return aq.tradeSize(sides[best], sides[1 - best]) as number;
+  };
   for (let i = 0; i < missing.length; i += aq.TRADES_AT_ONCE) {
     const part = missing.slice(i, i + aq.TRADES_AT_ONCE);
-    const { byPool, lastLedger } = (await aq.poolTrades(ctx.scanner, part, { startLedger, endLedger })) as { byPool: Map<string, { trades: number; paidIn: [bigint, bigint] }>; lastLedger: number };
+    const { byPool, lastLedger } = (await aq.poolTrades(ctx.scanner, part, { startLedger, endLedger }, sizeOf)) as { byPool: Map<string, { trades: number; paidIn: [bigint, bigint]; size: number }>; lastLedger: number };
     const seconds = (lastLedger - startLedger) * 5;
     for (const s of part) {
-      const { trades, paidIn } = byPool.get(s.pool)!;
-      const [value, traded] = [s.reserves, paidIn].map((x) => aq.usdOf(s, x, usd, decimals) as number | null);
+      const { trades, paidIn, size } = byPool.get(s.pool)!;
+      const [value, paid] = [s.reserves, paidIn].map((x) => aq.usdOf(s, x, usd, decimals) as number | null);
       days.set(s.pool, {
         at: Date.now(),
         day: {
           trades,
           hours: Math.round(seconds / 3600),
           volume: paidIn.map((x, j) => formatUnits(x, assets.get(s.tokens[j])!.decimals)) as [string, string],
-          usd: traded,
-          feesYearPct: value !== null && traded !== null ? (aq.feesPerYear(s, value, traded, seconds) as number | null) : null,
+          usd: paid !== null ? size : null,
+          // fees are taken from what is paid in
+          feesYearPct: value !== null && paid !== null ? (aq.feesPerYear(s, value, paid, seconds) as number | null) : null,
         },
       });
     }
   }
   return Object.fromEntries(wanted.map((s) => [s.pool, days.get(s.pool)!.day]));
+}
+
+// ---------- a pool's charts ----------
+
+type Moment = { ledger: number; t: number };
+/** What was read of a pool's events, from one ledger to another without a gap. */
+interface Past {
+  from: number;
+  to: number;
+  moments: Moment[];
+}
+const pasts = new Map<string, Past>();
+const reading = new Map<string, Promise<unknown>>();
+/** Public nodes keep events for seven days; a little less, so that a question never comes too late. */
+const PAST_LEDGERS = 7 * DAY_LEDGERS - 400;
+const PASTS_KEPT = 6;
+
+/** Adds what is missing to the pool's past: what happened since, then day by day backwards. False when the nodes gave up. */
+async function readPast(ctx: DefiContext, s: PoolState, past: Past, latest: number, ledgers: number): Promise<boolean> {
+  const read = (startLedger: number, endLedger: number) => poolMoments(ctx.scanner, s, { startLedger, endLedger }) as Promise<{ moments: Moment[]; lastLedger: number; complete: boolean }>;
+  if (past.from <= past.to && latest > past.to) {
+    const { moments, lastLedger } = await read(past.to + 1, latest);
+    past.moments.push(...moments);
+    past.to = lastLedger;
+  }
+  for (let end = past.from - 1; end >= latest - ledgers; end = past.from - 1) {
+    const start = Math.max(end - DAY_LEDGERS + 1, latest - ledgers);
+    const part = await read(start, end).catch((e) => {
+      if (past.from > past.to) throw e; // nothing to show at all
+      return null;
+    });
+    if (!part?.complete) return false; // a gap would draw a wrong line
+    past.moments.unshift(...part.moments);
+    past.from = start;
+  }
+  return true;
+}
+
+/** A pool's events of the last days, read or completed. One reader per pool at a time, so that no part is read twice. */
+async function pastOf(ctx: DefiContext, s: PoolState, days: number) {
+  const key = `${ctx.network}:${s.pool}`;
+  const run = (reading.get(key) ?? Promise.resolve())
+    .catch(() => undefined)
+    .then(async () => {
+      const latest = Number((await ctx.scanner.getLatestLedger()).sequence);
+      let past = pasts.get(key);
+      if (!past || latest - past.to > DAY_LEDGERS) past = { from: latest + 1, to: latest, moments: [] };
+      const ledgers = Math.min(Math.max(1, Math.round(days)) * DAY_LEDGERS, PAST_LEDGERS);
+      const complete = await readPast(ctx, s, past, latest, ledgers);
+      pasts.delete(key); // the ones used last stay
+      pasts.set(key, past);
+      for (const old of [...pasts.keys()].slice(0, -PASTS_KEPT)) pasts.delete(old);
+      return { moments: past.moments.filter((m) => m.ledger >= latest - ledgers), latest, start: Math.max(past.from, latest - ledgers), complete };
+    });
+  reading.set(key, run);
+  return run;
+}
+
+/** A pool below this many dollars does not say what a token was worth. */
+const REFERENCE_USD = 10_000;
+/**
+ * What a pool's amounts were worth in dollars at the time. A dollar token counts as it is. For any other pair, one of
+ * its tokens is looked up in the pool where it trades for dollars, ordinary pools first: they have fewer events to read.
+ */
+async function measureOf(ctx: DefiContext, s: PoolState, days: number, states: PoolState[], assets: Map<string, Asset>, usd: Record<string, number>) {
+  const codesOf = (x: PoolState) => x.tokens.map((t) => assets.get(t)!.code);
+  const decimals = decimalsOf(assets);
+  const dollar = aq.dollarSide(codesOf(s)) as 0 | 1 | null;
+  if (dollar !== null) return { anchor: dollar, rate: usd[s.tokens[dollar]], todaysPrices: false };
+  const worthOf = (x: PoolState) => (aq.usdOf(x, x.reserves, usd, decimals) as number | null) ?? 0;
+  const references = ([0, 1] as const).flatMap((anchor) =>
+    states.flatMap((x) => {
+      const side = aq.dollarSide(codesOf(x)) as 0 | 1 | null;
+      return side !== null && x.kind !== 'stable' && x.tokens[1 - side] === s.tokens[anchor] && worthOf(x) >= REFERENCE_USD ? [{ anchor, x, side }] : [];
+    }),
+  );
+  const [best] = references.sort((a, b) => Number(b.x.kind === 'standard') - Number(a.x.kind === 'standard') || worthOf(b.x) - worthOf(a.x));
+  if (best) {
+    const past = await pastOf(ctx, best.x, days).catch(() => null);
+    const slots = past?.complete ? (poolSlots(past.moments, best.x, best.x.tokens.map((t) => decimals.get(t)), { anchor: best.side, rate: 1 }) as DefiHistory['slots']) : [];
+    if (slots.length) return { anchor: best.anchor, rate: rateFrom(slots, best.side === 0, usd[best.x.tokens[best.side]]) as (t: number) => number, todaysPrices: false };
+  }
+  return { anchor: 1 as const, rate: usd[s.tokens[1]], todaysPrices: true };
+}
+
+/** Price, trades and what the pool held over the last days (at most seven), from the pool's own events. */
+export async function defiHistory(ctx: DefiContext, pool: string, days: number): Promise<DefiHistory> {
+  const assets = assetsOf(ctx.cfg);
+  const states = (await statesOf(ctx, await everyPool(ctx), assets)).filter((x) => x.pool === pool || !isEmpty(x));
+  const s = states.find((x) => x.pool === pool);
+  if (!s) throw new Error(AQUARIUS_ERRORS[301]);
+  const { moments, latest, start, complete } = await pastOf(ctx, s, days);
+  const now = Math.floor(Date.now() / 1000);
+  const codes = s.tokens.map((t) => assets.get(t)!.code);
+  const usd = pricesOf(ctx, states, assets);
+  const priced = s.tokens.every((t) => usd[t] !== undefined);
+  const xlm = codes[0] === 'XLM' ? 0 : 1; // or the second token, where there is no XLM
+  // on testnet there are no prices: counted in XLM
+  const { todaysPrices, ...measure } = priced ? await measureOf(ctx, s, days, states, assets, usd) : { anchor: xlm, rate: 1, todaysPrices: false };
+  const present = { ledger: latest, t: now, reserves: s.reserves.map(Number), ...(s.kind === 'concentrated' && { sqrt: s.sqrt }) };
+  return {
+    slots: poolSlots([...moments, present], s, s.tokens.map((t) => assets.get(t)!.decimals), measure) as DefiHistory['slots'],
+    from: now - (latest - start) * 5,
+    to: now,
+    complete,
+    unit: priced ? 'usd' : codes[xlm],
+    quote: s.kind === 'concentrated' ? 1 : ((aq.dollarSide(codes) as 0 | 1 | null) ?? xlm),
+    todaysPrices,
+  };
+}
+
+/** How a concentrated pool's liquidity is spread over the prices. */
+export async function defiDepth(ctx: DefiContext, pool: string): Promise<DepthStep[]> {
+  const s = await poolNow(ctx, pool, assetsOf(ctx.cfg));
+  return s.kind === 'concentrated' ? ((await poolDepth(ctx.server, s)) as DepthStep[]) : [];
 }
 
 // ---------- what the vault signs ----------

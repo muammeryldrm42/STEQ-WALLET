@@ -3,8 +3,8 @@ import type { DefiDay, DefiPool } from '../../lib/messages';
 import { fullRange, inRange, isFullRange, priceAt, priceNow, rangeAmounts, rangeLiquidity, rangeOf, type Range } from '../../../../core/range-math.mjs';
 import { Field, inputClass } from '../components';
 
-const decimalsOf = (p: DefiPool) => [p.tokens[0].decimals, p.tokens[1].decimals] as const;
-const priceText = (n: number) => n.toLocaleString('en-US', { maximumSignificantDigits: 4 });
+export const decimalsOf = (p: DefiPool) => [p.tokens[0].decimals, p.tokens[1].decimals] as const;
+export const priceText = (n: number) => n.toLocaleString('en-US', { maximumSignificantDigits: 4 });
 const per = (p: DefiPool) => `${p.tokens[1].code} per ${p.tokens[0].code}`;
 const yearly = (n: number) => (n < 0.01 ? 'under 0.01%' : `about ${n.toLocaleString('en-US', { maximumFractionDigits: n < 10 ? 2 : 0 })}%`);
 
@@ -17,11 +17,12 @@ export function rangeText(p: DefiPool, ticks: Range) {
 
 type Choice = { kind: 'around'; pct: number } | { kind: 'full' } | { kind: 'own'; ticks: Range } | { kind: 'custom'; min: string; max: string };
 
+/** Two tokens worth about the same, which hardly move against each other. */
+export const isAlike = (p: DefiPool) => p.tokens.every((t) => t.price !== null) && Math.abs(p.tokens[0].price! / p.tokens[1].price! - 1) < 0.02;
+
 /** The price range that is being chosen. `ticks` is null while the two typed prices are no range. */
 export function useRange(pool: DefiPool) {
-  const alike = pool.tokens.every((t) => t.price !== null) && Math.abs(pool.tokens[0].price! / pool.tokens[1].price! - 1) < 0.02;
-  // two tokens worth about the same hardly move against each other
-  const steps = alike ? [1, 2, 5] : [10, 25, 50];
+  const steps = isAlike(pool) ? [1, 2, 5] : [10, 25, 50];
   const [choice, setChoice] = useState<Choice>({ kind: 'around', pct: steps[1] });
   const c = pool.curve;
   let ticks: Range | null = null;

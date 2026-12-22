@@ -17,6 +17,25 @@ How the wallet protects keys and signatures, with the day each part landed. Deta
 - **18 Dec, session hardening:** auto-lock counts only what the user does, revealed recovery words sit behind the password, start blurred and hide by themselves after 60 seconds or when focus leaves, only the active account's seed is opened and kept encrypted in session memory under a non-exportable key, and seeds are overwritten on lock.
 - **19 Dec, launchpad safety:** launchpad actions are signed only when the authorization tree matches the review exactly, fee redirects are refused to accounts that cannot receive the asset, tickers of real assets are reserved and token info can never be changed after launch.
 
+## 22 December: extension 0.5.26
+
+The charts' dollar figures, checked against Aquarius' own.
+
+- **Past amounts in dollars of that time.** In pools without a dollar token (XLM/AQUA, for example) the week was counted at today's prices, which was off by up to about 6%. XLM, AQUA and BTC are now looked up in the pools where they trade for dollars, also from the ledger.
+- **A pushed price is no large trade.** Taking a small pool's price far away and back in one transaction counted as thousands of dollars traded. Such a trade now counts by its smaller side, in the charts and in the 24 hour figures.
+- 2 new JavaScript tests (177 in total).
+
+## 22 December: extension 0.5.25
+
+Charts for the liquidity pools.
+
+- **Price, Volume and Liquidity** on the page of every pool, for the last 7 days: price as a line or candles (5 minutes to 4 hours), either way round, volume per hour or per 4 hours, and what the pool held.
+- **Liquidity distribution** for concentrated pools: how much liquidity works at each price, with zoom, and what waits there in both tokens.
+- No API and no server: the history comes from the pools' own events, which public nodes keep for 7 days, the distribution from the pool's storage.
+- **Fixed in the launchpad's chart:** very small prices were written with one zero too few, so $0.00000295 read as $0.0000295. Market values were right.
+- Reading events stops where the question ends. In busy pools a node's pages used to be read on to the present, which made the 24 hour figures slower than they had to be.
+- 11 new JavaScript tests (175 in total).
+
 ## 22 December: extension 0.5.24
 
 Concentrated pools.

@@ -5,6 +5,7 @@ import { matchingInRange, mostInRange, rangeAmounts, type Range } from '../../..
 import { amountText, Button, Card, ErrorNote, Field, inputClass, short, Spinner, usd } from '../components';
 import { Review, SlippageChoice, usdCompact } from './Launchpad';
 import { RangeEstimate, RangePicker, rangeText, useRange } from './DefiRange';
+import { PoolCharts } from './PoolCharts';
 import { TokenBadge } from './Tabs';
 import { fromUnits, toUnits } from './TokenPicker';
 
@@ -451,6 +452,8 @@ function PoolPage({ pool, explorer, network, onBack, onChanged, onSwap }: { pool
               </Fact>
             ))}
           </Card>
+
+          <PoolCharts pool={pool} day={day && day !== 'failed' ? day : null} />
 
           <Card className="flex flex-col gap-2 p-5 text-[13px] leading-relaxed text-soft">
             <span className="text-[13.5px] font-semibold text-ink">Good to know</span>

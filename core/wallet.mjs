@@ -1126,7 +1126,7 @@ export async function scanEvents(server, filters, { startLedger, endLedger, step
       const res = await server.getEvents(cursor ? { filters, cursor, limit: 1000 } : { startLedger: from, endLedger: to + 1, filters, limit: 1000 });
       const got = res.events ?? [];
       events.push(...got.filter((ev) => ev.ledger <= to));
-      if (got.length < 1000) break;
+      if (got.length < 1000 || got[got.length - 1].ledger > to) break; // a cursor has no end of its own
       cursor = res.cursor;
     }
     return events;

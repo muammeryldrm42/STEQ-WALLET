@@ -423,11 +423,11 @@ describe('a day of trades', () => {
     const events = [trade(5, states[0].pool, XLM, 70n), trade(6, states[0].pool, XLM, 30n), trade(7, states[0].pool, USDC, 4n), trade(8, states[11].pool, USDC, 9n), trade(9, states[1].pool, FOO, 1n), { ...trade(9, states[1].pool, XLM, 1n), value: word('odd') }];
     const filters = [];
     const s = { getEvents: async (q) => (filters.push(q.filters), { events: events.filter((e) => e.ledger >= q.startLedger && e.ledger < q.endLedger) }) };
-    const { byPool, lastLedger } = await aq.poolTrades(s, states, { startLedger: 1, endLedger: 100 });
+    const { byPool, lastLedger } = await aq.poolTrades(s, states, { startLedger: 1, endLedger: 100 }, (state, amounts, from) => (state === states[0] ? Number(amounts[from]) : 1000));
     expect(lastLedger).toBe(100);
-    expect(byPool.get(states[0].pool)).toEqual({ trades: 3, paidIn: [100n, 4n] });
-    expect(byPool.get(states[11].pool)).toEqual({ trades: 1, paidIn: [0n, 9n] });
-    expect(byPool.get(states[1].pool)).toEqual({ trades: 0, paidIn: [0n, 0n] }); // neither of its tokens, or no trade at all
+    expect(byPool.get(states[0].pool)).toEqual({ trades: 3, paidIn: [100n, 4n], size: 104 });
+    expect(byPool.get(states[11].pool)).toEqual({ trades: 1, paidIn: [0n, 9n], size: 1000 });
+    expect(byPool.get(states[1].pool)).toEqual({ trades: 0, paidIn: [0n, 0n], size: 0 }); // neither of its tokens, or no trade at all
     expect(filters[0].map((f) => f.contractIds.length)).toEqual([5, 5, 2]); // what a node accepts per filter
   });
 });

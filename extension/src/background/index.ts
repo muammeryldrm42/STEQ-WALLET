@@ -33,7 +33,7 @@ import { bytesToHex } from '@noble/hashes/utils.js';
 import { accountBalances, recentPayments, spotUsd, wentThrough } from '../lib/market';
 import type { CourierNft, DappApproval, ErrorDetail, HistoryItem, LaunchPool, LaunchTrade, MarketPreview, NetworkName, OtherCourier, OtherToken, Overview, Reply, Request, SendPreview, SpendingPermission, SwapPreview, WaitingPayment, WalletState } from '../lib/messages';
 import { COURIER_MIN_XLM, FACTORY } from '../lib/config';
-import { AQUARIUS_ERRORS, AQUARIUS_ROUTERS, aquariusLine, defiDays, defiPage, planDefi, rememberPool, type DefiContext, type DefiPlan } from './defi';
+import { AQUARIUS_ERRORS, AQUARIUS_ROUTERS, aquariusLine, defiDays, defiDepth, defiHistory, defiPage, planDefi, rememberPool, type DefiContext, type DefiPlan } from './defi';
 // @ts-expect-error JS module without types
 import { pastLedger } from '../../../core/aquarius.mjs';
 import { Address, Keypair, StrKey, TransactionBuilder, scValToNative, xdr } from '@stellar/stellar-sdk';
@@ -4136,6 +4136,12 @@ async function handle(req: Request): Promise<unknown> {
     case 'defiDays':
       return defiDays(await defiContext(), req.pool);
 
+    case 'defiHistory':
+      return defiHistory(await defiContext(), req.pool, req.days);
+
+    case 'defiDepth':
+      return defiDepth(await defiContext(), req.pool);
+
     case 'prepareDefi': {
       const ctx = await defiContext();
       const { courier } = await keysFor(ctx.network);
@@ -4428,6 +4434,8 @@ const NEEDS_UNLOCK = new Set<Request['type']>([
   'defi',
   'defiMine',
   'defiDays',
+  'defiHistory',
+  'defiDepth',
   'prepareDefi',
   'confirmDefi',
 ]);

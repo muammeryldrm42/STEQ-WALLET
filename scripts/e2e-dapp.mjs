@@ -26,7 +26,7 @@ import {
   signVaultPreimage,
   SIGNATURE_TTL_LEDGERS,
 } from '../core/steq-core.mjs';
-import { knownAssets, deployVault, depositToVault, prepareDappCall, signVaultTxXdr, readCall, tokenBalance, formatUnits, parseUnits } from '../core/wallet.mjs';
+import { courierSubmit, knownAssets, deployVault, depositToVault, prepareDappCall, signVaultTxXdr, readCall, tokenBalance, formatUnits, parseUnits } from '../core/wallet.mjs';
 import { buildAuthorizationEntryPreimage } from '@stellar/stellar-sdk';
 
 async function main() {
@@ -93,10 +93,8 @@ async function main() {
     // --- dApp side: put the signature into the entry it already has
     const { authorizeEntry } = await import('@stellar/stellar-sdk');
     const signedEntry = await authorizeEntry(entry, async () => ({ signatureScVal: xdr.ScVal.scvBytes(Buffer.from(signedAuthEntry, 'base64')), address: vault }), until, cfg.passphrase);
-    const tx = newTx(await server.getAccount(payer.publicKey()), cfg).addOperation(Operation.invokeHostFunction({ func: op.body.invokeHostFunctionOp?.hostFunction ?? funcOf(dappTx(op)), auth: [signedEntry] })).build();
-    const ready = await server.prepareTransaction(tx);
-    ready.sign(payer);
-    log('sign_auth_entry_transfer', (await sendAndWait(server, ready)).hash);
+    const call = Operation.invokeHostFunction({ func: op.body.invokeHostFunctionOp?.hostFunction ?? funcOf(dappTx(op)), auth: [signedEntry] });
+    log('sign_auth_entry_transfer', (await courierSubmit(server, cfg, payer, call)).hash);
     report.checks.sign_auth_entry = 'transfer authorized by a detached ML-DSA-87 signature, fee paid by the dApp';
   }
 

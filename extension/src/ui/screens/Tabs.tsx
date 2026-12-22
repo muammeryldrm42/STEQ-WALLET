@@ -252,6 +252,7 @@ export function Security({
           launch={launch}
           vaultAssets={overview.assets}
           courier={overview.courier}
+          keeps={overview.courierKeeps}
           explorer={state.explorer}
           onClose={() => setMove(null)}
           onDone={onChanged}

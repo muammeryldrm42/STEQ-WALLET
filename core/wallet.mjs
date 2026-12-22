@@ -6,6 +6,7 @@ import {
   Asset,
   Keypair,
   Operation,
+  SorobanDataBuilder,
   StrKey,
   TransactionBuilder,
   nativeToScVal,
@@ -16,7 +17,8 @@ import {
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { isMissing, newTx, sendAndWait } from './network.mjs';
-import { marginResourceFee, maxNetworkFee, FeeTooHighError, DEFAULT_FEE_CAP_STROOPS } from './fees.mjs';
+import { marginResourceFee, maxNetworkFee, FeeTooHighError, DEFAULT_FEE_CAP_STROOPS, INCLUSION_FEE_STROOPS, MAX_PLAIN_FEE_STROOPS, TESTNET_FEE_CAP_STROOPS } from './fees.mjs';
+import { enoughTestXlm } from './testnet.mjs';
 import { COURIER_LEAVES_STROOPS } from './couriers.mjs';
 import { signVaultEntries, decodeInvocation, entryAddress, matchesExpectedCalls, SIGNATURE_TTL_LEDGERS } from './steq-core.mjs';
 
@@ -225,7 +227,7 @@ export async function vaultExists(server, cfg, vault) {
  * wrote 3,684 bytes against 3,516 simulated), and the network refuses a
  * transaction that goes over what it declared. Unused refundable fees come back.
  */
-async function withResourceMargin(server, tx) {
+async function withResourceMargin(server, tx, cfg) {
   const sim = await server.simulateTransaction(tx);
   if (!rpc.Api.isSimulationSuccess(sim)) throw new Error(simulationError(sim));
   const r = sim.transactionData.build().resources;
@@ -235,15 +237,34 @@ async function withResourceMargin(server, tx) {
     Math.ceil(r.writeBytes * 1.3) + 256,
   );
   const fee = marginResourceFee(sim.minResourceFee);
-  sim.transactionData.setResourceFee(fee);
-  sim.minResourceFee = fee.toString();
-  return rpc.assembleTransaction(tx, sim).build();
+  const most = maxNetworkFee(sim.minResourceFee);
+  const large = Boolean(cfg.friendbot) && most > MAX_PLAIN_FEE_STROOPS; // only testnet can get this expensive
+  sim.transactionData.setResourceFee(large ? 0n : fee);
+  sim.minResourceFee = large ? '0' : fee.toString();
+  const ready = rpc.assembleTransaction(tx, sim).build();
+  return large ? { ready: withResourceFee(ready, fee, cfg), fee: most } : { ready, fee: BigInt(ready.fee) };
 }
 
-/** Refuses a transaction whose fee ceiling is above `maxFee` (or the default cap). */
-function checkFee(tx, maxFee) {
-  const fee = BigInt(tx.fee);
-  const limit = maxFee === undefined || maxFee === null ? DEFAULT_FEE_CAP_STROOPS : BigInt(maxFee);
+/** The same transaction with another resource fee. Built by hand: the SDK refuses one that does not fit into the fee field. */
+function withResourceFee(tx, resourceFee, cfg) {
+  const { ext, ...rest } = tx.toEnvelope().value.tx;
+  const data = new SorobanDataBuilder(ext.value).setResourceFee(resourceFee).build();
+  const raw = new xdr.Transaction({ ...rest, ext: xdr.TransactionExt.sorobanData(data) });
+  return TransactionBuilder.fromXDR(xdr.TransactionEnvelope.envelopeTypeTx(new xdr.TransactionV1Envelope({ tx: raw, signatures: [] })).toXdr('base64'), cfg.passphrase);
+}
+
+/** Signs a transaction with the courier. A fee that does not fit into its fee field is paid by a fee bump around it. */
+function signAndPay(tx, fee, courier, cfg) {
+  tx.sign(courier);
+  if (fee <= MAX_PLAIN_FEE_STROOPS) return tx;
+  const bump = TransactionBuilder.buildFeeBumpTransaction(courier, INCLUSION_FEE_STROOPS.toString(), tx, cfg.passphrase);
+  bump.sign(courier);
+  return bump;
+}
+
+/** Refuses a fee ceiling above `maxFee`, or above the network's own limit when nobody approved one. */
+function checkFee(fee, maxFee, cfg) {
+  const limit = maxFee === undefined || maxFee === null ? (cfg.friendbot ? TESTNET_FEE_CAP_STROOPS : DEFAULT_FEE_CAP_STROOPS) : BigInt(maxFee);
   if (fee > limit) throw new FeeTooHighError(fee, limit);
 }
 
@@ -251,19 +272,21 @@ function checkFee(tx, maxFee) {
  * Builds, signs and sends a courier transaction. `maxFee` (stroops) is the most the
  * user approved; without it a 10 XLM ceiling applies. If the transaction would allow
  * a higher fee, nothing is signed and FeeTooHighError says what it would cost now.
+ * On testnet the courier gets free XLM first when it cannot pay the fee and the
+ * XLM the transaction itself takes from it (`spends`).
  */
-export async function courierSubmit(server, cfg, courier, op, { classic = false, maxFee, check } = {}) {
+export async function courierSubmit(server, cfg, courier, op, { classic = false, maxFee, check, spends = 0n } = {}) {
   for (let attempt = 0; ; attempt++) {
     const account = await server.getAccount(courier.publicKey());
     const tx = newTx(account, cfg).addOperation(op).build();
     // Soroban operations need simulation for footprint and resource fees;
     // classic operations (trustlines) are sent as they are.
-    const ready = classic ? tx : await withResourceMargin(server, tx);
+    const { ready, fee } = classic ? { ready: tx, fee: BigInt(tx.fee) } : await withResourceMargin(server, tx, cfg);
     check?.(ready); // looks at the exact transaction about to be signed, before any question about its fee
-    checkFee(ready, maxFee);
-    ready.sign(courier);
+    checkFee(fee, maxFee, cfg);
+    if (cfg.friendbot && !classic) await enoughTestXlm(server, cfg, courier.publicKey(), fee + spends, () => spendableXlm(server, courier.publicKey()));
     try {
-      return await sendAndWait(server, ready);
+      return await sendAndWait(server, signAndPay(ready, fee, courier, cfg));
     } catch (e) {
       // Right after another transaction an RPC node can still report the old sequence number. The
       // network then rejects this one outright (nothing ran, no fee), so it is safe to build it again.
@@ -273,23 +296,19 @@ export async function courierSubmit(server, cfg, courier, op, { classic = false,
   }
 }
 
-/** Creating a vault on testnet: rent there varies a lot (about 10 XLM at most in Dec 2026) and friendbot XLM is free, so the default cap is higher there. */
-const TESTNET_DEPLOY_CAP_STROOPS = 500_000_000n;
-
 /** Deploys the vault for `publicKey` through the factory, paid by the courier. */
 export async function deployVault(server, cfg, courier, factory, publicKey, { maxFee } = {}) {
-  const { hash, result } = await courierSubmit(
-    server,
-    cfg,
-    courier,
-    Operation.invokeContractFunction({
-      contract: factory,
-      function: 'deploy',
-      args: [nativeToScVal(publicKey, { type: 'bytes' })],
-    }),
-    { maxFee: maxFee ?? (cfg.name === 'testnet' ? TESTNET_DEPLOY_CAP_STROOPS : undefined) },
-  );
+  const { hash, result } = await courierSubmit(server, cfg, courier, deployOp(factory, publicKey), { maxFee });
   return { hash, vault: scValToNative(result.returnValue) };
+}
+
+const deployOp = (factory, publicKey) => Operation.invokeContractFunction({ contract: factory, function: 'deploy', args: [nativeToScVal(publicKey, { type: 'bytes' })] });
+
+/** The most creating the vault for `publicKey` can cost right now (stroops). */
+export async function vaultFee(server, cfg, factory, publicKey) {
+  const sim = await server.simulateTransaction(newTx(new Account(SIM_SOURCE, '0'), cfg).addOperation(deployOp(factory, publicKey)).build());
+  if (!rpc.Api.isSimulationSuccess(sim)) throw new Error(simulationError(sim));
+  return maxNetworkFee(sim.minResourceFee);
 }
 
 /** Recipient checks before a transfer. Returns warnings (empty = fine) or throws. */
@@ -476,11 +495,11 @@ export async function signVaultTxXdr(server, cfg, { courier, vault, mlDsaSecret,
   const account = await server.getAccount(courier.publicKey());
   const tx = newTx(account, cfg).addOperation(Operation.invokeHostFunction({ func, auth: signed })).build();
   // same fee policy as the wallet's own transactions, and the same ceiling check
-  const ready = await withResourceMargin(server, tx);
+  const { ready, fee } = await withResourceMargin(server, tx, cfg);
   assertAuthUnchanged(ready, signed);
-  checkFee(ready, maxFee);
-  ready.sign(courier);
-  return ready.toXDR();
+  checkFee(fee, maxFee, cfg);
+  if (cfg.friendbot) await enoughTestXlm(server, cfg, courier.publicKey(), fee, () => spendableXlm(server, courier.publicKey()));
+  return signAndPay(ready, fee, courier, cfg).toXDR();
 }
 
 /**
@@ -490,17 +509,18 @@ export async function signVaultTxXdr(server, cfg, { courier, vault, mlDsaSecret,
  * Balances come from one ledger read. Tokens go first, XLM last; the courier keeps
  * COURIER_KEEP_XLM (or less if its reserve leaves less) so it can keep paying fees.
  * Soroban allows one contract call per transaction, so each asset is its own
- * transaction, all signed by the courier in one go.
+ * transaction, all signed by the courier in one go. `times` is how many times
+ * above normal testnet's prices are (core/testnet.mjs): the courier keeps more then.
  */
-export async function sweepCourier(server, cfg, courier, vault) {
+export async function sweepCourier(server, cfg, courier, vault, times = 1) {
   const held = await balances(server, cfg, courier.publicKey());
   const order = [...held.filter((b) => b.code !== 'XLM'), ...held.filter((b) => b.code === 'XLM')];
   const results = [];
   for (const b of order) {
     let amount = b.units;
     if (b.code === 'XLM') {
-      const spare = (await spendableXlm(server, courier.publicKey())) - BigInt(COURIER_FEE_CUSHION_XLM * 1e7);
-      amount = b.units - BigInt(COURIER_KEEP_XLM * 1e7);
+      const spare = (await spendableXlm(server, courier.publicKey())) - stroopsFor(COURIER_FEE_CUSHION_XLM, times);
+      amount = b.units - stroopsFor(COURIER_KEEP_XLM, times);
       if (spare < amount) amount = spare;
     }
     if (amount <= 0n) continue;
@@ -519,7 +539,10 @@ export async function courierTokenTransfer(server, cfg, courier, contract, to, u
     function: 'transfer',
     args: [Address.fromString(from).toScVal(), Address.fromString(to).toScVal(), nativeToScVal(units, { type: 'i128' })],
   });
-  return courierSubmit(server, cfg, courier, op, { check: onlyThisTransfer(contract, [from, to, units], 'this token contract asked for more than the transfer itself; nothing was signed') });
+  return courierSubmit(server, cfg, courier, op, {
+    check: onlyThisTransfer(contract, [from, to, units], 'this token contract asked for more than the transfer itself; nothing was signed'),
+    spends: contract === Asset.native().contractId(cfg.passphrase) ? units : 0n,
+  });
 }
 
 /** A `check` for courierSubmit: the courier may authorize this one transfer and nothing else. */
@@ -558,7 +581,8 @@ export async function courierNftTransfer(server, cfg, courier, contract, to, tok
     function: 'transfer',
     args: [Address.fromString(from).toScVal(), Address.fromString(to).toScVal(), xdr.ScVal.scvU32(tokenId)],
   });
-  return courierSubmit(server, cfg, courier, op, { check, maxFee: maxFee < COURIER_NFT_FEE_CAP_STROOPS ? maxFee : COURIER_NFT_FEE_CAP_STROOPS });
+  // testnet's money is free, and its prices can be far above these caps
+  return courierSubmit(server, cfg, courier, op, { check, maxFee: cfg.friendbot ? undefined : maxFee < COURIER_NFT_FEE_CAP_STROOPS ? maxFee : COURIER_NFT_FEE_CAP_STROOPS });
 }
 
 /** What moving all of a courier's NFTs may cost in total when the courier changes (2 XLM). */
@@ -577,14 +601,17 @@ export function nftMoveAllowance({ spendable, keep, spent }) {
 /** XLM kept spendable on the courier so it can keep paying fees after a deposit. */
 export const COURIER_FEE_CUSHION_XLM = 1.5;
 
+/** What `xlm` buys at normal prices, in stroops, when prices are `times` as high. */
+const stroopsFor = (xlm, times) => BigInt(Math.ceil(xlm * times * 1e7));
+
 /** How much of each asset the courier can move to the vault without losing its ability to pay fees. */
-export async function depositLimits(server, cfg, courier) {
+export async function depositLimits(server, cfg, courier, times = 1) {
   const out = [];
   for (const a of knownAssets(cfg)) {
     const held = await tokenBalance(server, cfg, a.sac, courier);
     let max = held;
     if (a.code === 'XLM') {
-      const spare = (await spendableXlm(server, courier)) - BigInt(COURIER_FEE_CUSHION_XLM * 1e7);
+      const spare = (await spendableXlm(server, courier)) - stroopsFor(COURIER_FEE_CUSHION_XLM, times);
       max = spare > 0n ? spare : 0n;
     }
     out.push({ code: a.code, decimals: a.decimals, held, max });

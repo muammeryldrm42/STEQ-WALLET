@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AdoptVault } from './RotateKey';
 import { call, type AccountSummary, type NetworkName, type Overview } from '../../lib/messages';
-import { AddressText, amountText, Button, Card, CopyButton, ErrorNote, inputClass, Qr, ShieldBadge } from '../components';
+import { AddressText, amountText, Button, Card, CopyButton, ErrorNote, inputClass, Qr, ShieldBadge, WarnNote } from '../components';
 import { OtherCouriers } from './OtherCouriers';
 
 /** Pays this account's courier from another account's courier. */
@@ -133,6 +133,12 @@ export function Setup({ overview, network, accountId, onChanged }: { overview: O
           Your vault address is fixed by your seed:
         </p>
         <AddressText value={overview.vault} />
+        {overview.crowdedVaultXlm !== null && (
+          <WarnNote>
+            Stellar's testnet is overfull right now, so its prices are far above normal: this vault can cost up to {overview.crowdedVaultXlm.toLocaleString('en-US')} XLM. It is free test money, and STEQ gets whatever is
+            missing from friendbot, which can take a minute. On mainnet a vault costs about 0.5 XLM.
+          </WarnNote>
+        )}
         <Button disabled={step !== 2} busy={busy === 'vault'} onClick={() => run('vault', () => call({ type: 'createVault' }))}>
           Create vault
         </Button>

@@ -12,9 +12,9 @@ import 'dotenv/config';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { Keypair, Operation, Asset, Address, nativeToScVal, scValToNative, xdr } from '@stellar/stellar-sdk';
-import { connect, newTx, sendAndWait, friendbot } from '../core/network.mjs';
+import { connect, newTx, friendbot } from '../core/network.mjs';
 import { deriveVaultKeys, signVaultEntries, SIGNATURE_TTL_LEDGERS, describeInvocation } from '../core/steq-core.mjs';
-import { knownAssets, quoteSwap, prepareVaultSwap, sendPreparedVaultTx, tokenBalance } from '../core/wallet.mjs';
+import { courierSubmit, knownAssets, quoteSwap, prepareVaultSwap, sendPreparedVaultTx, tokenBalance } from '../core/wallet.mjs';
 
 const network = process.argv[2] ?? 'testnet';
 if (network !== 'testnet') {
@@ -43,11 +43,7 @@ async function main() {
     Operation.invokeContractFunction({ contract, function: fn, args });
 
   async function submit(label, op) {
-    const account = await server.getAccount(courier.publicKey());
-    const tx = newTx(account, cfg).addOperation(op).build();
-    const prepared = await server.prepareTransaction(tx);
-    prepared.sign(courier);
-    const { hash, result } = await sendAndWait(server, prepared);
+    const { hash, result } = await courierSubmit(server, cfg, courier, op);
     report.tx[label] = hash;
     console.log(`  ${label}: ${link(hash)}`);
     return result;
@@ -99,11 +95,7 @@ async function main() {
   }
 
   async function submitSigned(label, hostFn, auth) {
-    const account = await server.getAccount(courier.publicKey());
-    const tx = newTx(account, cfg).addOperation(Operation.invokeHostFunction({ func: hostFn, auth })).build();
-    const prepared = await server.prepareTransaction(tx);
-    prepared.sign(courier);
-    const { hash } = await sendAndWait(server, prepared);
+    const { hash } = await courierSubmit(server, cfg, courier, Operation.invokeHostFunction({ func: hostFn, auth }));
     report.tx[label] = hash;
     console.log(`  ${label}: ${link(hash)}`);
   }

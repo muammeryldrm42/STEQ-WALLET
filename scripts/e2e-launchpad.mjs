@@ -28,6 +28,7 @@ import { connect, friendbot } from '../core/network.mjs';
 import { deriveVaultKeys, matchesExpectedCalls } from '../core/steq-core.mjs';
 import { freshSmokeSeed } from './smoke-seed.mjs';
 import {
+  courierSubmit,
   LAUNCHPAD,
   LAUNCH_QUOTES,
   launchOraclePrice,
@@ -238,13 +239,8 @@ async function main() {
     const issuer = Keypair.fromSecret(readFileSync(`.smoke-seeds/${f}`, 'utf8').trim());
     const btc = LAUNCH_QUOTES.testnet.find((q) => q.code === QC);
     const { Address: A, Operation: Op, nativeToScVal: n2s } = await import('@stellar/stellar-sdk');
-    const { newTx: nt, sendAndWait: sw } = await import('../core/network.mjs');
-    const mint = nt(await server.getAccount(issuer.publicKey()), cfg)
-      .addOperation(Op.invokeContractFunction({ contract: btc.sac, function: 'mint', args: [A.fromString(t.vault).toScVal(), n2s(10_000_000n, { type: 'i128' })] }))
-      .build();
-    const mready = await server.prepareTransaction(mint);
-    mready.sign(issuer);
-    log(`mint_test_${QC.toLowerCase()}`, (await sw(server, mready)).hash);
+    const mint = Op.invokeContractFunction({ contract: btc.sac, function: 'mint', args: [A.fromString(t.vault).toScVal(), n2s(10_000_000n, { type: 'i128' })] });
+    log(`mint_test_${QC.toLowerCase()}`, (await courierSubmit(server, cfg, issuer, mint)).hash);
     const bsym = `Q${QC.slice(0, 4)}${randomBytes(2).toString('hex').toUpperCase().replace(/[^A-Z0-9]/g, '')}`;
     await vaultCall(`launch_${QC.toLowerCase()}`, c, launchpadCalls.launch(lp, { vault: c.vault, quote: btc.sac, name: `${QC} Quoted`, symbol: bsym, feeBps: 50, logo: new Uint8Array(0), info: {}, salt: randomBytes(32), firstBuy: 0n, minOut: 0n }));
     const bpool = (await launchpadPools(server, cfg, lp)).items.find((p) => p.symbol === bsym);
@@ -268,14 +264,9 @@ async function main() {
     const issuer = Keypair.fromSecret(readFileSync(`.smoke-seeds/${f}`, 'utf8').trim());
     const usdc = LAUNCH_QUOTES.testnet.find((q) => q.code === 'USDC');
     const { Address: A, Operation: Op, nativeToScVal: n2s } = await import('@stellar/stellar-sdk');
-    const { newTx: nt, sendAndWait: sw } = await import('../core/network.mjs');
     const U = (n) => BigInt(Math.round(n * 1e7));
-    const mint = nt(await server.getAccount(issuer.publicKey()), cfg)
-      .addOperation(Op.invokeContractFunction({ contract: usdc.sac, function: 'mint', args: [A.fromString(t.vault).toScVal(), n2s(U(12_000), { type: 'i128' })] }))
-      .build();
-    const mready = await server.prepareTransaction(mint);
-    mready.sign(issuer);
-    log('mint_test_usdc', (await sw(server, mready)).hash);
+    const mint = Op.invokeContractFunction({ contract: usdc.sac, function: 'mint', args: [A.fromString(t.vault).toScVal(), n2s(U(12_000), { type: 'i128' })] });
+    log('mint_test_usdc', (await courierSubmit(server, cfg, issuer, mint)).hash);
     const gsym = `GRAD${randomBytes(2).toString('hex').toUpperCase().replace(/[^A-Z0-9]/g, '')}`;
     await vaultCall('launch_grad', c, launchpadCalls.launch(lp, { vault: c.vault, quote: usdc.sac, name: 'Graduation Test', symbol: gsym, feeBps: 100, logo: new Uint8Array(0), info: {}, salt: randomBytes(32), firstBuy: 0n, minOut: 0n }));
     const g0 = (await launchpadPools(server, cfg, lp)).items.find((p) => p.symbol === gsym);

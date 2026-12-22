@@ -55,7 +55,7 @@ export default function Privacy() {
           </li>
         ))}
         <li>
-          <code>friendbot.stellar.org</code>, only on testnet when you press &quot;Fund with friendbot&quot;
+          <code>friendbot.stellar.org</code>, only on testnet: when you press &quot;Fund with friendbot&quot;, or when a transaction needs more test XLM than your courier has
         </li>
       </ul>
       <p className={p}>Each of these operators has its own privacy policy.</p>

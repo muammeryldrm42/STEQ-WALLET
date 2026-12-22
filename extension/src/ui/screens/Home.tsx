@@ -305,8 +305,8 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
   }
 
   const courierXlm = Number(overview.courierXlm ?? 0);
-  // The courier keeps about 4 XLM for fees; only flag XLM well above that (a deposit or an imported wallet).
-  const deposits = overview.keyChanged ? [] : [...overview.courierAssets.filter((a) => a.code !== 'XLM' || Number(a.amount) > 6).map(plainItem), ...courierLaunch.map(courierItem)];
+  // The courier keeps about 4 XLM for fees (more on an overfull testnet); only flag XLM well above that (a deposit or an imported wallet).
+  const deposits = overview.keyChanged ? [] : [...overview.courierAssets.filter((a) => a.code !== 'XLM' || Number(a.amount) > overview.courierKeeps * 1.5).map(plainItem), ...courierLaunch.map(courierItem)];
 
   const vaultXlm = overview.assets.find((a) => a.code === 'XLM')?.amount ?? '0';
   const totalXlm = overview.totals?.find((a) => a.code === 'XLM')?.amount ?? vaultXlm;
@@ -534,8 +534,8 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
           );
         })()}
       {modal === 'send' && <Send assets={overview.assets} explorer={state.explorer} initialCode={preset} onClose={() => (setModal(null), setPreset(undefined))} onSent={refresh} />}
-      {modal === 'move' && <MoveFunds initial="toVault" launch={courierLaunch} vaultAssets={overview.assets} courier={overview.courier} explorer={state.explorer} onClose={() => setModal(null)} onDone={refresh} />}
-      {modal === 'sweep' && <SweepAll waiting={deposits} unlisted={unlisted} explorer={state.explorer} onClose={() => setModal(null)} onDone={refresh} />}
+      {modal === 'move' && <MoveFunds initial="toVault" keeps={overview.courierKeeps} launch={courierLaunch} vaultAssets={overview.assets} courier={overview.courier} explorer={state.explorer} onClose={() => setModal(null)} onDone={refresh} />}
+      {modal === 'sweep' && <SweepAll waiting={deposits} keeps={overview.courierKeeps} unlisted={unlisted} explorer={state.explorer} onClose={() => setModal(null)} onDone={refresh} />}
       {modal === 'swap' && <Swap assets={overview.assets} explorer={state.explorer} network={state.network} initialFrom={preset} onClose={() => (setModal(null), setPreset(undefined))} onSwapped={refresh} />}
       {modal === 'receive' && <Receive vault={overview.vault} courier={overview.courier} onClose={() => setModal(null)} />}
     </>

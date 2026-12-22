@@ -75,6 +75,10 @@ export interface Overview {
   totals: { code: string; amount: string; usd: number | null }[];
   totalUsdAll: number | null;
   pricesFrom: string | null;
+  /** XLM that "Move everything" leaves on the courier for fees */
+  courierKeeps: number;
+  /** testnet, when it is overfull and there is no vault yet: the most creating it can cost right now, in XLM */
+  crowdedVaultXlm: number | null;
 }
 
 /** Another courier from the same words that holds money. `later` ones can be used, earlier ones emptied into the wallet. */

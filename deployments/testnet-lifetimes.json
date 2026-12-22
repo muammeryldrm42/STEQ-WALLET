@@ -1,0 +1,100 @@
+{
+  "network": "testnet",
+  "date": "2026-12-22",
+  "about": "Lifetime of every STEQ contract on testnet and of the data in it, extended to 180 days (3,110,399 ledgers, the network maximum). Paid with free XLM from friendbot, at more than 150 times the normal rent because testnet was over its size target.",
+  "paidXlm": 244916.0,
+  "transactions": [
+    {
+      "what": "launchpad code",
+      "hash": "6ae0d2bc3aa52f1feb4767b7698944e6979174f6e245c3b439978283a8384e73",
+      "feeXlm": 97242.9738139
+    },
+    {
+      "what": "STEQ Genesis code",
+      "hash": "e83769d3c061f89731c3f91fc63d14bbdf6ec022654166f36f67d45866290fa2",
+      "feeXlm": 32672.5622969
+    },
+    {
+      "what": "marketplace code",
+      "hash": "bd1616c84eeb4e217f30380c625eb634e3e7cf9d3b347a667b797a3235261231",
+      "feeXlm": 34257.2469795
+    },
+    {
+      "what": "test oracle code",
+      "hash": "67c3b766177cde87d39b3c61d84a998fb34a5ed16e9f763765fc7652a2698345",
+      "feeXlm": 11518.5930084
+    },
+    {
+      "what": "launch token code",
+      "hash": "e8b02814e59853631919c2fd09ff60c199cd4443b06f6178cfdc2d615b53ca5f",
+      "feeXlm": 21548.3098241
+    },
+    {
+      "what": "the contracts' own entries, launchpad index, token contracts",
+      "hash": "75753cbf6619f47a2127f4f00e16cdbba950eaafd1e6fe22cf9d8f9b600e75aa",
+      "feeXlm": 2341.8625482
+    },
+    {
+      "what": "token contracts, launchpad pools, logos, info and token balances",
+      "hash": "9142ca322834e7df89133130b2ccb32dac6facf4a9e01657037db0c8b27febab",
+      "feeXlm": 6903.1135172
+    },
+    {
+      "what": "launchpad pools, logos, info and token balances",
+      "hash": "b1d2d83f76db0a624b7581515776a767bc582b2007f0cd576135c3b9720b8079",
+      "feeXlm": 12715.8625408
+    },
+    {
+      "what": "token balances and symbols",
+      "hash": "061c5889727b122b0966c3e065f238e98552c806803fcd4f45d69454bc287f9f",
+      "feeXlm": 7781.3022556
+    },
+    {
+      "what": "symbols, STEQ DEX pairs, quote assets",
+      "hash": "8bccc3c113c5dddc28850f6d1eae879b28638eba18d84207c2fdfeb08f426575",
+      "feeXlm": 4698.3413194
+    },
+    {
+      "what": "quote assets and STEQ Genesis owners",
+      "hash": "ac6f132fab1d9e957ab3b05a603c190fc62e85752eed2b98f54b510f7c15cfe4",
+      "feeXlm": 2169.039718
+    },
+    {
+      "what": "STEQ Genesis owners",
+      "hash": "5414a933e20193b31eca0e2feb86209a201532d805e6a91076ba1134ecf64bd2",
+      "feeXlm": 2090.1577094
+    },
+    {
+      "what": "STEQ Genesis owners, marketplace listings, oracle prices",
+      "hash": "c9d87faeda7f8b5c0d9ad8ddcb9756666de14fcc5f5e6a8ca7cd9d7fb6a91509",
+      "feeXlm": 2253.1571739
+    },
+    {
+      "what": "factory, directory and vault code",
+      "hash": "4344fa0db604005525e1e54e824c4b9b9cf7cd80de0d8947a2e8260074a424d4",
+      "feeXlm": 734.2593039
+    },
+    {
+      "what": "entries added since: tokens, pools and NFTs of the test runs with 0.5.20",
+      "hash": "828ebaaeaba4c8492153623aa89ac0ee454bcc9dd04ed7a72a82f14436da7e5b",
+      "feeXlm": 5254.0105814
+    },
+    {
+      "what": "entries added since: one more test token and NFT",
+      "hash": "5775bfbbe39f19caabfd527c23223c4b76aeb7583f7ec432ac013dc591400f94",
+      "feeXlm": 735.2242144
+    }
+  ],
+  "vaultsCreatedSince": [
+    {
+      "by": "core/wallet.mjs deployVault",
+      "hash": "ed84e4d335cb6b2b767733ac470c4550dbd928bea6e7d686f1e61db359a1bc94",
+      "feeXlm": 1062.2581532
+    },
+    {
+      "by": "npm run e2e:testnet",
+      "hash": "74b79f8d4cc94a291e642e5db13c41570d08067fe202bffc02575dd89baa49f7",
+      "feeXlm": 1062.2581532
+    }
+  ]
+}

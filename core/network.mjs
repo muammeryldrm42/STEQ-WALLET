@@ -199,7 +199,8 @@ export async function sendAndWait(server, tx) {
     let code = '';
     try {
       // older SDKs expose result() and switch(); newer ones plain fields ({ type })
-      const res = typeof sent.errorResult?.result === 'function' ? sent.errorResult.result() : sent.errorResult?.result;
+      const outer = typeof sent.errorResult?.result === 'function' ? sent.errorResult.result() : sent.errorResult?.result;
+      const res = outer?.innerResultPair?.result?.result ?? outer; // a fee bump carries the reason inside
       code = String((typeof res?.switch === 'function' ? res.switch().name : res?.type) ?? '');
     } catch {
       code = '';
@@ -235,11 +236,12 @@ export function chargedFee(hash) {
   return charged.get(hash) ?? null;
 }
 
-/** Funds a testnet account with friendbot. No-op error if already funded. */
+/** Gives a testnet account 10,000 XLM. Returns false when it has that much already, which friendbot refuses. */
 export async function friendbot(cfg, address) {
   if (!cfg.friendbot) throw new Error('friendbot is testnet only');
   const res = await fetch(`${cfg.friendbot}?addr=${address}`);
   if (!res.ok && res.status !== 400) throw new Error(`friendbot ${res.status}`);
+  return res.ok;
 }
 
 /** Waits until `address` exists on chain, printing a hint while it waits. */

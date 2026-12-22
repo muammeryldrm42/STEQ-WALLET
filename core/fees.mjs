@@ -13,8 +13,14 @@ export const INCLUSION_FEE_STROOPS = 10_000n;
 /** Above this maximum fee a preview warns that the fee is unusually high (0.25 XLM). */
 export const HIGH_FEE_STROOPS = 2_500_000n;
 
-/** Without a preview, a transaction whose maximum fee is above this asks first (10 XLM; a new vault can need several XLM of rent on testnet). */
+/** Without a preview, a transaction whose maximum fee is above this asks first (10 XLM). */
 export const DEFAULT_FEE_CAP_STROOPS = 100_000_000n;
+
+/** The fee field of an ordinary transaction holds at most this much (429 XLM). A larger fee needs a fee bump around it. */
+export const MAX_PLAIN_FEE_STROOPS = 4_294_967_295n;
+
+/** Testnet's own limit for one transaction (200,000 XLM): its money is free, so a high fee is no reason to stop there (core/testnet.mjs). */
+export const TESTNET_FEE_CAP_STROOPS = 2_000_000_000_000n;
 
 /** Resource fee declared for a simulated `resourceFee`: +40% and 10,000 stroops. */
 export function marginResourceFee(resourceFee) {
@@ -25,7 +31,8 @@ export function marginResourceFee(resourceFee) {
 
 /** The most the courier can be charged for a Soroban transaction with this simulated resource fee. */
 export function maxNetworkFee(resourceFee) {
-  return INCLUSION_FEE_STROOPS + marginResourceFee(resourceFee);
+  const fee = INCLUSION_FEE_STROOPS + marginResourceFee(resourceFee);
+  return fee > MAX_PLAIN_FEE_STROOPS ? fee + INCLUSION_FEE_STROOPS : fee; // a fee bump counts as one more operation
 }
 
 /** Thrown before signing when a transaction's maximum fee is above what was approved. */

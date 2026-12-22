@@ -21,6 +21,7 @@ export function MoveFunds({
   launch = [],
   vaultAssets,
   courier,
+  keeps,
   explorer,
   onClose,
   onDone,
@@ -30,6 +31,8 @@ export function MoveFunds({
   launch?: CourierLaunchToken[];
   vaultAssets: AssetBalance[];
   courier: string;
+  /** XLM the courier keeps after "Move everything": 4, more on an overfull testnet */
+  keeps: number;
   explorer: string;
   onClose: () => void;
   onDone: () => void;
@@ -188,7 +191,7 @@ export function MoveFunds({
         </div>
         <p className="text-xs leading-relaxed text-mute">
           {dir === 'toVault'
-            ? 'Deposits from an exchange land on the courier. Move them into the quantum-safe vault. The courier keeps its reserve plus 1.5 XLM for fees.'
+            ? `Deposits from an exchange land on the courier. Move them into the quantum-safe vault. The courier keeps its reserve plus ${(keeps * 3) / 8} XLM for fees.`
             : 'Top up the courier so it can pay network fees, or pull funds out to the G address. Signed with your ML-DSA-87 key.'}
         </p>
         <div className="flex flex-col gap-1.5">
@@ -248,12 +251,14 @@ export function MoveFunds({
  */
 export function SweepAll({
   waiting,
+  keeps,
   unlisted,
   explorer,
   onClose,
   onDone,
 }: {
   waiting: Item[];
+  keeps: number;
   unlisted: UnlistedAsset[];
   explorer: string;
   onClose: () => void;
@@ -315,7 +320,7 @@ export function SweepAll({
           ))}
         </div>
         <p className="text-xs leading-relaxed text-mute">
-          Everything listed above moves into the quantum-safe vault. The courier keeps up to 4 XLM so it can pay network fees. Each asset is its own transaction, signed by the
+          Everything listed above moves into the quantum-safe vault. The courier keeps up to {keeps} XLM so it can pay network fees{keeps > 4 ? ', which are far above normal while testnet is overfull' : ''}. Each asset is its own transaction, signed by the
           courier.
         </p>
         <UnlistedNote assets={unlisted} />

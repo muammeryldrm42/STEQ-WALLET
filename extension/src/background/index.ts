@@ -12,7 +12,7 @@
 import { generateMnemonic, isValidMnemonic, normalizeMnemonic, seedFromMnemonic, courierKeypair, vaultKeys } from '../../../core/keys.mjs';
 // @ts-expect-error JS module without types
 import { seal, open, MIN_PASSWORD_LENGTH } from '../../../core/crypto-box.mjs';
-import { FeeTooHighError, HIGH_FEE_STROOPS } from '../../../core/fees.mjs';
+import { FeeTooHighError, HIGH_FEE_STROOPS, TESTNET_FEE_CAP_STROOPS } from '../../../core/fees.mjs';
 // @ts-expect-error JS module without types
 import { chargedFee, connect, errorText, friendbot, isMissing, networkConfig } from '../../../core/network.mjs';
 // @ts-expect-error JS module without types
@@ -25,6 +25,8 @@ import { otherBalances, tokenContract, tokenInfo, unlistedAssets } from '../../.
 import { ForgottenError, looksLikeService, memoRequired, PAYMENT_FEE_STROOPS, payWithMemo, readMemo, readRecipient, RefusedError, settled } from '../../../core/exchange.mjs';
 // @ts-expect-error JS module without types
 import { checkContract } from '../../../core/recipients.mjs';
+// @ts-expect-error JS module without types
+import { rentTimes } from '../../../core/testnet.mjs';
 // @ts-expect-error JS module without types
 import { COURIER_WINDOW, COURIER_WORTH_STROOPS, latestCourier, readCouriers, spareXlm } from '../../../core/couriers.mjs';
 import { bytesToHex } from '@noble/hashes/utils.js';
@@ -1456,13 +1458,13 @@ async function courierNftsToVault(network: NetworkName, server: AnyServer, cfg: 
   for (const n of nfts) {
     const label = `${n.name.slice(0, 60)} #${n.id}`;
     try {
-      const maxFee = w.nftMoveAllowance({ spendable: start - spent, keep, spent }) as bigint;
+      const maxFee = network === 'testnet' ? undefined : (w.nftMoveAllowance({ spendable: start - spent, keep, spent }) as bigint); // testnet's money is free
       if (maxFee === 0n) {
         out.left.push(label);
         continue;
       }
       const { hash, feeCharged } = (await w.courierNftTransfer(server, cfg, courier, n.contract, vault, n.id, { maxFee })) as { hash: string; feeCharged: bigint | null };
-      spent += feeCharged ?? maxFee;
+      spent += feeCharged ?? maxFee ?? 0n;
       await pushHistory(network, { at: Date.now(), kind: 'sweep', hash, summary: `Moved ${label} from courier to vault`, ok: true });
       out.moved.push(label);
     } catch {
@@ -1767,23 +1769,36 @@ async function marketSpam(
 }
 
 /** Adds a warning when the maximum network fee is unusually high (above 0.25 XLM). */
-function withFeeWarning(warnings: string[], maxFee: bigint): string[] {
+async function withFeeWarning(warnings: string[], maxFee: bigint, network: NetworkName): Promise<string[]> {
   if (maxFee <= HIGH_FEE_STROOPS) return warnings;
+  if ((await testnetTimes(network)) > CROWDED) {
+    return [`Stellar's testnet is overfull right now, so its fees are far above normal: up to ${fmt(maxFee)} XLM here, which is free test money. Mainnet is not affected: usual vault transactions cost well under 0.1 XLM there.`, ...warnings];
+  }
   return [`The network fee is unusually high: up to ${fmt(maxFee)} XLM, paid by your courier. Usual vault transactions cost well under 0.1 XLM. Only continue if you expect this.`, ...warnings];
 }
 
-/** Creating a vault on testnet: rent there varies a lot (about 10 XLM at most in Dec 2026) and friendbot XLM is free, so no extra question below this. */
-const TESTNET_DEPLOY_CAP = 500_000_000n;
+/** Prices this many times above normal are worth a word to the user. */
+const CROWDED = 10;
+let crowd = { at: 0, times: 1 };
+/** How many times above normal testnet's prices are right now (core/testnet.mjs). Always 1 on mainnet, which is never asked. */
+async function testnetTimes(network: NetworkName): Promise<number> {
+  if (network !== 'testnet') return 1;
+  if (Date.now() - crowd.at > 5 * 60_000) {
+    const { server } = await net(network);
+    crowd = { at: Date.now(), times: (await rentTimes(server).catch(() => crowd.times)) as number };
+  }
+  return crowd.times;
+}
 
 /**
  * The fee ceiling for a confirmation: what the preview showed, or a higher fee the
- * user accepted after being told the fee went up (never above 100 XLM).
+ * user accepted after being told the fee went up (never above 100 XLM on mainnet).
  */
-function approvedFee(shown: bigint | undefined, req: unknown): bigint | undefined {
+function approvedFee(shown: bigint | undefined, req: unknown, network: NetworkName): bigint | undefined {
   const accept = (req as { acceptFee?: unknown }).acceptFee;
-  if (typeof accept === 'string' && /^\d{1,12}$/.test(accept)) {
+  if (typeof accept === 'string' && /^\d{1,13}$/.test(accept)) {
     const v = BigInt(accept);
-    if (v <= 1_000_000_000n && (shown === undefined || v > shown)) return v;
+    if (v <= (network === 'testnet' ? (TESTNET_FEE_CAP_STROOPS as bigint) : 1_000_000_000n) && (shown === undefined || v > shown)) return v;
   }
   return shown;
 }
@@ -1992,7 +2007,7 @@ async function prepareDapp(r: DappRequest): Promise<DappApproval> {
     warnings.push('STEQ replaces the transaction source with your courier, which pays the fee. The site gets back a transaction ready to submit.');
     const now = (await (server as { getLatestLedger: () => Promise<{ sequence: number }> }).getLatestLedger()).sequence;
     const permissions = permissionWarnings(prep.calls as Decoded[], assets, now);
-    return { ...base, calls, permission: permissions.length > 0, feeXlm: fmt(prep.feeStroops as bigint), warnings: [...permissions, ...withFeeWarning(warnings, prep.feeStroops as bigint)] };
+    return { ...base, calls, permission: permissions.length > 0, feeXlm: fmt(prep.feeStroops as bigint), warnings: [...permissions, ...(await withFeeWarning(warnings, prep.feeStroops as bigint, r.network))] };
   }
   // signAuthEntry
   let preimage;
@@ -2039,7 +2054,7 @@ async function executeDapp(r: DappRequest, decision: unknown = {}): Promise<unkn
     case 'signMessage':
       return { signedMessage: b64(signVaultMessage(r.prepared!.message!, vk.secretKey) as Uint8Array), signerAddress: vault };
     case 'signTransaction': {
-      const signedTxXdr = (await w.signVaultTxXdr(server, cfg, { courier, vault, mlDsaSecret: vk.secretKey, hostFnXdr: r.prepared!.hostFnXdr, authXdr: r.prepared!.authXdr, maxFee: approvedFee(r.prepared!.maxFee, decision) })) as string;
+      const signedTxXdr = (await w.signVaultTxXdr(server, cfg, { courier, vault, mlDsaSecret: vk.secretKey, hostFnXdr: r.prepared!.hostFnXdr, authXdr: r.prepared!.authXdr, maxFee: approvedFee(r.prepared!.maxFee, decision, r.network) })) as string;
       // The site submits it, so the wallet never sees the result: record what was signed and
       // its hash, which the explorer link resolves once the site has sent it.
       const signedTx = TransactionBuilder.fromXDR(signedTxXdr, cfg.passphrase);
@@ -2189,7 +2204,7 @@ async function handle(req: Request): Promise<unknown> {
         newKey: bytesToHex(nk.publicKey.slice(0, 8)),
         calls: prettyCalls(prep.calls as Decoded[], assets, vault, null, courier.publicKey()),
         feeXlm: fmt(prep.feeStroops as bigint),
-        warnings: withFeeWarning(warnings, prep.feeStroops as bigint),
+        warnings: await withFeeWarning(warnings, prep.feeStroops as bigint, r.network),
       };
     }
 
@@ -2208,7 +2223,7 @@ async function handle(req: Request): Promise<unknown> {
       const newCourier = courierKeypair(s2, 0);
       // 1. the current key signs rotate_key
       const prep = await w.prepareVaultRotate(server, cfg, { courierPub: courier.publicKey(), vault, newPublicKey: nk.publicKey });
-      const { hash } = await w.sendPreparedVaultTx(server, cfg, { courier, vault, mlDsaSecret: vk.secretKey, hostFnXdr: prep.hostFnXdr, authXdr: prep.authXdr, maxFee: approvedFee(undefined, req) });
+      const { hash } = await w.sendPreparedVaultTx(server, cfg, { courier, vault, mlDsaSecret: vk.secretKey, hostFnXdr: prep.hostFnXdr, authXdr: prep.authXdr, maxFee: approvedFee(undefined, req, r.network) });
       const onChain = (await w.vaultPublicKey(server, cfg, vault)) as Uint8Array | null;
       if (!onChain || bytesToHex(onChain) !== bytesToHex(nk.publicKey)) throw new Error(`the key change was sent (${hash}) but the vault does not report the new key yet; do not close STEQ, check the transaction`);
       // record the vault under the new key in the vault directory, so the new words alone find it
@@ -2367,16 +2382,17 @@ async function handle(req: Request): Promise<unknown> {
       const { network } = await getMeta();
       await settleCourier(network);
       const meta = await getMeta();
-      const { courier } = await keysFor(network);
+      const { courier, vk } = await keysFor(network);
       const vault = await vaultAddress(network);
       const { server, cfg } = await net(network);
       const live = vaultLive(network, server, cfg, vault);
-      const [deployed, ours, vaultBalances, courierBalances, prices] = await Promise.all([
+      const [deployed, ours, vaultBalances, courierBalances, prices, times] = await Promise.all([
         live,
         live.then((yes) => !yes || vaultIsOurs(network, server, cfg, vault)),
         w.balances(server, cfg, vault),
         w.balances(server, cfg, courier.publicKey()),
         oracleUsd(network, server, cfg),
+        testnetTimes(network),
       ]);
       // an account with XLM exists; only an empty answer needs the second look that tells "none yet" from "zero"
       const heldXlm = (courierBalances as { code: string; units: bigint }[]).find((b) => b.code === 'XLM')?.units ?? 0n;
@@ -2428,6 +2444,8 @@ async function handle(req: Request): Promise<unknown> {
       const keepUnits = BigInt(Math.round(w.COURIER_KEEP_XLM * 1e7));
       const courierCourierUnits = courierUnits === null ? 0n : (courierUnits as bigint);
       const minUnits = BigInt(COURIER_MIN_XLM * 1e7);
+      // on an overfull testnet, what the vault costs there right now
+      const crowdedVaultXlm = times > CROWDED && !deployed ? await (w.vaultFee(server, cfg, FACTORY[network], vk.publicKey) as Promise<bigint>).then((f) => Number(f / 10_000_000n), () => null) : null;
       const overview: Overview = {
         vault,
         deployed: Boolean(deployed),
@@ -2444,6 +2462,8 @@ async function handle(req: Request): Promise<unknown> {
         totals,
         totalUsdAll: totals.some((x) => x.usd !== null) ? totals.reduce((s, x) => s + (x.usd ?? 0), 0) : null,
         pricesFrom: priced.length ? 'Reflector oracle' : null,
+        courierKeeps: Math.ceil(w.COURIER_KEEP_XLM * times),
+        crowdedVaultXlm,
       };
       // a courier without XLM may have been rotated in another browser
       if (!overview.courierFunded && (await settleCourier(network, 30_000))) return handle(req);
@@ -2467,7 +2487,7 @@ async function handle(req: Request): Promise<unknown> {
       const { server, cfg } = await net(network);
       const vault = await vaultAddress(network);
       if (await w.vaultExists(server, cfg, vault)) return vault;
-      const { hash } = await w.deployVault(server, cfg, courier, factory, vk.publicKey, { maxFee: approvedFee(network === 'testnet' ? TESTNET_DEPLOY_CAP : undefined, req) });
+      const { hash } = await w.deployVault(server, cfg, courier, factory, vk.publicKey, { maxFee: approvedFee(undefined, req, network) });
       await pushHistory(network, { at: Date.now(), kind: 'deploy', hash, summary: 'Vault created', ok: true });
       return vault;
     }
@@ -2538,7 +2558,7 @@ async function handle(req: Request): Promise<unknown> {
       if (onward) {
         maxFee += PAYMENT_FEE_STROOPS as bigint;
         const short = maxFee - ((await w.spendableXlm(server, courier.publicKey())) as bigint);
-        if (short > 0n) throw new Error(`your courier needs about ${fmt(short)} XLM more to pay the fees of this payment`);
+        if (short > 0n && network !== 'testnet') throw new Error(`your courier needs about ${fmt(short)} XLM more to pay the fees of this payment`); // on testnet friendbot pays
       }
       const id = crypto.randomUUID();
       pending.set(id, {
@@ -2581,7 +2601,7 @@ async function handle(req: Request): Promise<unknown> {
         to,
         calls,
         feeXlm: fmt(maxFee),
-        warnings: withFeeWarning(warnings, maxFee),
+        warnings: await withFeeWarning(warnings, maxFee, network),
         firstTime,
         contactName: contact?.name,
         ...(onward ? { onward: { memo: memo?.value ?? null, memoType: memo?.type ?? null } } : {}),
@@ -2605,7 +2625,7 @@ async function handle(req: Request): Promise<unknown> {
           mlDsaSecret: vk.secretKey,
           hostFnXdr: p.hostFnXdr,
           authXdr: p.authXdr,
-          maxFee: approvedFee(p.maxFee, req),
+          maxFee: approvedFee(p.maxFee, req, p.network),
         }),
       );
       if (p.onward) {
@@ -2684,7 +2704,7 @@ async function handle(req: Request): Promise<unknown> {
         const { hash } = (await w.courierTokenTransfer(server, cfg, courier, t.token, vault, t.units)) as { hash: string };
         launch.push({ code: t.symbol, units: t.units, decimals: 7, hash });
       }
-      const moved = [...launch, ...((await w.sweepCourier(server, cfg, courier, vault)) as { code: string; units: bigint; decimals: number; hash: string }[])];
+      const moved = [...launch, ...((await w.sweepCourier(server, cfg, courier, vault, await testnetTimes(meta.network))) as { code: string; units: bigint; decimals: number; hash: string }[])];
       for (const m of moved) {
         await pushHistory(meta.network, { at: Date.now(), kind: 'sweep', hash: m.hash, summary: `Moved ${fmt(m.units, m.decimals)} ${m.code} from courier to vault`, ok: true });
       }
@@ -2695,7 +2715,7 @@ async function handle(req: Request): Promise<unknown> {
       const meta = await getMeta();
       const { courier } = await keysFor(meta.network);
       const { server, cfg } = await net(meta.network);
-      const limits = (await w.depositLimits(server, cfg, courier.publicKey())) as { code: string; decimals: number; held: bigint; max: bigint }[];
+      const limits = (await w.depositLimits(server, cfg, courier.publicKey(), await testnetTimes(meta.network))) as { code: string; decimals: number; held: bigint; max: bigint }[];
       return limits.map((l) => ({ code: l.code, held: fmt(l.held, l.decimals), max: fmt(l.max, l.decimals) }));
     }
 
@@ -3013,7 +3033,7 @@ async function handle(req: Request): Promise<unknown> {
           (w.AQUARIUS_ROUTER as Record<string, string>)[network],
         ),
         feeXlm: fmt(prep.feeStroops as bigint),
-        warnings: withFeeWarning(warnings, prep.feeStroops as bigint),
+        warnings: await withFeeWarning(warnings, prep.feeStroops as bigint, network),
         needsAck,
         expiresAt: createdAt + SWAP_TTL_MS,
       };
@@ -3036,7 +3056,7 @@ async function handle(req: Request): Promise<unknown> {
           mlDsaSecret: vk.secretKey,
           hostFnXdr: p.hostFnXdr,
           authXdr: p.authXdr,
-          maxFee: approvedFee(p.maxFee, req),
+          maxFee: approvedFee(p.maxFee, req, p.network),
         }),
       );
       await pushHistory(p.network, { at: Date.now(), kind: 'swap', hash, summary: p.summary, ok: true });
@@ -3390,7 +3410,7 @@ async function handle(req: Request): Promise<unknown> {
         details: [{ label: 'Spender', value: spender }, { label: 'Contract', value: contract }],
         calls: prettyCalls(prep.calls as Decoded[], w.knownAssets(cfg) as { code: string; sac: string; decimals: number }[], vault, null, courier.publicKey()),
         feeXlm: fmt(maxFee),
-        warnings: withFeeWarning([], maxFee),
+        warnings: await withFeeWarning([], maxFee, network),
       };
       return preview;
     }
@@ -3403,7 +3423,7 @@ async function handle(req: Request): Promise<unknown> {
       if (meta.network !== p.network) throw new Error('the network changed, review it again');
       const { courier, vk } = await keysFor(p.network);
       const { server, cfg } = await net(p.network);
-      const { hash } = await keepOnFeeUp<{ hash: string }>(req.id, p, () => w.sendPreparedVaultTx(server, cfg, { courier, vault: p.vault, mlDsaSecret: vk.secretKey, hostFnXdr: p.hostFnXdr, authXdr: p.authXdr, maxFee: approvedFee(p.maxFee, req) }));
+      const { hash } = await keepOnFeeUp<{ hash: string }>(req.id, p, () => w.sendPreparedVaultTx(server, cfg, { courier, vault: p.vault, mlDsaSecret: vk.secretKey, hostFnXdr: p.hostFnXdr, authXdr: p.authXdr, maxFee: approvedFee(p.maxFee, req, p.network) }));
       await pushHistory(p.network, { at: Date.now(), kind: 'send', hash, summary: p.summary, ok: true });
       return hash;
     }
@@ -3494,7 +3514,7 @@ async function handle(req: Request): Promise<unknown> {
       }
       const prep = await w.prepareDappCall(server, cfg, { courierPub: courier.publicKey(), vault, func: w.nftCall(demo, 'mint', [new Address(vault).toScVal()]) });
       if (prep.calls.length && !matchesExpectedCalls(prep.calls, [{ contract: demo, fn: 'mint', args: [vault] }])) throw new Error('unexpected authorization for the mint; STEQ refused to sign it');
-      const { hash } = await w.sendPreparedVaultTx(server, cfg, { courier, vault, mlDsaSecret: vk.secretKey, hostFnXdr: prep.hostFnXdr, authXdr: prep.authXdr, maxFee: approvedFee(undefined, req) });
+      const { hash } = await w.sendPreparedVaultTx(server, cfg, { courier, vault, mlDsaSecret: vk.secretKey, hostFnXdr: prep.hostFnXdr, authXdr: prep.authXdr, maxFee: approvedFee(undefined, req, network) });
       await pushHistory(network, { at: Date.now(), kind: 'send', hash, summary: 'Minted a free STEQ Genesis NFT into your vault', ok: true });
       return hash;
     }
@@ -3554,7 +3574,7 @@ async function handle(req: Request): Promise<unknown> {
         contactName: contact?.name,
         calls: prettyCalls(prep.calls as Decoded[], assets, vault, null, courier.publicKey()),
         feeXlm: fmt(prep.feeStroops as bigint),
-        warnings: withFeeWarning(warnings, prep.feeStroops as bigint),
+        warnings: await withFeeWarning(warnings, prep.feeStroops as bigint, network),
       };
     }
 
@@ -4042,7 +4062,7 @@ async function handle(req: Request): Promise<unknown> {
       pending.set(id, { kind: 'launch', summary, ttlMs: ['buy', 'sell', 'addLiquidity', 'removeLiquidity'].includes(req.action) ? SWAP_TTL_MS : SEND_TTL_MS, network, vault, to: lp, code: 'XLM', amount: '0', hostFnXdr: prep.hostFnXdr, authXdr: prep.authXdr, createdAt: Date.now(), maxFee: prep.feeStroops as bigint });
       const lines = prettyCalls(prep.calls as Decoded[], assets, vault, null, courier.publicKey());
       if (network === 'mainnet') warnings.push('Launchpad tokens are not checked by anyone: they can lose all their value. Only use small amounts.');
-      return { id, title, details, calls: lines, feeXlm: fmt(prep.feeStroops as bigint), warnings: withFeeWarning(warnings, prep.feeStroops as bigint) };
+      return { id, title, details, calls: lines, feeXlm: fmt(prep.feeStroops as bigint), warnings: await withFeeWarning(warnings, prep.feeStroops as bigint, network) };
     }
 
     case 'confirmLaunch': {
@@ -4053,7 +4073,7 @@ async function handle(req: Request): Promise<unknown> {
       if (meta.network !== p.network) throw new Error('the network changed, review it again');
       const { courier, vk } = await keysFor(p.network);
       const { server, cfg } = await net(p.network);
-      const { hash } = await keepOnFeeUp<{ hash: string }>(req.id, p, () => w.sendPreparedVaultTx(server, cfg, { courier, vault: p.vault, mlDsaSecret: vk.secretKey, hostFnXdr: p.hostFnXdr, authXdr: p.authXdr, maxFee: approvedFee(p.maxFee, req) }));
+      const { hash } = await keepOnFeeUp<{ hash: string }>(req.id, p, () => w.sendPreparedVaultTx(server, cfg, { courier, vault: p.vault, mlDsaSecret: vk.secretKey, hostFnXdr: p.hostFnXdr, authXdr: p.authXdr, maxFee: approvedFee(p.maxFee, req, p.network) }));
       await pushHistory(p.network, { at: Date.now(), kind: 'send', hash, summary: p.summary, ok: true });
       const sentTo = /^Sent .* to ([GC][A-Z2-7]{55})$/.exec(p.summary)?.[1];
       if (sentTo) {
@@ -4156,7 +4176,7 @@ async function handle(req: Request): Promise<unknown> {
       }
       const id = crypto.randomUUID();
       pending.set(id, { kind: 'market', summary, ttlMs: SEND_TTL_MS, network, vault, to: market, code: 'NFT', amount: '1', hostFnXdr: prep.hostFnXdr, authXdr: prep.authXdr, createdAt: Date.now(), maxFee: prep.feeStroops as bigint });
-      return { id, title, details, calls: prettyCalls(prep.calls as Decoded[], assets, vault, null, courier.publicKey()), feeXlm: fmt(prep.feeStroops as bigint), warnings: withFeeWarning(warnings, prep.feeStroops as bigint) };
+      return { id, title, details, calls: prettyCalls(prep.calls as Decoded[], assets, vault, null, courier.publicKey()), feeXlm: fmt(prep.feeStroops as bigint), warnings: await withFeeWarning(warnings, prep.feeStroops as bigint, network) };
     }
 
     case 'confirmMarket': {
@@ -4167,7 +4187,7 @@ async function handle(req: Request): Promise<unknown> {
       if (meta.network !== p.network) throw new Error('the network changed, review it again');
       const { courier, vk } = await keysFor(p.network);
       const { server, cfg } = await net(p.network);
-      const { hash } = await keepOnFeeUp<{ hash: string }>(req.id, p, () => w.sendPreparedVaultTx(server, cfg, { courier, vault: p.vault, mlDsaSecret: vk.secretKey, hostFnXdr: p.hostFnXdr, authXdr: p.authXdr, maxFee: approvedFee(p.maxFee, req) }));
+      const { hash } = await keepOnFeeUp<{ hash: string }>(req.id, p, () => w.sendPreparedVaultTx(server, cfg, { courier, vault: p.vault, mlDsaSecret: vk.secretKey, hostFnXdr: p.hostFnXdr, authXdr: p.authXdr, maxFee: approvedFee(p.maxFee, req, p.network) }));
       await pushHistory(p.network, { at: Date.now(), kind: 'send', hash, summary: p.summary, ok: true });
       return hash;
     }
@@ -4180,7 +4200,7 @@ async function handle(req: Request): Promise<unknown> {
       if (meta.network !== p.network) throw new Error('the network changed, review the transfer again');
       const { courier, vk } = await keysFor(p.network);
       const { server, cfg } = await net(p.network);
-      const { hash } = await keepOnFeeUp<{ hash: string }>(req.id, p, () => w.sendPreparedVaultTx(server, cfg, { courier, vault: p.vault, mlDsaSecret: vk.secretKey, hostFnXdr: p.hostFnXdr, authXdr: p.authXdr, maxFee: approvedFee(p.maxFee, req) }));
+      const { hash } = await keepOnFeeUp<{ hash: string }>(req.id, p, () => w.sendPreparedVaultTx(server, cfg, { courier, vault: p.vault, mlDsaSecret: vk.secretKey, hostFnXdr: p.hostFnXdr, authXdr: p.authXdr, maxFee: approvedFee(p.maxFee, req, p.network) }));
       const fresh = await getMeta();
       if (!fresh.sentTo[p.network].includes(p.to)) await setMeta({ sentTo: { ...fresh.sentTo, [p.network]: [...fresh.sentTo[p.network], p.to] } });
       await pushHistory(p.network, { at: Date.now(), kind: 'send', hash, summary: p.summary, ok: true });

@@ -17,6 +17,17 @@ How the wallet protects keys and signatures, with the day each part landed. Deta
 - **18 Dec, session hardening:** auto-lock counts only what the user does, revealed recovery words sit behind the password, start blurred and hide by themselves after 60 seconds or when focus leaves, only the active account's seed is opened and kept encrypted in session memory under a non-exportable key, and seeds are overwritten on lock.
 - **19 Dec, launchpad safety:** launchpad actions are signed only when the authorization tree matches the review exactly, fee redirects are refused to accounts that cannot receive the asset, tickers of real assets are reserved and token info can never be changed after launch.
 
+## 22 December: extension 0.5.20
+
+Testnet, while it is overfull. Mainnet works exactly as before.
+
+- Since 22 December Stellar's testnet holds more contract data than its target, and rent there rose to more than 150 times its normal price. A new vault took 1,062 test XLM instead of about half an XLM. STEQ stopped at its own fee limits, so nobody new could create a vault on testnet.
+- On testnet the wallet now pays what the network asks. What the courier is missing comes from friendbot, the free faucet, and a fee above 429 XLM, the most a transaction's fee field can hold, is paid by a fee bump. The setup and review screens say why the numbers are high, and that mainnet is not affected.
+- While testnet is that expensive, **Move everything** leaves more XLM on the courier for its fees.
+- Our testnet contracts and everything in them (pools, tokens, NFTs, listings, prices) were extended to 180 days, the longest the network allows. They would have run out on 25 and 26 December. Transactions: `deployments/testnet-lifetimes.json`.
+- All `npm run e2e:*` scripts run on testnet again.
+- 14 new JavaScript tests (120 in total).
+
 ## 22 December: extension 0.5.19
 
 Sending to exchanges, and seeing everything that is in the vault.

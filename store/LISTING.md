@@ -18,46 +18,44 @@ Post-quantum Stellar wallet. Funds sit in a Soroban smart account that only obey
 ```
 STEQ is a self-custodial Stellar wallet built for the post-quantum era.
 
-Your funds live in a vault: a Soroban smart account that only accepts ML-DSA-87 signatures (NIST FIPS 204), verified on chain by Stellar Protocol 30. A separate Ed25519 "courier" account only pays network fees, so a quantum attack on classic Stellar keys cannot move what is in your vault.
+Your funds live in a vault: a Soroban smart account that only accepts ML-DSA-87 signatures (NIST FIPS 204), verified on chain by Stellar Protocol 30. A separate Ed25519 account, the courier, pays the network fees and has no power over the vault. A quantum attack on classic Stellar keys cannot move what is in your vault.
 
 WHAT YOU CAN DO
-• Create or restore a wallet from 24 words; several accounts per wallet
-• Coming from Freighter? Enter its 12 or 24 words: your old address becomes the courier and one tap moves its XLM and every token STEQ lists into the quantum-safe vault
-• Token launchpad: launch a fixed-supply token in one transaction against XLM, USDC, EURC or USDT0, and trade it from the vault. Graduation to STEQ DEX is proven on testnet with the same contract code; no token has graduated on mainnet yet
-• Send XLM, USDC and 25+ Stellar tokens straight from the vault, with live prices
-• Swap from the vault on Soroswap, Aquarius, SushiSwap v3 and Curve: the best quote across four AMMs, signed with ML-DSA-87
-• DeFi tab in the full-page view: put two tokens into an Aquarius liquidity pool (stable, volatile or concentrated) straight from the vault, take them out again and claim fees and rewards, with price, volume and liquidity charts for every pool
-• Price guard on mainnet: the pool price is checked against the median of Reflector, RedStone and Chainlink
-• Seed phrase exposed? Change the vault's key to new words without moving any funds: same address, same balances, and the new words alone find it again
-• Exchanges, both ways: receive through the courier address and move the funds into the vault; send with the memo your exchange gives you, and STEQ asks for it when an address looks like it needs one
-• NFTs: see and send what your vault holds, and mint a free STEQ Genesis NFT whose art is drawn on chain
-• NFT marketplace in the full-page view: buy and sell NFTs from your vault for XLM or USDC, with no marketplace fees
-• Spam filter: scam NFTs sent to your vault and scam marketplace listings are moved to a separate Spam section
-• See what arrives, in any token, with warnings for address-poisoning lookalikes, dust and tokens that only borrow a known name
-• See which sites may still spend from your vault, and take a permission back
-• Address book that refuses lookalike addresses
-• Connect to Stellar dApps (SEP-43, Stellar Wallets Kit); every request opens an approval window
-• Mainnet and testnet, side panel and full-page view
+• Create or restore a wallet from 24 words, with several accounts per wallet
+• Coming from Freighter? Enter its 12 or 24 words: your old address becomes the courier, and one tap moves its XLM and every token STEQ lists into the vault
+• Send XLM, USDC and more than 20 other Stellar tokens straight from the vault, with live prices
+• Swap at the best quote across Soroswap, Aquarius, SushiSwap v3 and Curve. On mainnet the price is checked against Reflector, RedStone and Chainlink
+• Aquarius liquidity pools: add, take out and claim from the vault, with price, volume and liquidity charts
+• Token launchpad: launch a fixed-supply token in one transaction and trade it from the vault. Graduation to the STEQ DEX is proven on testnet with the same contract code; no token has graduated on mainnet yet
+• NFTs: see, send, buy and sell them with no marketplace fee, and mint a free STEQ Genesis NFT
+• Exchanges, both ways: receive through the courier address, and send with the memo your exchange gives you
+• Seed phrase exposed? Change the vault key to 24 new words. Same address, same balances, same NFTs, and the XLM on your old couriers comes along
 
-WHAT YOU SIGN IS WHAT YOU SEE
-Every review screen is decoded from the simulated authorization tree, not from the form you filled in: you see exactly which contract calls your vault authorizes.
+SEE WHAT YOU SIGN
+• Every review is decoded from the simulated transaction, not from the form you filled in
+• A website's request opens its own window: who is asking, what can leave your vault and the highest fee you can pay
+• Spending permissions come with a clear warning. Settings lists them and takes them back
+• Warnings for lookalike addresses, dust and tokens that only borrow a known name. Scam NFTs go to a separate Spam section
+
+NO GUESSING ON A SLOW NETWORK
+• Every payment ends as sent or not sent, even if you close the browser while it is on its way
 
 SECURITY
-• Your 24 words are encrypted on your device with Argon2id and AES-256-GCM; keys never leave the extension's background worker
-• While unlocked, only the account in use is opened, and it stays encrypted in memory
-• Backups: see your recovery phrase only after your password and a warning; it is blurred until you click and hides itself after 60 seconds. You can copy it; the clipboard is emptied after 30 seconds, or when you come back to STEQ
-• Auto-lock that only counts what you do, growing delays after wrong passwords
-• Every fee shown is the most you can pay; if the network fee rises before signing, STEQ asks again
-• STEQ refuses to sign an NFT transfer or purchase that asks for more than the NFT itself, the trick scam NFTs use
-• Sending to a token's own contract, a classic way to lose money, is refused
-• Websites can never obtain the fee payer's authorization or call the vault contract itself
-• No accounts, no servers, no analytics, no remote code
+• Your words are encrypted on your device with Argon2id and AES-256-GCM, and keys never leave the extension's background worker
+• Backups show your words only after your password and hide them again after 60 seconds. Copied words are cleared from the clipboard after 30 seconds, or when you come back to STEQ
+• Auto-lock, and growing delays after wrong passwords
+• STEQ refuses NFT transfers that ask for more than the NFT, and payments to a token's own contract
+• Websites can never use the courier's authorization or call the vault contract itself
+• No account, no server, no analytics, no remote code
 • Open source (MIT): https://github.com/muammeryldrm42/STEQ-WALLET
 
-The vault and factory contracts are open source and live on Stellar mainnet; they have not been audited. Start with small amounts.
+FOR DEVELOPERS
+• window.steq (SEP-43) and a module for Stellar Wallets Kit
+
+Side panel and full-page view, mainnet and testnet. The contracts are open source and live on Stellar mainnet. They have not been audited, so start with small amounts.
 ```
 
-**Screenshots** (1280×800): `01-vault.png`, `02-swap.png`, `03-send.png`, `04-dapps.png`, `05-settings.png`
+**Screenshots** (1280×800): `01-vault.png`, `02-swap.png`, `03-launchpad.png`, `04-dapps.png`, `05-key-change.png`. Taken with 0.5.33 on mainnet with a small test wallet.
 
 **Small promo tile** (440×280): `promo-small-440x280.png`
 

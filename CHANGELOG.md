@@ -30,6 +30,7 @@ A vault key change leaves nothing behind.
 - A payment with a memo says how long it really takes: usually 10 to 30 seconds.
 - Handing a transaction over again no longer waits for a node's answer. That could take up to a second for nothing.
 - 3 new JavaScript tests (220 in total).
+- New pictures for the Chrome Web Store, taken with this version on mainnet.
 - A whole round with the extension on mainnet, 93 transactions with 0.5.32 and 0.5.33: some are in the README, all in `deployments/mainnet-extension-round.json`.
 
 ## 23 December: extension 0.5.32

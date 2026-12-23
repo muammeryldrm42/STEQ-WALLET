@@ -25,6 +25,7 @@ Nothing changed in the extension; the version stays 0.5.33.
 - **A shorter README.** Every section starts with its main points, and the long text opens with a click. Nothing was removed.
 - **Exact swap costs.** About 0.04 XLM for the first swap into a token, usually 0.003 to 0.006 XLM for later ones.
 - **axios 1.23.0**, for a new security notice about older versions. It comes with the Stellar SDK and is used by the command line scripts; none of it is in the extension. `npm audit` finds nothing in the main package.
+- **GitHub checks** use the current versions (v7) of GitHub's own helper actions: checkout, setup-node and upload-artifact. The checks themselves are the same.
 - A new demo video with DeFi, payments to exchanges and spending permissions.
 
 ## 23 December: extension 0.5.33

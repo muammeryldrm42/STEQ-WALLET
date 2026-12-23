@@ -550,7 +550,7 @@ Until 18 December 2026 the vault verified **ML-DSA-65** (NIST level 3, 1,952-byt
 
 ### Bring your Freighter wallet (v1)
 
-`npm run smoke:migrate` runs this on mainnet with an ordinary G account standing in for a Freighter wallet (record: `deployments/mainnet-migrate-smoke.json`). The account [`GDW5XLKA…6SUJ`](https://stellar.expert/explorer/public/account/GDW5XLKAARS4DJA6ZT323ZFWCBOZJP7YF3T7IAOQQRWLJVVCZUPC6SUJ) held XLM and USDC, got the vault [`CBQMF3PD…E24C`](https://stellar.expert/explorer/public/contract/CBQMF3PDRWQDIPRRWYV6H7QOUMXZER3RSQV5KL6GDRW2C45VLJ6ZE24C), and one sweep moved 0.1147216 USDC and 2.3475564 XLM into it:
+`npm run smoke:migrate` runs this on mainnet with an ordinary G account standing in for a Freighter wallet (record: `deployments/v1-ml-dsa-65/mainnet-migrate-smoke.json`). The account [`GDW5XLKA…6SUJ`](https://stellar.expert/explorer/public/account/GDW5XLKAARS4DJA6ZT323ZFWCBOZJP7YF3T7IAOQQRWLJVVCZUPC6SUJ) held XLM and USDC, got the vault [`CBQMF3PD…E24C`](https://stellar.expert/explorer/public/contract/CBQMF3PDRWQDIPRRWYV6H7QOUMXZER3RSQV5KL6GDRW2C45VLJ6ZE24C), and one sweep moved 0.1147216 USDC and 2.3475564 XLM into it:
 
 | Step | Transaction |
 |---|---|
@@ -599,20 +599,20 @@ The ML-DSA-65 era collections: the unlimited STEQ Genesis (mainnet [`c5bf9c04…
 | 250 XLM swapped to USDC from the extension's Swap screen | [`f357c57d…d8f6`](https://stellar.expert/explorer/testnet/tx/f357c57da822efc7197946b782941ee0d01b96cd6a427f196c70df2e96b9d8f6) |
 | 5 USDC swapped back to XLM from the extension | [`a9b3ab87…d471`](https://stellar.expert/explorer/testnet/tx/a9b3ab87ec1a05d97685ca324e0d87d205643391a1c145a2545d6814cafad471) |
 
-The same run replayed the signed authorization (refused: `Error(Auth, ExistingValue)`) and tried a transfer signed by a different ML-DSA key (refused: `Error(Auth, InvalidAction)`). Full record: `deployments/testnet-e2e.json`.
+The same run replayed the signed authorization (refused: `Error(Auth, ExistingValue)`) and tried a transfer signed by a different ML-DSA key (refused: `Error(Auth, InvalidAction)`). Full record: `deployments/v1-ml-dsa-65/testnet-e2e.json`.
 
 ### Mainnet (v1)
 
 | What | Value |
 | --- | --- |
 | Factory | [`CAWBADD2BOGOIUPXXAF34ESOGBFEFRP6VP64JYUTH7DT4D3MCEHRLJC7`](https://stellar.expert/explorer/public/contract/CAWBADD2BOGOIUPXXAF34ESOGBFEFRP6VP64JYUTH7DT4D3MCEHRLJC7) |
-| Vault wasm hash | `ab4ae28465785c606e2bcda07e5e4ed0ca6b97e03ec52d2296099abdf8d73b15` (same as testnet and as `wasm/`) |
+| Vault wasm hash | `ab4ae28465785c606e2bcda07e5e4ed0ca6b97e03ec52d2296099abdf8d73b15` (same as testnet; `wasm/` now holds the ML-DSA-87 build) |
 | Factory wasm hash | `eaf8ed484d762af14b9e3b97493b4c95a9a2f7282efd36e70a33b1df652ac8eb` |
 | Vault code uploaded | [`a3a6151e…946a`](https://stellar.expert/explorer/public/tx/a3a6151e7246eedeadae04d510f6e43c17b48f58188d13e28059d78c994e946a) |
 | Factory code uploaded | [`35afd3d7…9b65`](https://stellar.expert/explorer/public/tx/35afd3d7a232d430683eadf8854a2e92b157abcda35fbfc38f1d89f9857f9b65) |
 | Factory created | [`693406a6…d832`](https://stellar.expert/explorer/public/tx/693406a6f005f0ba1ccc4199076fdd6229e99fad070a69f4069739017fc5d832) |
 
-Smoke test with small amounts (`npm run smoke:mainnet`, record in `deployments/mainnet-smoke.json`), vault [`CDNSZ7SY…NEIB`](https://stellar.expert/explorer/public/contract/CDNSZ7SYYCXI3LXJHSQGPAES5REB2IQCHTXQVENYQ7RI4WZYB4UPNEIB):
+Smoke test with small amounts (`npm run smoke:mainnet`, record in `deployments/v1-ml-dsa-65/mainnet-smoke.json`), vault [`CDNSZ7SY…NEIB`](https://stellar.expert/explorer/public/contract/CDNSZ7SYYCXI3LXJHSQGPAES5REB2IQCHTXQVENYQ7RI4WZYB4UPNEIB):
 
 | Step | Transaction |
 | --- | --- |
@@ -624,7 +624,7 @@ Smoke test with small amounts (`npm run smoke:mainnet`, record in `deployments/m
 | USDC swapped back to XLM | [`59720d06…9c10`](https://stellar.expert/explorer/public/tx/59720d0617966351e96fd3630a7453dcd2f5aa1fdfae2f20c41f5665eaee9c10) |
 | Vault emptied with an ML-DSA-65 signature | [`6e184977…9c1f`](https://stellar.expert/explorer/public/tx/6e18497766c9aa1785ead30d1ccd303855f5a58368a32b7a5ee031c7dba69c1f) |
 
-Aquarius swaps from a vault (`npm run smoke:aquarius`, record in `deployments/mainnet-aquarius-smoke.json`), vault [`CAKKYBJI…CCVE`](https://stellar.expert/explorer/public/contract/CAKKYBJIRXHPQDTLFVHZ66JRYSGXAMOP32FGQV5QWKRB2JE3GD75CCVE). Every swap filled exactly at its quote:
+Aquarius swaps from a vault (`npm run smoke:aquarius`, record in `deployments/v1-ml-dsa-65/mainnet-aquarius-smoke.json`), vault [`CAKKYBJI…CCVE`](https://stellar.expert/explorer/public/contract/CAKKYBJIRXHPQDTLFVHZ66JRYSGXAMOP32FGQV5QWKRB2JE3GD75CCVE). Every swap filled exactly at its quote:
 
 | Step | Transaction |
 |---|---|
@@ -635,7 +635,7 @@ Aquarius swaps from a vault (`npm run smoke:aquarius`, record in `deployments/ma
 | AQUA swapped back to XLM on Aquarius | [`469fe623…d8b9`](https://stellar.expert/explorer/public/tx/469fe623a24f2642192909eea35912a5131608f2d25cc1746284a2adc680d8b9) |
 | Aquarius test vault emptied back to its courier | [`6b5f6af5…2c68`](https://stellar.expert/explorer/public/tx/6b5f6af5f7101a50ee56006fa9e6963c60dfcf75fe7dd34c11b092adf7992c68) |
 
-SushiSwap v3 swaps from a vault (`npm run smoke:sushi`, record in `deployments/mainnet-sushi-smoke.json`), vault [`CAFCWKO2…YASO`](https://stellar.expert/explorer/public/contract/CAFCWKO2OOC2NY7SXI6SQOLPRN6V2Q5PNICPOSGF46V6BRQ2RWTEYASO). Every swap filled exactly at its quote, including a two-hop route:
+SushiSwap v3 swaps from a vault (`npm run smoke:sushi`, record in `deployments/v1-ml-dsa-65/mainnet-sushi-smoke.json`), vault [`CAFCWKO2…YASO`](https://stellar.expert/explorer/public/contract/CAFCWKO2OOC2NY7SXI6SQOLPRN6V2Q5PNICPOSGF46V6BRQ2RWTEYASO). Every swap filled exactly at its quote, including a two-hop route:
 
 | Step | Transaction |
 |---|---|
@@ -646,7 +646,7 @@ SushiSwap v3 swaps from a vault (`npm run smoke:sushi`, record in `deployments/m
 | BLNT swapped back to XLM through two pools (`BLNT → USDC → XLM`) | [`87a4ad02…14c5`](https://stellar.expert/explorer/public/tx/87a4ad023bed48b448eba3b3a1e8957d482e139b60cf5118b9f7010d46d814c5) |
 | SushiSwap test vault emptied back to its courier | [`b94325da…0f73`](https://stellar.expert/explorer/public/tx/b94325daf6116c290204378b06d88492fb2a39ab9940cf219b33da04f7aa0f73) |
 
-Curve swaps from a vault (`npm run smoke:curve`, record in `deployments/mainnet-curve-smoke.json`), vault [`CCVQB7G5…6A27`](https://stellar.expert/explorer/public/contract/CCVQB7G5XZPB4OC6LZXRFCTDN2H6GLELQPMNFBNEH7PDQUHA5O256A27). Curve pools hold stablecoins, so the test buys USDC first on whichever venue pays most. Every swap filled exactly at its quote:
+Curve swaps from a vault (`npm run smoke:curve`, record in `deployments/v1-ml-dsa-65/mainnet-curve-smoke.json`), vault [`CCVQB7G5…6A27`](https://stellar.expert/explorer/public/contract/CCVQB7G5XZPB4OC6LZXRFCTDN2H6GLELQPMNFBNEH7PDQUHA5O256A27). Curve pools hold stablecoins, so the test buys USDC first on whichever venue pays most. Every swap filled exactly at its quote:
 
 | Step | Transaction |
 |---|---|
@@ -657,7 +657,7 @@ Curve swaps from a vault (`npm run smoke:curve`, record in `deployments/mainnet-
 | USDC swapped back to XLM | [`9f1c5910…5765`](https://stellar.expert/explorer/public/tx/9f1c5910a25f5073b07f09c3766036d1caa750d3d7d775567c2f6a1a9a475765) |
 | Curve test vault emptied back to its courier | [`89be21b0…4e17`](https://stellar.expert/explorer/public/tx/89be21b06a68ed4e4b7b452e210a84b7c7f727495147793ffb3ce27504bd4e17) |
 
-ETH and BTC from a vault on the best venue, as the extension picks it (`npm run smoke:crypto`, record in `deployments/mainnet-crypto-smoke.json`), vault [`CCQ3QOH3…ZP55`](https://stellar.expert/explorer/public/contract/CCQ3QOH3GXR4YYBCAGJKU5HSMY26VMEARR2IC4PFKI4BJ7JEOVN3ZP55). Their pools are on Aquarius; every swap filled exactly at its quote:
+ETH and BTC from a vault on the best venue, as the extension picks it (`npm run smoke:crypto`, record in `deployments/v1-ml-dsa-65/mainnet-crypto-smoke.json`), vault [`CCQ3QOH3…ZP55`](https://stellar.expert/explorer/public/contract/CCQ3QOH3GXR4YYBCAGJKU5HSMY26VMEARR2IC4PFKI4BJ7JEOVN3ZP55). Their pools are on Aquarius; every swap filled exactly at its quote:
 
 | Step | Transaction |
 |---|---|
@@ -670,7 +670,7 @@ ETH and BTC from a vault on the best venue, as the extension picks it (`npm run 
 
 ### Costs (v1)
 
-Measured on mainnet from the transactions above (`npm run measure:costs`, record in `deployments/mainnet-costs.json`). The fee is what the network actually charged; instructions are the CPU budget each transaction declared from simulation.
+Measured on mainnet from the transactions above (`npm run measure:costs`, record in `deployments/v1-ml-dsa-65/mainnet-costs.json`). The fee is what the network actually charged; instructions are the CPU budget each transaction declared from simulation.
 
 | Action | Fee charged (XLM) | CPU instructions | Transaction |
 |---|---|---|---|

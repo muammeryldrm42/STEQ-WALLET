@@ -25,7 +25,7 @@ STEQ is a post-quantum Stellar wallet (Chrome extension). Funds live in a **vaul
 
 No API keys, secrets or environment variables are needed for anything below except the mainnet smoke tests.
 
-## Verify in five commands
+## Verify from the command line
 
 ```bash
 npm ci

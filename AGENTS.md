@@ -1,6 +1,6 @@
 # AGENTS.md
 
-> **🧩 Try it now: [STEQ Wallet on the Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn)** · 🎬 [Demo video (5 min)](https://youtu.be/JT9DWcJ9ud0)
+> **🧩 Try it now: [STEQ Wallet on the Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn)** · 🎬 [Demo video (5 min)](https://youtu.be/QlAfvT8e6Pg)
 >
 > The extension is published, and the store version is the same as this repository (0.5.33). Install it and you can test everything from there, with nothing to build. It works on **both testnet and mainnet**; switch the network inside the wallet:
 >

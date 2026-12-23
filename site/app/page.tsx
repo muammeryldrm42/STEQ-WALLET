@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { VerifierPanel } from '../components/VerifierPanel';
 
 const STORE = 'https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn';
-const VIDEO = 'https://youtu.be/JT9DWcJ9ud0';
+const VIDEO = 'https://youtu.be/QlAfvT8e6Pg';
 const GITHUB = 'https://github.com/muammeryldrm42/STEQ-WALLET';
 const EXPERT = 'https://stellar.expert/explorer/public';
 const FACTORY = 'CC6L5TTRBTRTW3MZ4UDE7HSGZSIER7GWZJMGMWKXUWKFGTOZOYQFIUSA';
@@ -324,8 +324,8 @@ function Mainnet() {
             </div>
             <div>
               <dt className="text-sm text-white/55">Swap fee on mainnet</dt>
-              <dd className="font-display text-2xl font-semibold">0.041 XLM</dd>
-              <dd className="text-sm text-white/55">paid by the courier</dd>
+              <dd className="font-display text-2xl font-semibold">~0.004 XLM</dd>
+              <dd className="text-sm text-white/55">~0.04 for the first swap into a token</dd>
             </div>
           </dl>
         </div>

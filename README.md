@@ -10,7 +10,7 @@
 
 🔐 ML-DSA-87 vault · 🔑 change the vault key without moving funds · 🔁 bring your Freighter wallet · 🔄 swaps on 4 AMMs · 🎨 NFTs with on-chain art · 🛒 NFT marketplace with no fees · 🪙 token launchpad and STEQ DEX · 🌊 liquidity in Aquarius pools · 🔌 SEP-43 dApp connection · 🚀 live on mainnet
 
-🎬 **Demo video:** [youtu.be/JT9DWcJ9ud0](https://youtu.be/JT9DWcJ9ud0) · 🧩 **Install:** [Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn) · 🌐 **Website:** [steqwallet.vercel.app](https://steqwallet.vercel.app) · 🧪 **dApp demo:** [steqwallet.vercel.app/demo](https://steqwallet.vercel.app/demo) · 📜 **What was built when:** [CHANGELOG.md](CHANGELOG.md) · 🛡️ **Security:** [SECURITY.md](SECURITY.md)
+🎬 **Demo video:** [youtu.be/QlAfvT8e6Pg](https://youtu.be/QlAfvT8e6Pg) · 🧩 **Install:** [Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn) · 🌐 **Website:** [steqwallet.vercel.app](https://steqwallet.vercel.app) · 🧪 **dApp demo:** [steqwallet.vercel.app/demo](https://steqwallet.vercel.app/demo) · 📜 **What was built when:** [CHANGELOG.md](CHANGELOG.md) · 🛡️ **Security:** [SECURITY.md](SECURITY.md)
 
 ## 💡 Why
 
@@ -94,7 +94,7 @@ An Aquarius swap has the same shape, with `swap_chained(user = vault, hops, toke
 - The output is paid to the vault itself. It never passes through the Ed25519 courier.
 - The minimum output (your slippage, 0.5% by default, at most 5%) is enforced on chain by the router: if the price moves too far, the swap fails instead of filling at a bad price.
 - On mainnet the pool price is also compared with the median of three oracles (Reflector, RedStone and Chainlink) before you sign.
-- ML-DSA-87 verification adds about 4.8 million CPU instructions per signature check, which fits comfortably inside a swap transaction. On mainnet an ML-DSA-87 signed swap cost about 0.041 XLM in fees, paid by the courier.
+- ML-DSA-87 verification adds about 4.8 million CPU instructions per signature check, which fits comfortably inside a swap transaction. On mainnet the first ML-DSA-87 signed swap into a token cost about 0.041 XLM in fees and later ones 0.003 to 0.006 XLM, paid by the courier.
 - SushiSwap v3 pools pass a per-minute oracle slot into their own swap call, inside what the vault authorizes, so an authorization recorded in one minute is refused in the next. Right before signing a Sushi swap, STEQ waits until the clock is safely inside a minute, simulates again and signs the fresh authorization, but only if every top-level call (router, amounts, minimum output, path, deadline) is exactly what you reviewed; otherwise it asks you to review again.
 
 Proven on mainnet (see the smoke test table below): 0.5 XLM swapped to USDC and back from a vault, each step signed with ML-DSA-87.
@@ -104,7 +104,7 @@ Proven on mainnet (see the smoke test table below): 0.5 XLM swapped to USDC and 
 - The courier is Ed25519. Keep only fee money there and use **Move funds** to put exchange deposits into the vault.
 - The vault works with Soroban contracts and Stellar Asset Contract tokens. Classic-only features that need a `G...` source account (for example SDEX path payments) are not available from the vault.
 - **A payment with a memo passes through the courier.** Exchanges tell deposits apart by a memo, and a contract payment cannot carry one. So the vault pays the courier with an ML-DSA-87 signature, and the courier pays it on with the memo a few seconds later, signed with Ed25519. For those seconds that one amount is protected like any classic account's money; everything else stays in the vault.
-- ML-DSA-87 signatures are 4,627 bytes, so vault transactions cost more than a plain Ed25519 payment. On mainnet an ML-DSA-87 signed transfer cost 0.0021 XLM in fees and a swap about 0.041 XLM.
+- ML-DSA-87 signatures are 4,627 bytes, so vault transactions cost more than a plain Ed25519 payment. On mainnet an ML-DSA-87 signed transfer cost 0.0021 XLM in fees and the first swap into a token about 0.041 XLM (later ones 0.003 to 0.006).
 - The contracts are not audited yet.
 - **Long inactivity (state archival).** Soroban archives contract state that is not used for a long time; archived state is not deleted. On every signature check the vault tops its own lifetime back up to the network maximum once it has fallen below half of it, and the token contract extends the vault's balance entry by about 30 days on every transfer. Since Protocol 23, an archived entry is restored automatically inside the next transaction when simulation puts it in the restore list, and the wallet simulates every transaction before sending it.
   - Tested: on a local network we pushed the ledger past the balance entry's lifetime, confirmed the vault's XLM balance entry was archived, then sent 5 XLM from the vault with the wallet's normal code path. The entry was restored inside the same transaction and the balance was intact (100 XLM before, 95 after).
@@ -537,7 +537,7 @@ What this means:
 
 - 🔐 **Verifying ML-DSA-87 on chain adds about 4.8 million instructions** to a transfer (5,031,422 against 198,848). Most of it is the vault's `__check_auth`: reading the 2,592-byte public key and verifying a 4,627-byte signature with Protocol 30's ML-DSA-87 host function.
 - 💰 **In fees that is about 0.0010 XLM more per transfer** (0.0021 against 0.0012 XLM), a tiny fraction of a cent. Moving from ML-DSA-65 to ML-DSA-87 raised the transfer fee from 0.0018 to 0.0021 XLM (see the v1 numbers below).
-- 🔄 **Swaps cost about 0.04 XLM.** The vault's signature check costs the same in any call (it verifies one signature over the call, whatever the call does), so it adds the same small amount as on a transfer; the rest is the swap itself: the pools' ledger writes and rent, and the bigger the route, the more instructions.
+- 🔄 **The first swap into a token costs about 0.04 XLM, later ones 0.003 to 0.006.** The first time a vault receives a token, its balance entry is created on the ledger, and that is most of the 0.04: all four swaps in the table are first ones. Swapping back afterwards cost 0.0030 to 0.0057 XLM in the runs above. Only the two swaps through SushiSwap's BLNT pool cost more (0.10 and 0.07 XLM), because they also wrote new price records of that pool. The vault's signature check costs the same in any call (it verifies one signature over the call, whatever the call does), so it adds the same small amount as on a transfer; the rest is the swap itself: the pools' ledger writes and rent, and the bigger the route, the more instructions.
 - 🏗️ **Creating a vault is a one-time 0.46 XLM**, mostly rent for the contract instance and the stored public key.
 - 📏 Courier transactions declare 20% more CPU and 30% more write bytes than simulation measured, so a pool whose state moves between the quote and the ledger (a SushiSwap tick crossing wrote 3,684 bytes against 3,516 simulated in one run) does not make the swap fail. Unused refundable fees come back to the courier.
 

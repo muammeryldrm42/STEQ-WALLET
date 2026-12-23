@@ -17,6 +17,16 @@ How the wallet protects keys and signatures, with the day each part landed. Deta
 - **18 Dec, session hardening:** auto-lock counts only what the user does, revealed recovery words sit behind the password, start blurred and hide by themselves after 60 seconds or when focus leaves, only the active account's seed is opened and kept encrypted in session memory under a non-exportable key, and seeds are overwritten on lock.
 - **19 Dec, launchpad safety:** launchpad actions are signed only when the authorization tree matches the review exactly, fee redirects are refused to accounts that cannot receive the asset, tickers of real assets are reserved and token info can never be changed after launch.
 
+## 24 December: repository
+
+Nothing changed in the extension; the version stays 0.5.33.
+
+- **Type check.** The extension's TypeScript types are checked with `npm run typecheck`, on every push too. The first run pointed at one spot in the launchpad chart that lacked a type. With it added, the built extension is the same, byte for byte.
+- **A shorter README.** Every section starts with its main points, and the long text opens with a click. Nothing was removed.
+- **Exact swap costs.** About 0.04 XLM for the first swap into a token, usually 0.003 to 0.006 XLM for later ones.
+- **axios 1.23.0**, for a new security notice about older versions. It comes with the Stellar SDK and is used by the command line scripts; none of it is in the extension. `npm audit` finds nothing in the main package.
+- A new demo video with DeFi, payments to exchanges and spending permissions.
+
 ## 23 December: extension 0.5.33
 
 A vault key change leaves nothing behind.

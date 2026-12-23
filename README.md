@@ -823,6 +823,7 @@ What this means:
 ```bash
 npm ci
 npm run ext:build      # then load extension/dist at chrome://extensions
+npm run typecheck      # the extension's TypeScript types
 npm test               # 220 JavaScript tests
 npm run e2e:testnet    # the whole flow on testnet with fresh keys, no secrets needed
 stellar contract build && cargo test    # 80 contract tests
@@ -873,7 +874,7 @@ stellar contract build
 cargo test
 ```
 
-The committed `wasm/` files are byte-identical to a fresh build: CI rebuilds them on every push and fails if the hashes differ. The same workflow runs the 80 contract tests, the 220 JavaScript tests, a check that the ML-DSA-87 test vectors regenerate unchanged, the extension and site builds, and `npm audit`.
+The committed `wasm/` files are byte-identical to a fresh build: CI rebuilds them on every push and fails if the hashes differ. The same workflow runs the 80 contract tests, the 220 JavaScript tests, a check of the extension's TypeScript types, a check that the ML-DSA-87 test vectors regenerate unchanged, the extension and site builds, and `npm audit`.
 
 ### 📦 Deploy your own
 
@@ -968,7 +969,7 @@ On Vercel: import the repository, set **Root Directory** to `site`, keep the Nex
 
 ## ✅ Tests
 
-**220 JavaScript tests** and **80 contract tests** run on every push. The same workflow checks that the contracts in `wasm/` are byte-identical to a fresh build and that the ML-DSA-87 test vectors come out unchanged. End-to-end scripts run the whole protocol on testnet, and the mainnet runs are recorded in `deployments/`.
+**220 JavaScript tests** and **80 contract tests** run on every push. The same workflow checks the extension's TypeScript types, that the contracts in `wasm/` are byte-identical to a fresh build, and that the ML-DSA-87 test vectors come out unchanged. End-to-end scripts run the whole protocol on testnet, and the mainnet runs are recorded in `deployments/`.
 
 <details>
 <summary><b>📖 FULL DETAILS</b>: what each suite covers</summary>

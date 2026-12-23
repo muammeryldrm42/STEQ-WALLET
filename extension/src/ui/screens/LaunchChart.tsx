@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AreaSeries, CandlestickSeries, ColorType, createChart, CrosshairMode, LineStyle, type IChartApi, type ISeriesApi, type MouseEventParams, type UTCTimestamp } from 'lightweight-charts';
+import { AreaSeries, CandlestickSeries, ColorType, createChart, CrosshairMode, LineStyle, type CandlestickData, type IChartApi, type ISeriesApi, type LineData, type MouseEventParams, type UTCTimestamp } from 'lightweight-charts';
 import { chartNumber } from '../../../../core/chart-math.mjs';
 import { autoInterval, buildCandles, candleSlots, CANDLE_INTERVALS, MAX_CANDLE_SLOTS } from '../../../../core/candles.mjs';
 
@@ -114,7 +114,7 @@ export function LaunchChart({ points, quoteUsd, code, supply }: { points: Point[
     }
     c.timeScale().fitContent();
     const onMove = (e: MouseEventParams) => {
-      const d = e.time !== undefined ? e.seriesData.get(series) : undefined;
+      const d = e.time !== undefined ? (e.seriesData.get(series) as CandlestickData | LineData | undefined) : undefined;
       if (!d) return setHover(null);
       if ('open' in d) setHover({ t: untz(Number(e.time)), o: d.open, h: d.high, l: d.low, c: d.close });
       else if ('value' in d) setHover({ t: untz(Number(e.time)), c: d.value });

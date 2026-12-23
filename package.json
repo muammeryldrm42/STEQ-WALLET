@@ -26,6 +26,7 @@
     "ext:dev": "vite build --config extension/vite.bg.config.ts && vite build --config extension/vite.config.ts --watch",
     "ext:build": "vite build --config extension/vite.config.ts && vite build --config extension/vite.bg.config.ts && vite build --config extension/vite.dapp.config.ts --mode content && vite build --config extension/vite.dapp.config.ts --mode inpage",
     "test": "vitest run",
+    "typecheck": "tsc -p extension",
     "deploy:marketplace": "node scripts/deploy-marketplace.mjs",
     "e2e:market": "node scripts/e2e-market.mjs",
     "smoke:market": "node scripts/e2e-market.mjs mainnet",
@@ -52,7 +53,7 @@
     "react-dom": "19.3.1"
   },
   "overrides": {
-    "axios": "1.21.1"
+    "axios": "1.23.0"
   },
   "devDependencies": {
     "@tailwindcss/vite": "4.3.5",
@@ -62,6 +63,7 @@
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
     "tailwindcss": "4.3.5",
+    "typescript": "5.9.3",
     "vite": "8.4.3",
     "vitest": "5.1.2"
   }

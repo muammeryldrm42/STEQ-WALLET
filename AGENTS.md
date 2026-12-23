@@ -39,6 +39,7 @@ npm run e2e:courier    # live testnet: rotate the fee payer three times, then fi
 npm run e2e:launchpad  # live testnet: launch, trade, claim and redirect dev fees, reconcile the books. The USDT0, EURC and graduation steps need the test asset issuer's key (not in the repo) and are skipped without it; their transactions are in deployments/testnet-launchpad-e2e.json
 npm run e2e:aquarius   # live testnet: a vault adds liquidity to Aquarius' pools (also between two prices), takes it out, claims AQUA and trading fees
 npm run ext:build      # builds the extension into extension/dist
+npm run typecheck      # checks the extension's TypeScript types
 ```
 
 The `e2e` scripts create fresh keys, fund them with friendbot and print explorer links for every transaction. Results are written to `deployments/testnet-*.json`.
@@ -131,4 +132,4 @@ Each smoke test writes its throwaway vault seed to `.smoke-seeds/` (gitignored) 
 - Never sign anything for a website without the approval window, never let a website obtain the courier's authorization, and never let it call the vault contract itself.
 - The review screen must be generated from the simulated authorization tree, not from form input.
 - No secrets in the repository: `.env` is git-ignored.
-- After changing `core/` or `extension/`, run `npm test` and `npm run ext:build`; after changing contracts, `cargo test`.
+- After changing `core/` or `extension/`, run `npm run typecheck`, `npm test` and `npm run ext:build`; after changing contracts, `cargo test`.

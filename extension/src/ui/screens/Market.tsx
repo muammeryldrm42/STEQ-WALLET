@@ -336,7 +336,7 @@ function Review({ act, explorer, done }: { act: ReturnType<typeof useMarketActio
           <ShieldBadge />
         </div>
         {p.calls.map((c, i) => (
-          <code key={i} className="text-[12.5px] leading-relaxed break-all whitespace-pre-wrap text-soft">
+          <code key={i} className="text-[12.5px] leading-relaxed wrap-anywhere whitespace-pre-wrap text-soft">
             {c}
           </code>
         ))}

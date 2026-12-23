@@ -73,7 +73,8 @@ export default function Privacy() {
       <p className={p}>
         The extension adds <code>window.steq</code> to web pages so sites can ask to connect. A site learns your vault address only after you approve the
         connection in a STEQ window, and every signature request needs your approval again. You can disconnect sites in Settings. The script STEQ adds to pages
-        does not read page content; it only passes the site&apos;s requests to the wallet.
+        does not read page content; it only passes the site&apos;s requests to the wallet, with the time of your last click or key press on the page (not where or
+        which key), so that a site you said no to cannot keep opening windows. That time is not stored and never leaves your computer.
       </p>
 
       <h2 className={h2}>What we do not do</h2>

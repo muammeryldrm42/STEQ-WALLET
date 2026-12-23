@@ -52,11 +52,12 @@ async function passOnGift(server, cfg, address) {
 /**
  * Makes sure `address` can spend `needed` stroops, with free XLM from friendbot when it cannot.
  * @param {() => Promise<bigint>} spendable reads what it can spend now
+ * @returns {Promise<boolean>} whether it had to wait for friendbot
  */
 export async function enoughTestXlm(server, cfg, address, needed, spendable) {
   if (!cfg.friendbot) throw new Error('free XLM only exists on testnet');
   let has = await spendable();
-  if (has >= needed) return;
+  if (has >= needed) return false;
   const reaches = async (amount) => {
     for (let i = 0; i < 8 && (has = await spendable()) < amount; i++) await sleep(1000);
   };
@@ -75,4 +76,5 @@ export async function enoughTestXlm(server, cfg, address, needed, spendable) {
   if (has < needed) {
     throw new Error(`Stellar's testnet is overfull right now: this takes up to ${needed / 10_000_000n} test XLM, and friendbot did not give enough. Try again in a minute, or use mainnet, which is not affected`);
   }
+  return true;
 }

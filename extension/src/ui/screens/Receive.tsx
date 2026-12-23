@@ -30,7 +30,7 @@ export function Receive({ vault, courier, onClose }: { vault: string; courier: s
         ) : (
           <WarnNote>
             Most exchanges only withdraw to G... addresses. This is your courier: STEQ moves what arrives here into your vault when you press
-            "Move to vault". Until then it is protected only by Ed25519. USDC needs a one-time trustline (Security tab).
+            "Move to vault". Until then it is protected only by Ed25519. USDC needs a one-time trustline (Settings, Courier).
           </WarnNote>
         )}
       </div>

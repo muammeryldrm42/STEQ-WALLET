@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
-import { call, type CourierLaunchToken, type NetworkName, type Overview, type UnlistedAsset, type WalletState } from '../../lib/messages';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { call, type CourierLaunchToken, type NetworkName, type Overview, type RotationEnd, type UnlistedAsset, type WalletState } from '../../lib/messages';
 import { amountText, Button, Logo, Card, CopyButton, ErrorNote, ShieldBadge, short, Spinner, usd, WarnNote, Wordmark } from '../components';
 import { Setup } from './Setup';
 import { Send } from './Send';
@@ -16,6 +16,7 @@ import { Market, MarketTeaser } from './Market';
 import { LaunchHoldings, Launchpad, LaunchTeaser } from './Launchpad';
 import { Defi, DefiHoldings, DefiTeaser } from './Defi';
 import { OtherCouriers } from './OtherCouriers';
+import { RotationEnded } from './RotateKey';
 import { OtherTokens } from './OtherTokens';
 import { WaitingPayment } from './WaitingPayment';
 
@@ -161,6 +162,7 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
   const [detail, setDetail] = useState<string | null>(null);
   const [preset, setPreset] = useState<string | undefined>(undefined);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [keyChange, setKeyChange] = useState<RotationEnd | null>(null);
   const [accountsOpen, setAccountsOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const pageOf = (h: string): Page => (h === '#market' ? 'market' : h === '#launchpad' ? 'launchpad' : h === '#defi' ? 'defi' : 'wallet');
@@ -190,9 +192,14 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
     }
   };
 
+  const settingsRef = useRef(false);
+  settingsRef.current = settingsOpen;
   const load = useCallback(async (passive = false) => {
     try {
-      setOverview(await call<Overview>({ type: 'overview' }, { passive }));
+      const now = await call<Overview>({ type: 'overview' }, { passive });
+      setOverview(now);
+      // stays until it is closed; the window of a running key change, in Settings, says it itself
+      if (now.rotated && !settingsRef.current) setKeyChange(now.rotated);
       setError(null);
     } catch (e) {
       const msg = (e as Error).message;
@@ -203,10 +210,13 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
 
   useEffect(() => {
     void load();
-    // automatic refresh: passive, so it does not count as activity for auto-lock
-    const t = setInterval(() => document.visibilityState === 'visible' && void load(true), 20_000);
-    return () => clearInterval(t);
   }, [load, state.network, state.accountId, refreshKey]);
+  const changingKey = overview?.changingKey ?? false;
+  useEffect(() => {
+    // automatic refresh: passive, so it does not count as activity for auto-lock
+    const t = setInterval(() => document.visibilityState === 'visible' && void load(true), changingKey ? 8_000 : 20_000);
+    return () => clearInterval(t);
+  }, [load, state.network, state.accountId, refreshKey, changingKey]);
 
   // launchpad tokens someone sent to the courier: shown with the other deposits, so they can be moved to the vault
   const [courierLaunch, setCourierLaunch] = useState<CourierLaunchToken[]>([]);
@@ -249,7 +259,10 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
     <Settings
       state={state}
       overview={overview}
-      onClose={() => setSettingsOpen(false)}
+      onClose={() => {
+        setSettingsOpen(false);
+        void load(); // a key change may be running
+      }}
       onChanged={() => {
         onStateChange();
         refresh();
@@ -360,7 +373,7 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
 
   const courierXlm = Number(overview.courierXlm ?? 0);
   // The courier keeps about 4 XLM for fees (more on an overfull testnet); only flag XLM well above that (a deposit or an imported wallet).
-  const deposits = overview.keyChanged ? [] : [...overview.courierAssets.filter((a) => a.code !== 'XLM' || Number(a.amount) > overview.courierKeeps * 1.5).map(plainItem), ...courierLaunch.map(courierItem)];
+  const deposits = overview.keyChanged || overview.changingKey ? [] : [...overview.courierAssets.filter((a) => a.code !== 'XLM' || Number(a.amount) > overview.courierKeeps * 1.5).map(plainItem), ...courierLaunch.map(courierItem)];
 
   const vaultXlm = overview.assets.find((a) => a.code === 'XLM')?.amount ?? '0';
   const totalXlm = overview.totals?.find((a) => a.code === 'XLM')?.amount ?? vaultXlm;
@@ -416,7 +429,7 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
 
   const actions = (
     <div className="grid grid-cols-4 gap-2">
-      <ActionButton label="Send" onClick={() => setModal('send')} disabled={courierXlm < 1.1 || overview.keyChanged}>
+      <ActionButton label="Send" onClick={() => setModal('send')} disabled={courierXlm < 1.1 || overview.keyChanged || overview.changingKey}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5EEAD4" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M12 19V5M5 12l7-7 7 7" />
         </svg>
@@ -426,7 +439,7 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
           <path d="M12 5v14M5 12l7 7 7-7" />
         </svg>
       </ActionButton>
-      <ActionButton label="Swap" onClick={() => setModal('swap')} disabled={courierXlm < 1.1 || overview.keyChanged}>
+      <ActionButton label="Swap" onClick={() => setModal('swap')} disabled={courierXlm < 1.1 || overview.keyChanged || overview.changingKey}>
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#5EEAD4" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M7 4L3 8l4 4M3 8h14M17 20l4-4-4-4M21 16H7" />
         </svg>
@@ -448,7 +461,9 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
           {short(overview.courier)} · {amountText(overview.courierXlm ?? '0')} XLM
         </span>
       </div>
-      {courierXlm >= 1.5 ? (
+      {overview.changingKey ? (
+        <span className="text-xs font-medium whitespace-nowrap text-mute">Changing</span>
+      ) : courierXlm >= 1.5 ? (
         <span className="text-xs font-medium whitespace-nowrap text-good">Fees covered</span>
       ) : (
         <span className="text-xs font-medium whitespace-nowrap text-warn">Needs XLM</span>
@@ -458,13 +473,21 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
 
   const banners = (
     <>
-      {overview.keyChanged && (
+      {overview.changingKey && (
+        <WarnNote>A change of your vault key is on its way. STEQ finishes it by itself, which can take one to two minutes. Keep both papers until then.</WarnNote>
+      )}
+      {overview.onItsWay.map((what) => (
+        <WarnNote key={what}>
+          {what.replace(/M[A-Z2-7]{68}|[GC][A-Z2-7]{55}/g, (m) => short(m))}: not decided yet, the network is taking its time. Do not send it again. STEQ writes it into your history as soon as it knows.
+        </WarnNote>
+      ))}
+      {overview.keyChanged && !overview.changingKey && (
         <WarnNote>
           This vault answers to other words now: its key was changed. To spend from it, restore STEQ with the new words. If you did not change the key yourself, someone else had your words: do not send
           anything more to this vault.
         </WarnNote>
       )}
-      {courierXlm < 1.5 && (
+      {courierXlm < 1.5 && !overview.changingKey && (
         <CourierRescue
           courier={overview.courier}
           network={state.network}
@@ -475,15 +498,17 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
         />
       )}
       <WaitingPayment key={overview.courier} refreshKey={refreshKey} onChanged={refresh} />
-      <OtherCouriers
-        courier={overview.courier}
-        low={courierXlm < 1.5}
-        refreshKey={refreshKey}
-        onChanged={() => {
-          refresh();
-          onStateChange();
-        }}
-      />
+      {!overview.changingKey && (
+        <OtherCouriers
+          courier={overview.courier}
+          low={courierXlm < 1.5}
+          refreshKey={refreshKey}
+          onChanged={() => {
+            refresh();
+            onStateChange();
+          }}
+        />
+      )}
       {deposits.length > 0 && (
         <Card className="flex items-center justify-between gap-3 border-accent/40 px-4 py-3">
           <span className="flex flex-col gap-1 text-[13px]">
@@ -596,6 +621,17 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
       {modal === 'sweep' && <SweepAll waiting={deposits} keeps={overview.courierKeeps} unlisted={unlisted} explorer={state.explorer} onClose={() => setModal(null)} onDone={refresh} />}
       {modal === 'swap' && <Swap assets={overview.assets} explorer={state.explorer} network={state.network} initialFrom={preset} onClose={() => (setModal(null), setPreset(undefined))} onSwapped={refresh} />}
       {modal === 'receive' && <Receive vault={overview.vault} courier={overview.courier} onClose={() => setModal(null)} />}
+      {keyChange && (
+        <RotationEnded
+          end={keyChange}
+          explorer={state.explorer}
+          onClose={() => {
+            setKeyChange(null);
+            onStateChange();
+            refresh();
+          }}
+        />
+      )}
     </>
   );
 

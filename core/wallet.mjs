@@ -4,6 +4,7 @@ import {
   Account,
   Address,
   Asset,
+  Contract,
   Keypair,
   Operation,
   SorobanDataBuilder,
@@ -16,7 +17,7 @@ import {
 } from '@stellar/stellar-sdk';
 import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js';
 import { sha256 } from '@noble/hashes/sha2.js';
-import { isMissing, newTx, sendAndWait } from './network.mjs';
+import { isMissing, newTx, sendAndWait, TX_LEDGERS } from './network.mjs';
 import { marginResourceFee, maxNetworkFee, FeeTooHighError, DEFAULT_FEE_CAP_STROOPS, INCLUSION_FEE_STROOPS, MAX_PLAIN_FEE_STROOPS, TESTNET_FEE_CAP_STROOPS } from './fees.mjs';
 import { enoughTestXlm } from './testnet.mjs';
 import { COURIER_LEAVES_STROOPS } from './couriers.mjs';
@@ -160,6 +161,7 @@ export async function tokenBalance(server, cfg, sac, holder) {
  *  - an account holding XLM: its account entry; a classic asset: its trustline
  *  - an account holding a contract-only token: the token's Balance(holder) entry
  * Tokens with no classic asset (testnet test tokens) fall back to simulating balance().
+ * For an account, `line` says whether it has the trustline an asset needs to arrive there.
  */
 export async function balances(server, cfg, holder) {
   const assets = knownAssets(cfg);
@@ -209,7 +211,14 @@ export async function balances(server, cfg, holder) {
       }
     }),
   );
-  return assets.map((a, i) => ({ code: a.code, name: a.name, decimals: a.decimals, sac: a.sac, units: amounts[i] }));
+  return assets.map((a, i) => ({
+    code: a.code,
+    name: a.name,
+    decimals: a.decimals,
+    sac: a.sac,
+    units: amounts[i],
+    ...(isAccount && a.asset && a.code !== 'XLM' && { line: found.has(keys[i].toXdr('base64')) }),
+  }));
 }
 
 /** Native XLM of a classic account, or null if the account does not exist yet. */
@@ -226,6 +235,33 @@ export async function accountXlm(server, cfg, address) {
 /** The vault address for a public key, as the factory computes it. */
 export async function vaultAddressOf(server, cfg, factory, publicKey) {
   return readCall(server, cfg, factory, 'address_of', [nativeToScVal(publicKey, { type: 'bytes' })]);
+}
+
+/** The address the factory gives the vault of `publicKey`, worked out here so that no node has to be asked. */
+export function vaultAddressFor(cfg, factory, publicKey) {
+  const contractIdPreimage = xdr.ContractIdPreimage.contractIdPreimageFromAddress(
+    new xdr.ContractIdPreimageFromAddress({ address: Address.fromString(factory).toScAddress(), salt: sha256(publicKey) }),
+  );
+  const networkId = sha256(new TextEncoder().encode(cfg.passphrase));
+  return StrKey.encodeContract(sha256(xdr.HashIdPreimage.envelopeTypeContractId(new xdr.HashIdPreimageContractId({ networkId, contractIdPreimage })).toXdr()));
+}
+
+/**
+ * For each public key the vault that was created with it, in one ledger read: 'ours' when it still answers to that
+ * key, 'moved' when its key was changed, 'none' when there is no such vault.
+ * @returns {Promise<{ vault: string, state: 'ours' | 'moved' | 'none' }[]>}
+ */
+export async function vaultStates(server, cfg, factory, publicKeys) {
+  const vaults = publicKeys.map((pk) => vaultAddressFor(cfg, factory, pk));
+  const { entries } = await server.getLedgerEntries(...vaults.map((v) => new Contract(v).getFootprint()));
+  const keyOf = new Map(
+    (entries ?? []).map((e) => {
+      const { contract, val } = e.val.contractData;
+      const stored = val.instance?.storage?.find((x) => String(scValToNative(x.key)) === 'PublicKey');
+      return [Address.fromScAddress(contract).toString(), stored ? bytesToHex(new Uint8Array(scValToNative(stored.val))) : ''];
+    }),
+  );
+  return vaults.map((vault, i) => ({ vault, state: !keyOf.has(vault) ? 'none' : keyOf.get(vault) === bytesToHex(publicKeys[i]) ? 'ours' : 'moved' }));
 }
 
 /** True when a vault contract is live at `vault`. */
@@ -287,33 +323,42 @@ function checkFee(fee, maxFee, cfg) {
  * user approved; without it a 10 XLM ceiling applies. If the transaction would allow
  * a higher fee, nothing is signed and FeeTooHighError says what it would cost now.
  * On testnet the courier gets free XLM first when it cannot pay the fee and the
- * XLM the transaction itself takes from it (`spends`).
+ * XLM the transaction itself takes from it (`spends`). `onSend` hears of every
+ * transaction before it leaves (see sendAndWait).
  */
-export async function courierSubmit(server, cfg, courier, op, { classic = false, maxFee, check, spends = 0n } = {}) {
-  for (let attempt = 0; ; attempt++) {
+export async function courierSubmit(server, cfg, courier, op, { classic = false, maxFee, check, spends = 0n, onSend } = {}) {
+  let attempt = 0;
+  let funded = !cfg.friendbot || classic;
+  for (;;) {
     const account = await server.getAccount(courier.publicKey());
-    const tx = newTx(account, cfg).addOperation(op).build();
+    const last = Number((await server.getLatestLedger()).sequence) + TX_LEDGERS;
+    const tx = newTx(account, cfg, last).addOperation(op).build();
     // Soroban operations need simulation for footprint and resource fees;
     // classic operations (trustlines) are sent as they are.
     const { ready, fee } = classic ? { ready: tx, fee: BigInt(tx.fee) } : await withResourceMargin(server, tx, cfg);
     check?.(ready); // looks at the exact transaction about to be signed, before any question about its fee
     checkFee(fee, maxFee, cfg);
-    if (cfg.friendbot && !classic) await enoughTestXlm(server, cfg, courier.publicKey(), fee + spends, () => spendableXlm(server, courier.publicKey()));
+    if (!funded) {
+      funded = true;
+      const waited = await enoughTestXlm(server, cfg, courier.publicKey(), fee + spends, () => spendableXlm(server, courier.publicKey()));
+      if (waited) continue; // friendbot takes a while: build it again, with a new last ledger
+    }
     try {
-      return await sendAndWait(server, signAndPay(ready, fee, courier, cfg));
+      return await sendAndWait(server, signAndPay(ready, fee, courier, cfg), { last, onSend });
     } catch (e) {
       // Right after another transaction an RPC node can still report the old sequence number. The
       // network then rejects this one outright (nothing ran, no fee), so it is safe to build it again.
       if (attempt >= 3 || !/send failed .*txBadSeq/.test(String(e?.message))) throw e;
-      await new Promise((r) => setTimeout(r, 2500 * (attempt + 1)));
+      attempt++;
+      await new Promise((r) => setTimeout(r, 2500 * attempt));
     }
   }
 }
 
 /** Deploys the vault for `publicKey` through the factory, paid by the courier. */
-export async function deployVault(server, cfg, courier, factory, publicKey, { maxFee } = {}) {
-  const { hash, result } = await courierSubmit(server, cfg, courier, deployOp(factory, publicKey), { maxFee });
-  return { hash, vault: scValToNative(result.returnValue) };
+export async function deployVault(server, cfg, courier, factory, publicKey, { maxFee, onSend } = {}) {
+  const { hash, result } = await courierSubmit(server, cfg, courier, deployOp(factory, publicKey), { maxFee, onSend });
+  return { hash, result, vault: scValToNative(result.returnValue) };
 }
 
 const deployOp = (factory, publicKey) => Operation.invokeContractFunction({ contract: factory, function: 'deploy', args: [nativeToScVal(publicKey, { type: 'bytes' })] });
@@ -436,13 +481,13 @@ async function refreshMinuteBoundAuth(server, cfg, courierPub, hostFnXdr, entrie
 }
 
 /** Signs the vault's authorization with ML-DSA-87 and submits through the courier. */
-export async function sendPreparedVaultTx(server, cfg, { courier, vault, mlDsaSecret, hostFnXdr, authXdr, maxFee }) {
+export async function sendPreparedVaultTx(server, cfg, { courier, vault, mlDsaSecret, hostFnXdr, authXdr, maxFee, onSend }) {
   let entries = authXdr.map((b) => xdr.SorobanAuthorizationEntry.fromXdr(b, 'base64'));
   entries = await refreshMinuteBoundAuth(server, cfg, courier.publicKey(), hostFnXdr, entries);
   const latest = await server.getLatestLedger();
   const signed = await signVaultEntries(entries, vault, mlDsaSecret, latest.sequence + SIGNATURE_TTL_LEDGERS, cfg.passphrase);
   const func = xdr.HostFunction.fromXdr(hostFnXdr, 'base64');
-  return courierSubmit(server, cfg, courier, Operation.invokeHostFunction({ func, auth: signed }), { maxFee, check: (ready) => assertAuthUnchanged(ready, signed) });
+  return courierSubmit(server, cfg, courier, Operation.invokeHostFunction({ func, auth: signed }), { maxFee, onSend, check: (ready) => assertAuthUnchanged(ready, signed) });
 }
 
 /**
@@ -470,11 +515,12 @@ export function assertAuthUnchanged(ready, shown) {
  *  - calls that need other signers,
  *  - any call into the vault contract itself (key rotation, upgrade).
  */
-export async function prepareDappCall(server, cfg, { courierPub, vault, func, errors }) {
+export async function prepareDappCall(server, cfg, { courierPub, vault, func, errors, site = false }) {
   const account = await server.getAccount(courierPub);
   const draft = newTx(account, cfg).addOperation(Operation.invokeHostFunction({ func, auth: [] })).build();
   const sim = await server.simulateTransaction(draft);
-  if (!sim.result) throw new Error(simulationError(sim, errors));
+  // a site can call any contract, whose error numbers mean something else: its request is put into words by the caller
+  if (!sim.result) throw new Error(site ? String(sim.error ?? 'simulation failed') : simulationError(sim, errors));
   const entries = sim.result.auth ?? [];
   const calls = [];
   for (const e of entries) {
@@ -1464,17 +1510,29 @@ export async function nftCollection(server, cfg, contract, owner, hintIds = []) 
  * data. Transfers of tokens (amounts) are ignored. Returns { found: { contract: [ids] }, lastLedger, complete },
  * see scanEvents.
  */
-export async function discoverNfts(server, cfg, owner, { startLedger, endLedger }) {
-  const to = Address.fromString(owner).toScVal().toXDR('base64');
+export async function discoverNfts(server, cfg, owner, range) {
+  const { found, lastLedger, complete } = await discoverNftsOf(server, cfg, [owner], range);
+  return { found: found[owner], lastLedger, complete };
+}
+
+/** Addresses one search can cover: nodes take five topics per filter. */
+export const NFT_OWNERS = 5;
+
+/** The same for up to NFT_OWNERS addresses in one search, with `found` per address. */
+export async function discoverNftsOf(server, cfg, owners, { startLedger, endLedger }) {
+  const word = (w) => xdr.ScVal.scvSymbol(w).toXDR('base64');
+  const ownerAt = new Map(owners.map((o) => [Address.fromString(o).toScVal().toXDR('base64'), o]));
   const filters = [
-    { type: 'contract', topics: [[xdr.ScVal.scvSymbol('transfer').toXDR('base64'), '*', to]] },
-    { type: 'contract', topics: [[xdr.ScVal.scvSymbol('mint').toXDR('base64'), to]] },
+    { type: 'contract', topics: [...ownerAt.keys()].map((to) => [word('transfer'), '*', to]) },
+    { type: 'contract', topics: [...ownerAt.keys()].map((to) => [word('mint'), to]) },
   ];
-  const found = {};
+  const found = Object.fromEntries(owners.map((o) => [o, {}]));
   const { events, lastLedger, complete } = await scanEvents(server, filters, { startLedger, endLedger });
   for (const ev of events) {
     const id = eventTokenId(ev.value);
-    if (id !== null) (found[String(ev.contractId)] ??= []).push(id);
+    // the receiver is the last topic of both kinds of events
+    const owner = owners.length === 1 ? owners[0] : ownerAt.get(ev.topic.at(-1).toXDR('base64'));
+    if (id !== null && owner) (found[owner][String(ev.contractId)] ??= []).push(id);
   }
   return { found, lastLedger, complete };
 }

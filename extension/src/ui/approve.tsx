@@ -83,6 +83,16 @@ function Approve({ id }: { id: string }) {
               <pre className="max-h-48 overflow-auto rounded-xl bg-bg p-3 text-[12.5px] whitespace-pre-wrap break-words">{preview.message}</pre>
             </div>
           )}
+          {preview.leaves && preview.leaves.length > 0 && (
+            <div className="flex flex-col gap-1 rounded-xl border border-line p-3">
+              <span className="text-xs text-mute">Can leave your vault</span>
+              {preview.leaves.map((l) => (
+                <span key={l} className="text-[15px] font-semibold wrap-anywhere">
+                  {l}
+                </span>
+              ))}
+            </div>
+          )}
           {(preview.method === 'signTransaction' || preview.method === 'signAuthEntry') && (
             <div className="flex flex-col gap-2 rounded-xl border border-line p-3">
               <div className="flex items-center justify-between">
@@ -91,7 +101,7 @@ function Approve({ id }: { id: string }) {
               </div>
               {preview.calls.length ? (
                 preview.calls.map((c, i) => (
-                  <code key={i} className="text-[12.5px] leading-relaxed break-all whitespace-pre-wrap text-soft">
+                  <code key={i} className="text-[12.5px] leading-relaxed wrap-anywhere whitespace-pre-wrap text-soft">
                     {c}
                   </code>
                 ))

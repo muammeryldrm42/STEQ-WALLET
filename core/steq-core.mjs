@@ -195,17 +195,20 @@ export function verifyVaultMessage(message, signature, publicKey) {
 export function signVaultPreimage(preimage, secretKey, networkPassphrase, vaultAddress) {
   const body = preimageBody(preimage);
   if (!body) throw new Error('not a Soroban authorization preimage');
-  const networkId = body.networkId instanceof Uint8Array ? body.networkId : body.networkId.toXdr();
-  const expectedId = sha256(utf8ToBytes(networkPassphrase));
-  if (networkId.length !== expectedId.length || networkId.some((b, i) => b !== expectedId[i])) {
-    throw new Error('this authorization is for another network');
-  }
+  if (!isForNetwork(body, networkPassphrase)) throw new Error('this authorization is for another network');
   if (body.address && Address.fromScAddress(body.address).toString() !== vaultAddress) {
     throw new Error('this authorization is for another address');
   }
   const signature = ml_dsa87.sign(sha256(preimage.toXdr()), secretKey, { context: SIGNING_CONTEXT });
   if (signature.length !== SIGNATURE_BYTES) throw new Error(`unexpected signature length ${signature.length}`);
   return signature;
+}
+
+/** Is this authorization (a preimage body) for the network with this passphrase? */
+export function isForNetwork(body, networkPassphrase) {
+  const networkId = body.networkId instanceof Uint8Array ? body.networkId : body.networkId.toXdr();
+  const expectedId = sha256(utf8ToBytes(networkPassphrase));
+  return networkId.length === expectedId.length && networkId.every((b, i) => b === expectedId[i]);
 }
 
 /** The authorization part of a HashIdPreimage (legacy or address-bound), or null. */

@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { RotateKey } from './RotateKey';
 import { call, type CourierLaunchToken, type HistoryItem, type Overview, type WalletState } from '../../lib/messages';
 import { MoveFunds, type Direction } from './MoveFunds';
 import { courierItem, plainItem, TokenAmounts } from './TokenPicker';
@@ -144,7 +143,7 @@ export function Activity({ explorer, refreshKey }: { explorer: string; refreshKe
       {!items.length && !scanning && <p className="py-6 text-center text-[13px] text-mute">No activity yet.</p>}
       <ul className="flex flex-col">
         {items.map((it) => (
-          <li key={`${it.hash}-${it.kind}-${it.summary}`} className="flex items-start justify-between gap-3 border-b border-line py-3 last:border-0">
+          <li key={`${it.hash}-${it.kind}-${it.summary}-${it.at}`} className="flex items-start justify-between gap-3 border-b border-line py-3 last:border-0">
             <div className="flex min-w-0 flex-col gap-0.5">
               <span className={`truncate text-[13.5px] ${it.kind === 'receive' && !it.warning ? 'text-good' : ''}`}>
                 {it.kind === 'receive' ? '+ ' : ''}
@@ -157,7 +156,7 @@ export function Activity({ explorer, refreshKey }: { explorer: string; refreshKe
               </span>
               {it.warning && <span className="mt-1 rounded-lg bg-bad/10 px-2 py-1 text-xs leading-snug text-bad">{it.warning}</span>}
             </div>
-            <TxLink explorer={explorer} hash={it.hash} label="View" noFee />
+            {it.hash && <TxLink explorer={explorer} hash={it.hash} label="View" noFee />}
           </li>
         ))}
       </ul>
@@ -181,7 +180,6 @@ export function Security({
   onChanged: () => void;
 }) {
   const [move, setMove] = useState<Direction | null>(null);
-  const [rotating, setRotating] = useState(false);
   const courierHolds = [...overview.courierAssets.map(plainItem), ...launch.map(courierItem)];
 
   return (
@@ -217,7 +215,7 @@ export function Security({
             Move to courier
           </Button>
         </div>
-        <p className="text-xs text-mute">Rotate courier, USDC receiving, seed phrase and auto-lock are in Settings (gear icon).</p>
+        <p className="text-xs text-mute">Change vault key, rotate courier, USDC receiving, seed phrase and auto-lock are in Settings (gear icon).</p>
       </Card>
 
       <Card className="flex flex-col gap-1 p-4 text-[13px]">
@@ -225,27 +223,7 @@ export function Security({
         <AddressText value={overview.vault} />
       </Card>
 
-      <Card className="flex flex-col gap-2 p-4">
-        <span className="font-semibold">Change vault key</span>
-        <p className="text-[13px] leading-relaxed text-soft">
-          Seed phrase exposed? Move the vault to new words without moving any funds: the vault address, balances and NFTs stay, and only the new words can move them afterwards.
-        </p>
-        <Button variant="secondary" onClick={() => setRotating(true)}>
-          Change vault key
-        </Button>
-      </Card>
-
       {state.network === 'mainnet' && <WarnNote>Mainnet: the STEQ contracts are unaudited. Keep amounts small.</WarnNote>}
-      {rotating && (
-        <RotateKey
-          explorer={state.explorer}
-          onClose={() => setRotating(false)}
-          onDone={() => {
-            setRotating(false);
-            onChanged();
-          }}
-        />
-      )}
       {move && (
         <MoveFunds
           initial={move}

@@ -260,7 +260,7 @@ export function Swap({
               <ShieldBadge />
             </div>
             {lpPreview.calls.map((c, i) => (
-              <code key={i} className="text-[12.5px] leading-relaxed break-all whitespace-pre-wrap text-soft">
+              <code key={i} className="text-[12.5px] leading-relaxed wrap-anywhere whitespace-pre-wrap text-soft">
                 {c}
               </code>
             ))}
@@ -367,7 +367,7 @@ export function Swap({
               <ShieldBadge />
             </div>
             {preview.calls.map((c, i) => (
-              <code key={i} className="text-[12.5px] leading-relaxed break-all whitespace-pre-wrap text-soft">
+              <code key={i} className="text-[12.5px] leading-relaxed wrap-anywhere whitespace-pre-wrap text-soft">
                 {c}
               </code>
             ))}

@@ -17,6 +17,74 @@ How the wallet protects keys and signatures, with the day each part landed. Deta
 - **18 Dec, session hardening:** auto-lock counts only what the user does, revealed recovery words sit behind the password, start blurred and hide by themselves after 60 seconds or when focus leaves, only the active account's seed is opened and kept encrypted in session memory under a non-exportable key, and seeds are overwritten on lock.
 - **19 Dec, launchpad safety:** launchpad actions are signed only when the authorization tree matches the review exactly, fee redirects are refused to accounts that cannot receive the asset, tickers of real assets are reserved and token info can never be changed after launch.
 
+## 23 December: extension 0.5.33
+
+A vault key change leaves nothing behind.
+
+- **Earlier couriers come along.** Couriers you had rotated away from before stayed with the old words, each with its reserve of about 1 XLM, while the last screen said that the old paper could be thrown away. Now a key change empties and closes them too: tokens and NFTs go into the vault, the XLM goes to the new courier. The review names them with their amounts.
+- **What still needs the old words is always named.** After a key change on one network, a second one on the other network named neither the vault on the first nor its money, and also said that the old paper could go. STEQ now looks in the vault directory for vaults that were changed to these words, and for XLM on couriers without a vault, before and after the change. The old paper is mentioned only when it found nothing.
+- **A new courier address.** The review and the last screen say that an exchange or a friend who has the old courier address saved needs the new one, with a button that copies it.
+- **How long it takes** (one to two minutes) is on the screen, with a note that the window can be closed. NFTs on the couriers are looked for while you write the words down, so the end comes sooner. The home screen shows within seconds that the key is changing and when it is done; before, it could say that the courier was low on XLM meanwhile.
+- Words in the approval windows are no longer cut in the middle at the end of a line.
+- **Settings → Courier** says that the courier can receive USDC instead of offering it again.
+- A payment with a memo says how long it really takes: usually 10 to 30 seconds.
+- Handing a transaction over again no longer waits for a node's answer. That could take up to a second for nothing.
+- 3 new JavaScript tests (220 in total).
+- A whole round with the extension on mainnet, 93 transactions with 0.5.32 and 0.5.33: some are in the README, all in `deployments/mainnet-extension-round.json`.
+
+## 23 December: extension 0.5.32
+
+- **A key change that was not finished** no longer leaves you guessing which words are right. Leaving it after the new words were shown asks first, and if the window was closed, the browser quit or the wallet locked, STEQ says at the next start that nothing changed, that your current words stay valid, and that the new ones should be thrown away.
+- **`burn` and `transfer_from` in plain words.** When a website asks for one of them, the approval window shows the token and the amount ("destroy 5 XLM from your vault, for good") instead of the raw number.
+- **Hidden words are really hidden.** Until **Reveal words** is pressed the words are not in the page at all, so a screen reader cannot read them out either. Before, they were only blurred.
+- **Several website transactions in a row.** On mainnet the network refused 3 of 88 transfers made one after the other on the demo page (`txBAD_SEQ`), with nothing sent, because a node that was a ledger behind had handed out a sequence number that was used up. STEQ now looks for the last transaction it signed for a website before it makes the next one. With that 80 of 80 went through.
+- **A transaction the network has dropped is offered again.** The very same one, every few seconds, for as long as it can still go through. In a test on testnet 1 of 10 had been taken by a node and never reached the ledger.
+- **The demo page** does the same, asks again when a node does not answer, and no longer shows a balance from before the last transfer.
+- [AGENTS.md](AGENTS.md) and the README say what to do when testnet is busy: test on mainnet.
+- 2 new JavaScript tests (217 in total). One older test could fail by chance, about once in 300 runs, because a random phrase with another last word is sometimes valid; it is exact now.
+
+## 23 December: extension 0.5.31
+
+Safer website requests. Found by attacking the wallet from a hostile page.
+
+- **A website's text can no longer pose as STEQ's.** Text inside a contract call could contain line breaks, so a site could draw lines such as "transfer 500 XLM to your vault" or "checked by STEQ" in the approval window, or push the real payment far down with empty lines. It now stays on one line, in quotes, with hidden characters spelled out and long text cut, and the window says that the site wrote it.
+- **"Can leave your vault"** at the top of the approval window: what the request can take, added up per token by STEQ.
+- **No more storms of windows.** A site could open a new window each time one was closed. After a no it now has to wait until you click or type on its page again, and connect requests made at the same time share one window.
+- **A request for the other network** (Mainnet or Testnet) says so at once. Before, it was only refused after pressing Sign.
+- **Plain words** when a website's request cannot work, instead of texts such as `HostError: Error(Storage, MissingValue)`.
+- 11 new JavaScript tests (215 in total).
+
+## 23 December: extension 0.5.30
+
+- **Copy Seed:** a green button under the recovery words, once they are revealed: for a new wallet, in Backups (which had none) and for the new words of a key change.
+- **The clipboard is really emptied after 30 seconds.** Chrome refuses that to a window that is not in use, so copied words stayed there when you had gone to another program. STEQ now does it when you come back.
+- **Change vault key moved from the Security tab to Settings** and asks for the wallet password first. Without it the extension makes no new words. The password is still asked for again to sign the change.
+- Going back a step during a key change keeps the same new words, so what you have already written down stays right.
+- Receive pointed to the wrong place for the USDC trustline.
+
+## 23 December: extension 0.5.29
+
+Faster on mainnet. Found while every change of 0.5.28 was tried on mainnet with small test wallets.
+
+- **Up to 6 MB less to load for every transaction.** STEQ asked the nodes for the newest ledger with the RPC method made for it, which on mainnet sends the whole ledger along (1.5 to 3.3 MB, sometimes 17 seconds). The number now comes from the health report of about 200 bytes. Ten payments in a row went from 195 to 58 seconds.
+- **No balance from before a payment.** A copy of a node that is a ledger behind could show the old balance for a moment, or hand out a sequence number that was used up and cost a few seconds. Such an answer is now asked for again elsewhere, also for what gets signed.
+- Slow, lost and interrupted transactions and key changes on mainnet are in the README, with the record in `deployments/mainnet-interrupted.json`.
+- 4 new JavaScript tests (204 in total).
+
+## 23 December: extension 0.5.28
+
+Safer accounts, key changes and slow networks. Found in a review of the whole wallet and reproduced on testnet first.
+
+- **A transaction that takes long is no longer called lost.** Before, STEQ gave up after 30 seconds although the network could still take it for minutes, and someone could have sent it again. Now every transaction has a last ledger (about a minute), STEQ waits for a certain answer, notes it before it leaves and settles it later if the browser was closed. No other vault transaction is sent until then.
+- **Change vault key names what stays on the old words:** other accounts from the same words and vaults on the other network. It no longer says that the old paper can be thrown away while something still depends on it.
+- **A key change survives a closed browser.** The new words are sealed before anything is sent, and an interrupted change is finished, or given up with certainty, at the next unlock.
+- **New accounts come from the new words after a key change.** They came from the old ones before, and the first of them showed the vault that had just moved away.
+- **Removing an imported account asks for the password before it removes anything.** Cancelling left the account in the list without its words. Such an account gets them back when they are imported again.
+- **Switching accounts at the wrong moment** no longer stores one account's vault under another, and a history entry goes to the account that sent the transaction.
+- The website describes liquidity from the vault.
+- **A node that drops the connection is left for the next one.** Chrome words that failure differently from Node.js, so the extension gave up instead of asking another node.
+- 12 new JavaScript tests (200 in total).
+
 ## 23 December: extension 0.5.27
 
 Marketplace, Launchpad and DeFi open faster, and long lists have pages.

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { call } from '../../lib/messages';
-import { Button, CopyButton, ErrorNote, Field, inputClass, Logo, WarnNote } from '../components';
+import { Button, CopySeed, ErrorNote, Field, inputClass, Logo, WarnNote } from '../components';
 
 type Step = 'welcome' | 'show' | 'verify' | 'password' | 'restore';
 
@@ -59,7 +59,7 @@ function StepHeader({ title, onBack, children }: { title: string; onBack: () => 
   );
 }
 
-export function ShowPhrase({ phrase, onBack, onNext }: { phrase: string; onBack: () => void; onNext: () => void }) {
+export function ShowPhrase({ phrase, onBack, onNext, onReveal }: { phrase: string; onBack: () => void; onNext: () => void; onReveal?: () => void }) {
   const [revealed, setRevealed] = useState(false);
   const words = phrase.split(' ');
   return (
@@ -68,27 +68,31 @@ export function ShowPhrase({ phrase, onBack, onNext }: { phrase: string; onBack:
         These 24 words are the only way to recover your vault. Write them on paper, in order. Anyone who has them owns your funds.
       </StepHeader>
       <div className="relative">
-        <ol className={`grid grid-cols-3 gap-2 rounded-2xl border border-line bg-card p-4 ${revealed ? '' : 'seed-blur'}`}>
+        {/* until they are revealed the words are not in the page at all, so nothing else can read them either */}
+        <ol aria-hidden={!revealed} className={`grid grid-cols-3 gap-2 rounded-2xl border border-line bg-card p-4 ${revealed ? '' : 'seed-blur'}`}>
           {words.map((w, i) => (
             <li key={i} className="flex gap-1.5 rounded-lg bg-bg px-2 py-1.5 text-[13px]">
               <span className="w-5 text-right text-faint">{i + 1}</span>
-              <span className="font-medium">{w}</span>
+              <span className="font-medium">{revealed ? w : 'xxxxxx'}</span>
             </li>
           ))}
         </ol>
         {!revealed && (
           <div className="absolute inset-0 flex items-center justify-center">
-            <Button variant="secondary" onClick={() => setRevealed(true)}>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setRevealed(true);
+                onReveal?.();
+              }}
+            >
               Reveal words
             </Button>
           </div>
         )}
       </div>
       {revealed && (
-        <div className="flex items-center justify-between text-[12.5px] text-mute">
-          <span>Copying is possible but paper is safer.</span>
-          <CopyButton text={phrase} label="Copy, clears in 30s" clearAfterMs={30_000} />
-        </div>
+        <CopySeed phrase={phrase}>Paper is safer than a copy.</CopySeed>
       )}
       <WarnNote>Never type these words into a website or share them with anyone. STEQ will never ask for them.</WarnNote>
       <Button className="mt-auto" disabled={!revealed} onClick={onNext}>

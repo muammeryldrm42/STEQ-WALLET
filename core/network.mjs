@@ -61,7 +61,7 @@ function statusOf(e) {
  * Contract errors and other 4xx answers are passed through untouched.
  *
  * With `secondMs` (pages only, never what gets signed or sent) a read that takes longer than that goes to a second
- * node too, and the first good answer counts. `ledgers` is shared by all wrappers of a network: an answer from
+ * node too, and the first good answer counts. `ledgers` is shared by all wrappers of a network: a read from
  * before this wallet's last transaction, or from a second node that is behind, is not taken.
  */
 export function resilient(servers, maxParallel = MAX_PARALLEL, { secondMs = 0, ledgers = { newest: 0, ours: 0 } } = {}) {
@@ -79,7 +79,7 @@ export function resilient(servers, maxParallel = MAX_PARALLEL, { secondMs = 0, l
     try {
       const res = await servers[idx][prop](...args);
       ledgers.newest = Math.max(ledgers.newest, Number(res?.latestLedger ?? 0) || 0);
-      if (prop === 'pollTransaction' && res?.status === 'SUCCESS') ledgers.ours = Math.max(ledgers.ours, Number(res.ledger) || 0);
+      if (prop === 'getTransaction' && ['SUCCESS', 'FAILED'].includes(res?.status)) ledgers.ours = Math.max(ledgers.ours, Number(res.ledger) || 0);
       return res;
     } catch (e) {
       failedAt[idx] = Date.now();
@@ -133,6 +133,13 @@ export function resilient(servers, maxParallel = MAX_PARALLEL, { secondMs = 0, l
       if (!entry) throw new MissingEntryError(`Trustline for ${asset.getCode()}:${asset.getIssuer()} not found for ${account}`);
       return entry;
     },
+    /**
+     * The number of the newest ledger. The RPC method of this name sends the whole ledger along, up to 3 MB on
+     * mainnet, and every signature and every transaction needs the number. A node's health report has it in 200 bytes.
+     */
+    async getLatestLedger() {
+      return { sequence: Number((await proxy.getHealth()).latestLedger) };
+    },
   };
   const proxy = new Proxy(servers[0], {
     get(target, prop) {
@@ -145,11 +152,15 @@ export function resilient(servers, maxParallel = MAX_PARALLEL, { secondMs = 0, l
           for (let attempt = 0; ; attempt++) {
             const idx = current;
             try {
-              return await (secondMs && READS.has(prop) && attempt < 3 ? askQuickly(idx, prop, args) : ask(idx, prop, args));
+              const res = await (secondMs && READS.has(prop) && attempt < 3 ? askQuickly(idx, prop, args) : ask(idx, prop, args));
+              // a copy of the node that is a ledger behind would show the balance from before a payment, or hand out
+              // a sequence number that is used up: another one is asked, and only when all of them are behind it counts
+              return READS.has(prop) && attempt < 3 ? upTo(res, ledgers.ours) : res;
             } catch (e) {
               const status = statusOf(e);
+              // "Failed to fetch" is a dropped connection in Chrome's words, "fetch failed" in Node's;
               // "undefined or null to object" is how the SDK stumbles over an empty answer
-              const network = e instanceof BehindError || (!status && /network|timeout|ECONN|fetch failed|socket|undefined or null to object/i.test(String(e?.message ?? e)));
+              const network = e instanceof BehindError || (!status && /network|timeout|ECONN|failed to fetch|fetch failed|socket|undefined or null to object/i.test(String(e?.message ?? e)));
               // The SDK throws a node's JSON-RPC error as a plain { code, message } object. Codes -32603
               // and -32000 to -32099 are the node's own trouble: ask another node, at most twice.
               const node = !status && isNodeError(e) && attempt < 2;
@@ -239,61 +250,122 @@ async function firstHealthy(name, cfg, urls, key) {
   throw new Error(`no ${name} RPC endpoint answered (${urls.join(', ')})`);
 }
 
-/** Starts a transaction from `account` with a generous fee ceiling and 5 minute timeout. */
-export function newTx(account, cfg) {
-  return new TransactionBuilder(account, { fee: INCLUSION_FEE_STROOPS.toString(), networkPassphrase: cfg.passphrase }).setTimeout(300);
+/** A transaction with a last ledger is taken within this many ledgers (about a minute) or never, so its outcome is always known. */
+export const TX_LEDGERS = 12;
+
+/** Starts a transaction from `account` with a generous fee ceiling and 5 minute timeout; it can not be taken after ledger `last`. */
+export function newTx(account, cfg, last) {
+  const tx = new TransactionBuilder(account, { fee: INCLUSION_FEE_STROOPS.toString(), networkPassphrase: cfg.passphrase }).setTimeout(300);
+  return last ? tx.setLedgerbounds(0, last) : tx;
 }
+
+/** The network did not take a transaction in time: nothing happened, and it never will. */
+export class NotTakenError extends Error {}
+/** Nobody answers, so it is not known yet what became of a transaction. It must not be sent again until it is. */
+export class UndecidedError extends Error {}
 
 /**
- * Sends a signed transaction and waits for the result.
- * @returns {Promise<{hash: string, result: any, feeCharged: bigint | null}>}
+ * What the ledger says about a transaction that was sent: SUCCESS or FAILED (with its `result`), NEVER once its last
+ * ledger has passed on the very node that has not seen it, FORGOTTEN when that was too long ago for the node to tell,
+ * and OPEN while it can still go through.
+ * @param {{hash: string, last?: number, until?: number}} sent its last ledger, or else the time in seconds it runs out
  */
-export async function sendAndWait(server, tx) {
-  const sent = await server.sendTransaction(tx);
-  if (sent.status === 'ERROR' || sent.status === 'TRY_AGAIN_LATER') {
-    // the one rejection a user can fix themselves: the fee payer is out of XLM
-    let code = '';
-    try {
-      // older SDKs expose result() and switch(); newer ones plain fields ({ type })
-      const outer = typeof sent.errorResult?.result === 'function' ? sent.errorResult.result() : sent.errorResult?.result;
-      const res = outer?.innerResultPair?.result?.result ?? outer; // a fee bump carries the reason inside
-      code = String((typeof res?.switch === 'function' ? res.switch().name : res?.type) ?? '');
-    } catch {
-      code = '';
-    }
-    // A node that went silent may have passed the transaction on before the next one was asked. Its sequence number
-    // is then used up, which looks like a refusal: only the ledger knows.
-    if (code === 'txBadSeq' || code === 'tx_bad_seq') {
-      const hash = bytesToHex(Uint8Array.from(tx.hash()));
-      for (let i = 0; i < 3; i++) {
-        if (i) await sleep(1000);
-        const known = await server.getTransaction(hash).catch(() => null);
-        if (known && known.status !== 'NOT_FOUND') return settled(server, hash);
-      }
-    }
-    if (code === 'txInsufficientBalance' || code === 'tx_insufficient_balance') throw new Error('the courier (your fee payer) does not have enough XLM for this network fee; send a little XLM to the courier and try again');
-    throw new Error(`send failed (${sent.status}${code ? `, ${code}` : ''}): ${sent.errorResult?.toXDR('base64') ?? ''}`);
-  }
-  return settled(server, sent.hash);
+export async function lookUp(server, { hash, last, until }) {
+  const r = await server.getTransaction(hash);
+  if (r.status === 'SUCCESS' || r.status === 'FAILED') return { status: r.status, result: r };
+  const [now, oldest, end, start] = last
+    ? [r.latestLedger, r.oldestLedger, last, last - TX_LEDGERS]
+    : [r.latestLedgerCloseTime, r.oldestLedgerCloseTime, until, until - 300];
+  if (!(Number(now) > end)) return { status: 'OPEN' };
+  return { status: Number(oldest) > start ? 'FORGOTTEN' : 'NEVER' };
 }
 
-/** Waits until a sent transaction is in a ledger. */
-async function settled(server, hash) {
-  const result = await server.pollTransaction(hash, { attempts: 30, sleepStrategy: () => 1000 });
-  if (result.status !== 'SUCCESS') {
-    throw new Error(`transaction ${hash} ${result.status}`);
+/** Waits until the ledger has decided (see lookUp). `again` runs between two looks, `patience` is for nodes that do not answer. */
+export async function decided(server, sent, { again, every = 1000, patience = 120_000 } = {}) {
+  const giveUp = Date.now() + patience;
+  for (;;) {
+    const said = await lookUp(server, sent).catch(() => null);
+    if (said && said.status !== 'OPEN') return said;
+    if (Date.now() > giveUp) throw new UndecidedError('the network does not answer, so it is not known yet whether this went through. Do not send it again until it is');
+    await sleep(every);
+    await again?.();
   }
-  let feeCharged = null;
+}
+
+/** The fee the network took, from a transaction's result, or null when the node left it out. */
+export function feeOf(result) {
   try {
     const x = result.resultXdr;
     // older SDK builds expose an accessor, newer ones a plain field
-    const raw = typeof x.feeCharged === 'function' ? x.feeCharged() : x.feeCharged;
-    feeCharged = BigInt(raw.toString());
-    rememberFee(hash, feeCharged);
+    return BigInt((typeof x.feeCharged === 'function' ? x.feeCharged() : x.feeCharged).toString());
   } catch {
-    /* older RPC answers without the result: fee stays unknown */
+    return null;
   }
-  return { hash, result, feeCharged };
+}
+
+/** Why a node refused a transaction outright, as a code like txBadSeq. A fee bump carries the reason inside. */
+function refusalCode({ errorResult }) {
+  const outer = errorResult?.result;
+  return outer?.innerResultPair?.result?.result?.type ?? outer?.type ?? '';
+}
+
+/** Throws when the network refused a transaction outright: nothing ran, and no fee was taken. */
+async function checkRefusal(server, answer, { hash, last }) {
+  const code = refusalCode(answer);
+  // A node that went silent may have passed the transaction on before the next one was asked. Its sequence number
+  // is then used up, which looks like a refusal: only the ledger knows.
+  if (code === 'txBadSeq') {
+    for (let i = 0; i < 3; i++) {
+      if (i) await sleep(1000);
+      const known = await server.getTransaction(hash).catch(() => null);
+      if (known && known.status !== 'NOT_FOUND') return;
+    }
+  }
+  if (code === 'txTooLate') {
+    const now = last ? Number((await server.getLatestLedger()).sequence) : 0;
+    if (now >= last) throw new NotTakenError(NOT_TAKEN);
+    throw new Error("the network refused this as too late: the clock of your computer seems to be behind. Set it right and try again. Nothing was sent");
+  }
+  if (code === 'txInsufficientBalance') throw new Error('the courier (your fee payer) does not have enough XLM for this network fee; send a little XLM to the courier and try again');
+  throw new Error(`send failed (${answer.status}${code ? `, ${code}` : ''}): ${answer.errorResult?.toXDR('base64') ?? ''}`);
+}
+/**
+ * A busy network can drop a transaction it has already taken. So the same one is handed over again every few looks,
+ * until the ledger has decided. It keeps its hash and its sequence number, so it can never run twice, and what the
+ * node says to it does not matter any more: only the ledger's answer counts, so nobody waits for it either.
+ */
+export function offerAgain(server, tx, looks) {
+  if (looks % 5 === 0) void server.sendTransaction(tx).catch(() => null);
+}
+
+const NOT_TAKEN = 'the network did not take this in time, so nothing was sent and no fee was paid. You can try again';
+
+/**
+ * Sends a signed transaction and waits until the ledger has decided: it returns when it went through and throws when
+ * it did not. Only an UndecidedError leaves that open.
+ * @param {{last?: number, onSend?: (sent: {hash: string, last?: number}) => unknown}} options `last` is its last ledger;
+ *   `onSend` hears of the transaction before it leaves, so that lookUp can answer for it later.
+ * @returns {Promise<{hash: string, result: any, feeCharged: bigint | null}>}
+ */
+export async function sendAndWait(server, tx, { last, onSend } = {}) {
+  const sent = { hash: bytesToHex(Uint8Array.from(tx.hash())), last, until: Number(tx.timeBounds?.maxTime ?? tx.innerTransaction?.timeBounds?.maxTime) || undefined };
+  await onSend?.({ hash: sent.hash, last });
+  let taken = false;
+  let looks = 0;
+  const send = async () => {
+    if (taken) return offerAgain(server, tx, ++looks);
+    // no answer: a node may have passed it on all the same, which the ledger will tell
+    const answer = await server.sendTransaction(tx).catch(() => null);
+    if (answer?.status === 'ERROR') await checkRefusal(server, answer, sent);
+    taken = ['PENDING', 'DUPLICATE', 'ERROR'].includes(answer?.status); // otherwise it is offered again
+  };
+  await send();
+  const { status, result } = await decided(server, sent, { again: send });
+  if (status === 'FAILED') throw new Error(`transaction ${sent.hash} FAILED: nothing was moved, only the network fee was paid`);
+  if (status !== 'SUCCESS') throw new NotTakenError(NOT_TAKEN);
+  const feeCharged = feeOf(result);
+  if (feeCharged !== null) rememberFee(sent.hash, feeCharged);
+  return { hash: sent.hash, result, feeCharged };
 }
 
 // What the network actually charged for recent transactions (stroops), by hash.

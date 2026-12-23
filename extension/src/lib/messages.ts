@@ -59,7 +59,10 @@ export type SeenPage = 'market' | 'launchpad' | 'defi';
 export interface AccountSummary {
   id: string;
   name: string;
-  imported: boolean;
+  /** whose words it comes from: the ones new accounts are made from, the ones from before a key change, or its own */
+  words: 'main' | 'old' | 'other';
+  /** its words are not in this browser any more */
+  gone: boolean;
   active: boolean;
   vault: string | null;
   xlm: string | null; // vault + courier XLM on the current network
@@ -78,6 +81,8 @@ export interface Overview {
   courierNeedsXlm: string; // XLM needed to cover reserve and fees
   assets: AssetBalance[];
   courierAssets: { code: string; amount: string }[];
+  /** the assets that need a trustline and can arrive on the courier */
+  courierLines: string[];
   totalUsd: number | null;
   /** vault + courier, per asset, and in USD */
   totals: { code: string; amount: string; usd: number | null }[];
@@ -87,6 +92,12 @@ export interface Overview {
   courierKeeps: number;
   /** testnet, when it is overfull and there is no vault yet: the most creating it can cost right now, in XLM */
   crowdedVaultXlm: number | null;
+  /** transactions the network is taking its time with, in words */
+  onItsWay: string[];
+  /** a change of vault key that is not finished yet */
+  changingKey: boolean;
+  /** how the last key change ended, until it was shown */
+  rotated: RotationEnd | null;
 }
 
 /** Another courier from the same words that holds money. `later` ones can be used, earlier ones emptied into the wallet. */
@@ -183,6 +194,8 @@ export interface DappApproval {
   account: string;
   /** decoded calls the vault would authorize */
   calls: string[];
+  /** what these calls can take out of the vault, worked out by STEQ */
+  leaves?: string[];
   feeXlm?: string;
   message?: string;
   validForMin?: number;
@@ -531,14 +544,28 @@ export interface RotationPreview {
   warnings: string[];
 }
 export interface RotationResult {
+  network: NetworkName;
   vault: string;
   hash: string;
   movedXlm: string;
   courier: string;
   oldCourier: string;
-  /** what is still on the old courier (controlled by the old words), or null when it was closed */
-  leftover: string | null;  /** the vault was recorded in the vault directory under the new key */
+  /** what is still on the courier that was in use (controlled by the old words), or null when it was closed */
+  leftover: string | null;
+  /** what the old words still control: other accounts and vaults, in words */
+  keep: string[];
+  /** what the old words still hold on accounts of their own, in words (missing in results from before 0.5.33) */
+  money?: string[];
+  /** networks that could not be asked about that */
+  unsure: NetworkName[];
+  /** the vault was recorded in the vault directory under the new key */
   registered: boolean;
+}
+/** A key change that is over: `done` is null when it did not go through. */
+export interface RotationEnd {
+  done: RotationResult | null;
+  /** it stopped before anything was sent, but the user has seen the new words */
+  unfinished?: boolean;
 }
 
 export interface Contact {
@@ -579,9 +606,11 @@ export interface SwapPreview {
 export type Request =
   | { type: 'state' }
   | { type: 'newMnemonic' }
-  | { type: 'rotationStart' }
+  | { type: 'rotationStart'; password: string }
+  | { type: 'rotationShown' | 'rotationDrop'; id: string }
   | { type: 'rotationPreview'; id: string }
   | { type: 'rotationConfirm'; id: string; password: string; acceptFee?: string }
+  | { type: 'rotationSeen' }
   | { type: 'adoptVault'; address: string }
   | { type: 'importWallet'; mnemonic: string; password: string; restored?: boolean }
   | { type: 'unlock'; password: string }
@@ -687,7 +716,8 @@ export type Reply<T = unknown> = { ok: true; data: T } | { ok: false; error: str
  * 20 s): they do not count as activity, so they never keep the wallet unlocked.
  */
 export async function call<T>(req: Request, opts: { passive?: boolean } = {}): Promise<T> {
-  const res = (await chrome.runtime.sendMessage(opts.passive ? { ...req, passive: true } : req)) as Reply<T> | undefined;
+  const enough = SENDS.has(req.type) ? sayWhenSlow(req.type === 'rotationConfirm') : () => undefined;
+  const res = (await chrome.runtime.sendMessage(opts.passive ? { ...req, passive: true } : req).finally(enough)) as Reply<T> | undefined;
   if (!res) throw new Error('the wallet service did not answer, try again');
   if (!res.ok) {
     // The network fee went above what was approved, and nothing was signed. Tell the
@@ -707,7 +737,26 @@ export async function call<T>(req: Request, opts: { passive?: boolean } = {}): P
   return res.data;
 }
 
-const FEE_UP_TYPES = new Set<Request['type']>(['confirmSend', 'confirmSwap', 'confirmMarket', 'confirmLaunch', 'confirmDefi', 'confirmNftSend', 'createVault', 'rotationConfirm', 'dappDecide', 'mintDemoNft', 'confirmRevoke']);
+/** Requests that send a transaction of the vault. */
+const SENDS = new Set<Request['type']>(['confirmSend', 'confirmSwap', 'confirmMarket', 'confirmLaunch', 'confirmDefi', 'confirmNftSend', 'createVault', 'rotationConfirm', 'mintDemoNft', 'confirmRevoke']);
+const FEE_UP_TYPES = new Set<Request['type']>([...SENDS, 'dappDecide']);
+
+/** Says so at the foot of the page when the network takes its time with a transaction. Returns what takes the note away. */
+function sayWhenSlow(keyChange: boolean): () => void {
+  const note = document.createElement('p');
+  note.setAttribute('role', 'status');
+  note.className = 'fixed inset-x-4 bottom-4 z-[90] mx-auto max-w-md rounded-xl border border-warn/40 bg-card px-4 py-3 text-[13px] leading-relaxed text-warn shadow-2xl';
+  const timer = setTimeout(() => {
+    document.body.append(note);
+    note.textContent = keyChange
+      ? 'Changing the key takes several transactions, up to a minute or two. Keep both papers and leave STEQ open.'
+      : 'The network is taking its time. STEQ waits until it has decided, about a minute at most. Do not send it again.';
+  }, 20_000);
+  return () => {
+    clearTimeout(timer);
+    note.remove();
+  };
+}
 
 const xlm = (stroops: string) => {
   const s = BigInt(stroops);

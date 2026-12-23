@@ -1,18 +1,19 @@
-import { useState } from 'react';
-import { call, type RotationPreview, type RotationResult } from '../../lib/messages';
-import { AddressText, Button, Card, CopyButton, ErrorNote, Field, inputClass, Modal, ShieldBadge, TxLink, WarnNote } from '../components';
+import { useEffect, useState } from 'react';
+import { call, type RotationEnd, type RotationPreview, type RotationResult } from '../../lib/messages';
+import { AddressText, Button, Card, CopyButton, ErrorNote, Field, inputClass, Modal, ShieldBadge, short, TxLink, WarnNote } from '../components';
 import { ShowPhrase, VerifyPhrase } from './Onboarding';
 
-type Step = 'intro' | 'show' | 'verify' | 'review' | 'done';
+type Step = 'password' | 'intro' | 'show' | 'verify' | 'review' | 'done';
 
 /**
  * Moves the vault to a new ML-DSA-87 key from new words. The vault keeps its
  * address, balances, NFTs and listings: the current key signs rotate_key, and
  * from then on only the new words can move anything. The courier's XLM moves to
  * the new words' courier, since the old courier key came from the old words.
+ * The wallet password comes first: without it no new words are made.
  */
-export function RotateKey({ explorer, onClose, onDone }: { explorer: string; onClose: () => void; onDone: () => void }) {
-  const [step, setStep] = useState<Step>('intro');
+export function RotateKey({ explorer, onBack, onClose, onDone }: { explorer: string; onBack: () => void; onClose: () => void; onDone: () => void }) {
+  const [step, setStep] = useState<Step>('password');
   const [id, setId] = useState<string | null>(null);
   const [phrase, setPhrase] = useState('');
   const [preview, setPreview] = useState<RotationPreview | null>(null);
@@ -20,6 +21,27 @@ export function RotateKey({ explorer, onClose, onDone }: { explorer: string; onC
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<RotationResult | null>(null);
+  // Once the new words were on the screen they may be on paper too, so leaving asks first.
+  const [shown, setShown] = useState(false);
+  const [leaving, setLeaving] = useState<(() => void) | null>(null);
+  const leave = (go: () => void) => () => (leaving ? setLeaving(null) : shown && !busy ? setLeaving(() => go) : go());
+
+  // Tells the background worker that this window is open, and keeps the worker awake while the words are written down.
+  useEffect(() => {
+    if (!id) return;
+    const port = chrome.runtime.connect({ name: `rotation:${id}` });
+    const awake = window.setInterval(() => {
+      try {
+        port.postMessage('open');
+      } catch {
+        window.clearInterval(awake); // the worker is gone: the next step says so
+      }
+    }, 20_000);
+    return () => {
+      window.clearInterval(awake);
+      port.disconnect();
+    };
+  }, [id]);
 
   const run = async (fn: () => Promise<void>) => {
     setBusy(true);
@@ -34,8 +56,57 @@ export function RotateKey({ explorer, onClose, onDone }: { explorer: string; onC
   };
 
   return (
-    <Modal title="Change vault key" onClose={step === 'done' ? onDone : onClose}>
-      <div className="flex flex-col gap-4">
+    <Modal title="Change vault key" onClose={step === 'done' ? onDone : leave(onClose)} onBack={step === 'password' || step === 'intro' ? leave(onBack) : undefined}>
+      {leaving && (
+        <div className="flex flex-col gap-4">
+          <h3 className="font-display text-xl font-semibold">Stop the key change?</h3>
+          <p className="text-[13.5px] leading-relaxed text-soft">
+            Nothing has changed yet: your <b className="text-ink">old words</b> still control the vault, so keep that paper.
+          </p>
+          <WarnNote>If you stop now, the new words you saw open nothing. If you wrote them down, throw that paper away.</WarnNote>
+          <Button onClick={() => setLeaving(null)}>Go on with the change</Button>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              void call({ type: 'rotationDrop', id: id! }).then(leaving, leaving);
+            }}
+          >
+            Stop, keep my old words
+          </Button>
+        </div>
+      )}
+      <div className={leaving ? 'hidden' : 'flex flex-col gap-4'}>
+        {step === 'password' && (
+          <form
+            className="flex flex-col gap-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void run(async () => {
+                try {
+                  const r = await call<{ id: string; phrase: string }>({ type: 'rotationStart', password });
+                  setId(r.id);
+                  setPhrase(r.phrase);
+                  setStep('intro');
+                } catch (err) {
+                  if ((err as Error).message === 'wrong password') throw new Error('Wrong password. Check it and try again.');
+                  throw err;
+                } finally {
+                  setPassword('');
+                }
+              });
+            }}
+          >
+            <h3 className="font-display text-2xl font-semibold">Verify your password</h3>
+            <Field label="Wallet password">
+              <input type="password" className={inputClass} autoComplete="current-password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} />
+            </Field>
+            <ErrorNote error={error} />
+            <Button type="submit" busy={busy} disabled={!password}>
+              Confirm
+            </Button>
+          </form>
+        )}
+
         {step === 'intro' && (
           <>
             <p className="text-[13px] leading-relaxed text-soft">
@@ -48,24 +119,21 @@ export function RotateKey({ explorer, onClose, onDone }: { explorer: string; onC
               <span className="text-soft">The key that controls the vault (a new ML-DSA-87 key from 24 new words), and the courier: its XLM moves to a courier from the new words.</span>
             </Card>
             <WarnNote>Only the new words will control this vault. The old words stop working for it, so keep the new paper safe.</WarnNote>
-            <ErrorNote error={error} />
-            <Button
-              busy={busy}
-              onClick={() =>
-                run(async () => {
-                  const r = await call<{ id: string; phrase: string }>({ type: 'rotationStart' });
-                  setId(r.id);
-                  setPhrase(r.phrase);
-                  setStep('show');
-                })
-              }
-            >
-              Create new words
-            </Button>
+            <Button onClick={() => setStep('show')}>Create new words</Button>
           </>
         )}
 
-        {step === 'show' && <ShowPhrase phrase={phrase} onBack={() => setStep('intro')} onNext={() => setStep('verify')} />}
+        {step === 'show' && (
+          <ShowPhrase
+            phrase={phrase}
+            onBack={() => setStep('intro')}
+            onNext={() => setStep('verify')}
+            onReveal={() => {
+              setShown(true);
+              void call({ type: 'rotationShown', id: id! });
+            }}
+          />
+        )}
 
         {step === 'verify' && (
           <VerifyPhrase
@@ -117,7 +185,7 @@ export function RotateKey({ explorer, onClose, onDone }: { explorer: string; onC
                 <ShieldBadge />
               </div>
               {preview.calls.map((c, i) => (
-                <code key={i} className="text-[12.5px] leading-relaxed break-all whitespace-pre-wrap text-soft">
+                <code key={i} className="text-[12.5px] leading-relaxed wrap-anywhere whitespace-pre-wrap text-soft">
                   {c}
                 </code>
               ))}
@@ -125,9 +193,15 @@ export function RotateKey({ explorer, onClose, onDone }: { explorer: string; onC
             {preview.warnings.map((w, i) => (
               <WarnNote key={i}>{w}</WarnNote>
             ))}
-            <Field label="Wallet password">
-              <input type="password" aria-label="Wallet password" className={inputClass} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-            </Field>
+            {busy ? (
+              <p role="status" className="rounded-xl border border-line px-3 py-2.5 text-[13px] leading-relaxed text-soft">
+                This can take one to two minutes: the change itself, its entry in the vault directory, then everything on the old courier. You can close this window, STEQ finishes it by itself.
+              </p>
+            ) : (
+              <Field label="Wallet password">
+                <input type="password" aria-label="Wallet password" className={inputClass} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+              </Field>
+            )}
             <ErrorNote error={error} />
             <Button type="submit" busy={busy} disabled={!password}>
               Sign with the current key and switch
@@ -135,35 +209,94 @@ export function RotateKey({ explorer, onClose, onDone }: { explorer: string; onC
           </form>
         )}
 
-        {step === 'done' && result && (
-          <div className="flex flex-col gap-3">
-            <p className="text-[14px] font-semibold text-good">Done. The vault now obeys your new words.</p>
-            <TxLink explorer={explorer} hash={result.hash} label="Key change transaction" />
-            {result.registered ? (
-              <p className="text-[12.5px] text-soft">
-                The vault is recorded in the on-chain vault directory under your new key, so restoring the new words on any computer finds it again. Nothing else to write down.
-              </p>
-            ) : (
-              <Card className="flex flex-col gap-2 p-4">
-                <span className="text-[13px] font-semibold">Write this address next to your new words</span>
-                <AddressText value={result.vault} />
-                <CopyButton text={result.vault} label="Copy vault address" />
-                <p className="text-[12px] text-mute">The vault could not be recorded in the vault directory. To restore on another computer: enter the new words, then add this address under "Already have a vault?".</p>
-              </Card>
-            )}
-            <p className="text-[12.5px] text-soft">
-              {result.movedXlm !== '0' ? `${result.movedXlm} XLM moved to your new courier.` : 'Nothing moved from the old courier.'} The old words no longer control this vault.
-            </p>
-            {result.leftover ? (
-              <WarnNote>
-                Still on the old courier ({result.oldCourier.slice(0, 5)}…{result.oldCourier.slice(-4)}), which the old words control: {result.leftover}. Restore the old words in another wallet (or as an extra account here) and move it out soon, before whoever has those words does.
-              </WarnNote>
-            ) : (
-              <p className="text-[12.5px] text-good">The old courier was closed: nothing is left on the old words. You can throw away the old paper.</p>
-            )}
-            <Button onClick={onDone}>Done</Button>
-          </div>
-        )}
+        {step === 'done' && result && <RotationDone result={result} explorer={explorer} onDone={onDone} />}
+      </div>
+    </Modal>
+  );
+}
+
+/** What a finished key change means for the two papers. */
+function RotationDone({ result, explorer, onDone }: { result: RotationResult; explorer: string; onDone: () => void }) {
+  const money = result.money ?? [];
+  const clear = !result.keep.length && !money.length && !result.unsure.length && !result.leftover;
+  useEffect(() => {
+    void call({ type: 'rotationSeen' });
+  }, []);
+  return (
+    <div className="flex flex-col gap-3">
+      <p className="text-[14px] font-semibold text-good">Done. The vault now obeys your new words.</p>
+      <TxLink explorer={explorer} hash={result.hash} label="Key change transaction" />
+      {result.registered ? (
+        <p className="text-[12.5px] text-soft">
+          The vault is recorded in the on-chain vault directory under your new key, so restoring the new words on any computer finds it again. Nothing else to write down.
+        </p>
+      ) : (
+        <Card className="flex flex-col gap-2 p-4">
+          <span className="text-[13px] font-semibold">Write this address next to your new words</span>
+          <AddressText value={result.vault} />
+          <CopyButton text={result.vault} label="Copy vault address" />
+          <p className="text-[12px] text-mute">The vault could not be recorded in the vault directory. To restore on another computer: enter the new words, then add this address under "Already have a vault?".</p>
+        </Card>
+      )}
+      <p className="text-[12.5px] text-soft">
+        {result.movedXlm !== '0' ? `${result.movedXlm} XLM moved to your new courier.` : 'Nothing moved from the old courier.'} The old words no longer control this vault.
+      </p>
+      {result.keep.length > 0 && (
+        <WarnNote>
+          Do not throw the old words away: they still control {result.keep.join(', ')}. If someone may have seen them, change {result.keep.length === 1 ? 'that key' : 'those keys'} next, or move everything out.
+          {result.keep.some((k) => /vault .*\(/.test(k)) && ' A vault named here does not open with this account any more: import the old words in the account menu to use it.'}
+        </WarnNote>
+      )}
+      {money.length > 0 && (
+        <WarnNote>The old words also hold {money.join(', ')}. Keep them until you have moved it out: import the old words in the account menu, or use another Stellar wallet.</WarnNote>
+      )}
+      {result.unsure.length > 0 && <WarnNote>STEQ could not check {result.unsure.join(' and ')} for other vaults of the old words. Keep them until you have looked there yourself.</WarnNote>}
+      {result.leftover && (
+        <WarnNote>
+          Still on the old courier ({short(result.oldCourier)}), which the old words control: {result.leftover}. Restore the old words in another wallet (or as an extra account here) and move it out soon, before whoever has those words does.
+        </WarnNote>
+      )}
+      {clear && <p className="text-[12.5px] text-good">The old courier was closed, and STEQ found nothing else on the old words.</p>}
+      <Card className="flex flex-col gap-2 p-4">
+        <span className="text-[13px] font-semibold">{clear ? 'Before you throw the old paper away' : 'Your courier has a new address'}</span>
+        <p className="text-[12.5px] leading-relaxed text-soft">
+          If an exchange or a friend has your old courier address ({short(result.oldCourier)}) saved, give them the new one first. What is still sent to the old one stays with the old words.
+        </p>
+        <CopyButton text={result.courier} label="Copy the new courier address" />
+      </Card>
+      <Button onClick={onDone}>Done</Button>
+    </div>
+  );
+}
+
+/** How a key change ended that was finished while its own window was closed. */
+export function RotationEnded({ end, explorer, onClose }: { end: RotationEnd; explorer: string; onClose: () => void }) {
+  if (end.done)
+    return (
+      <Modal title="Your vault key was changed" onClose={onClose}>
+        <RotationDone result={end.done} explorer={explorer} onDone={onClose} />
+      </Modal>
+    );
+  const seen = () => void call({ type: 'rotationSeen' }).then(onClose, onClose);
+  if (end.unfinished)
+    return (
+      <Modal title="Your key change was not finished" onClose={seen}>
+        <div className="flex flex-col gap-3">
+          <p className="text-[13px] leading-relaxed text-soft">
+            It stopped before anything was sent, because STEQ was closed or locked, or it was open for more than 15 minutes. Nothing has changed: your <b className="text-ink">old words</b> still control the vault, so keep that paper.
+          </p>
+          <WarnNote>The new words you saw open nothing. If you wrote them down, throw that paper away. Starting again in Settings gives you other words.</WarnNote>
+          <Button onClick={seen}>OK</Button>
+        </div>
+      </Modal>
+    );
+  return (
+    <Modal title="The key change did not go through" onClose={seen}>
+      <div className="flex flex-col gap-3">
+        <p className="text-[13px] leading-relaxed text-soft">
+          The network never took it, so nothing has changed: your old words still control the vault. The new words you wrote down open nothing, so throw that paper away and start again when you like.
+        </p>
+        <Button onClick={seen}>OK</Button>
       </div>
     </Modal>
   );

@@ -11,6 +11,45 @@ const RPC: Record<string, string> = {
   PUBLIC: 'https://mainnet.sorobanrpc.com',
   TESTNET: 'https://soroban-testnet.stellar.org',
 };
+const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms));
+const connectTo = (network: string) => new rpc.Server(RPC[network], { timeout: 15_000 });
+/** The ledger of this page's last transaction, per network: a node that is still behind it would show old balances. */
+const lastLedger: Record<string, number> = {};
+/** Simulates a read. A node that does not answer, or is behind, is asked again. */
+async function simulate(server: rpc.Server, tx: Parameters<rpc.Server['simulateTransaction']>[0]) {
+  for (let i = 0; ; i++) {
+    const sim = await server.simulateTransaction(tx).catch((e: unknown) => {
+      if (i >= 4) throw e;
+      return null;
+    });
+    if (sim && (i >= 4 || Number(sim.latestLedger) >= (lastLedger[tx.networkPassphrase] ?? 0))) return sim;
+    await sleep(700);
+  }
+}
+
+/**
+ * Sends a signed transaction and waits for the ledger. A busy network can answer "try again later", or drop a
+ * transaction it has taken, so the same one is offered again every few seconds. It keeps its hash, so it can never
+ * go through twice.
+ */
+async function submit(server: rpc.Server, tx: Parameters<rpc.Server['sendTransaction']>[0]) {
+  const hash = Array.from(tx.hash(), (b: number) => b.toString(16).padStart(2, '0')).join('');
+  for (let i = 0; i < 60; i++) {
+    if (i === 0) {
+      const answer = await server.sendTransaction(tx).catch(() => null);
+      if (answer?.status === 'ERROR') throw new Error('the network refused the transaction, so nothing was sent. Try again.');
+    } else if (i % 4 === 0) void server.sendTransaction(tx).catch(() => null);
+    await sleep(1500);
+    const r = await server.getTransaction(hash).catch(() => null);
+    if (r?.status === 'SUCCESS') {
+      lastLedger[tx.networkPassphrase] = r.ledger;
+      return { hash, returnValue: r.returnValue };
+    }
+    if (r?.status === 'FAILED') throw new Error(`the transaction failed, nothing was moved: ${hash}`);
+  }
+  throw new Error(`the network has not taken this yet. It can still arrive within five minutes: look it up before you try again: ${hash}`);
+}
+
 const EXPERT: Record<string, string> = {
   PUBLIC: 'https://stellar.expert/explorer/public',
   TESTNET: 'https://stellar.expert/explorer/testnet',
@@ -34,7 +73,7 @@ async function readContract(server: rpc.Server, passphrase: string, contract: st
     .addOperation(Operation.invokeContractFunction({ contract, function: fn, args }))
     .setTimeout(30)
     .build();
-  const sim = await server.simulateTransaction(tx);
+  const sim = await simulate(server, tx);
   if (!('result' in sim) || !sim.result) throw new Error(`could not read ${fn}`);
   return scValToNative(sim.result.retval);
 }
@@ -47,7 +86,7 @@ async function xlmBalance(server: rpc.Server, passphrase: string, holder: string
     .addOperation(Operation.invokeContractFunction({ contract: xlm, function: 'balance', args: [Address.fromString(holder).toScVal()] }))
     .setTimeout(30)
     .build();
-  const sim = await server.simulateTransaction(tx);
+  const sim = await simulate(server, tx);
   if (!('result' in sim) || !sim.result) return 0n;
   return BigInt(scValToNative(sim.result.retval) as bigint);
 }
@@ -143,32 +182,22 @@ export default function Demo() {
         )
         .setTimeout(300)
         .build();
-      const server = new rpc.Server(RPC[net.network]);
+      const server = connectTo(net.network);
       const watch = [...new Set([address, to, ...(courier ? [courier] : [])])];
       const before = await Promise.all(watch.map((a) => xlmBalance(server, net.networkPassphrase, a)));
       const { signedTxXdr } = await kit.signTransaction(tx.toXDR(), { networkPassphrase: net.networkPassphrase, address });
       const signed = TransactionBuilder.fromXDR(signedTxXdr, net.networkPassphrase);
-      const sent = await server.sendTransaction(signed);
-      if (sent.status === 'ERROR') throw new Error('the network refused the transaction');
-      for (let i = 0; i < 30; i++) {
-        const r = await server.getTransaction(sent.hash);
-        if (r.status === 'SUCCESS') {
-          const after = await Promise.all(watch.map((a) => xlmBalance(server, net.networkPassphrase, a)));
-          const label = (a: string) => (a === address ? 'Vault' : a === courier ? 'Courier' : `Recipient ${short(a)}`);
-          const lines = watch.map((a, i) => `${label(a)}: ${xlmText(before[i])} → ${xlmText(after[i])} XLM`);
-          const note =
-            to === address
-              ? ' The vault paid itself, so its balance stays the same.'
-              : courier && watch.includes(courier)
-                ? ' The courier also paid the network fee.'
-                : '';
-          push(true, `${amount} XLM sent from the vault to ${to === address ? 'itself' : to === courier ? 'your courier' : short(to)}, signed with ML-DSA-87. ${lines.join(' · ')}.${note}`, `${EXPERT[net.network]}/tx/${sent.hash}`);
-          return;
-        }
-        if (r.status === 'FAILED') throw new Error(`transaction failed: ${sent.hash}`);
-        await new Promise((res) => setTimeout(res, 1500));
-      }
-      throw new Error(`not confirmed yet: ${sent.hash}`);
+      const { hash } = await submit(server, signed);
+      const after = await Promise.all(watch.map((a) => xlmBalance(server, net.networkPassphrase, a)));
+      const label = (a: string) => (a === address ? 'Vault' : a === courier ? 'Courier' : `Recipient ${short(a)}`);
+      const lines = watch.map((a, i) => `${label(a)}: ${xlmText(before[i])} → ${xlmText(after[i])} XLM`);
+      const note =
+        to === address
+          ? ' The vault paid itself, so its balance stays the same.'
+          : courier && watch.includes(courier)
+            ? ' The courier also paid the network fee.'
+            : '';
+      push(true, `${amount} XLM sent from the vault to ${to === address ? 'itself' : to === courier ? 'your courier' : short(to)}, signed with ML-DSA-87. ${lines.join(' · ')}.${note}`, `${EXPERT[net.network]}/tx/${hash}`);
     });
 
   const mintTest = () =>
@@ -181,25 +210,15 @@ export default function Demo() {
         .addOperation(Operation.invokeContractFunction({ contract: nft, function: 'mint', args: [Address.fromString(address).toScVal()] }))
         .setTimeout(300)
         .build();
-      const server = new rpc.Server(RPC[net.network]);
+      const server = connectTo(net.network);
       const { signedTxXdr } = await kit.signTransaction(tx.toXDR(), { networkPassphrase: net.networkPassphrase, address });
-      const sent = await server.sendTransaction(TransactionBuilder.fromXDR(signedTxXdr, net.networkPassphrase));
-      if (sent.status === 'ERROR') throw new Error('the network refused the transaction');
-      for (let i = 0; i < 30; i++) {
-        const r = await server.getTransaction(sent.hash);
-        if (r.status === 'SUCCESS') {
-          const id = Number(r.returnValue ? scValToNative(r.returnValue) : NaN);
-          const uri = String(await readContract(server, net.networkPassphrase, nft, 'token_uri', [nativeToScVal(id, { type: 'u32' })]));
-          const meta = JSON.parse(new TextDecoder().decode(b64(uri.slice(uri.indexOf(',') + 1)))) as { name: string; image: string };
-          const owned = Number(await readContract(server, net.networkPassphrase, nft, 'balance', [Address.fromString(address).toScVal()]));
-          setMinted({ id, name: meta.name, image: meta.image, owned });
-          push(true, `${meta.name} minted into your vault, signed with ML-DSA-87. Your vault now holds ${owned} of them; it shows in STEQ's NFTs tab.`, `${EXPERT[net.network]}/tx/${sent.hash}`);
-          return;
-        }
-        if (r.status === 'FAILED') throw new Error(`transaction failed: ${sent.hash}`);
-        await new Promise((res) => setTimeout(res, 1500));
-      }
-      throw new Error(`not confirmed yet: ${sent.hash}`);
+      const { hash, returnValue } = await submit(server, TransactionBuilder.fromXDR(signedTxXdr, net.networkPassphrase));
+      const id = Number(returnValue ? scValToNative(returnValue) : NaN);
+      const uri = String(await readContract(server, net.networkPassphrase, nft, 'token_uri', [nativeToScVal(id, { type: 'u32' })]));
+      const meta = JSON.parse(new TextDecoder().decode(b64(uri.slice(uri.indexOf(',') + 1)))) as { name: string; image: string };
+      const owned = Number(await readContract(server, net.networkPassphrase, nft, 'balance', [Address.fromString(address).toScVal()]));
+      setMinted({ id, name: meta.name, image: meta.image, owned });
+      push(true, `${meta.name} minted into your vault, signed with ML-DSA-87. Your vault now holds ${owned} of them; it shows in STEQ's NFTs tab.`, `${EXPERT[net.network]}/tx/${hash}`);
     });
 
   const btn = 'inline-flex h-11 items-center justify-center rounded-xl bg-ink px-5 text-[14px] font-semibold text-white hover:bg-black disabled:opacity-40';

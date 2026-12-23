@@ -592,7 +592,7 @@ export function Review({ act, explorer, done }: { act: Reviewed; explorer: strin
         </div>
         {p.calls.length === 0 && <span className="text-[12.5px] text-soft">Nothing: this transaction needs no signature from your vault. Only your courier signs, to pay the network fee.</span>}
         {p.calls.map((c, i) => (
-          <code key={i} className="text-[12.5px] leading-relaxed break-all whitespace-pre-wrap text-soft">
+          <code key={i} className="text-[12.5px] leading-relaxed wrap-anywhere whitespace-pre-wrap text-soft">
             {c}
           </code>
         ))}
@@ -1238,7 +1238,7 @@ function ClaimPanel({ pool, explorer, onDone }: { pool: LaunchPool; explorer: st
         </span>
       </div>
       {pool.feeTo && (
-        <p className="break-all text-[12px] text-soft">
+        <p className="text-[12px] wrap-anywhere text-soft">
           {pool.feesToMe ? 'The dev redirected these fees to your vault, for good.' : `Redirected for good to ${pool.feeTo}.`}
         </p>
       )}

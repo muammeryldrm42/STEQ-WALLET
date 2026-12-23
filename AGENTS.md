@@ -2,10 +2,12 @@
 
 > **🧩 Try it now: [STEQ Wallet on the Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn)** · 🎬 [Demo video (5 min)](https://youtu.be/JT9DWcJ9ud0)
 >
-> The extension is published, and the store version is the same as this repository (0.5.27). Install it and you can test everything from there, with nothing to build. It works on **both testnet and mainnet**; switch the network inside the wallet:
+> The extension is published, and the store version is the same as this repository (0.5.33). Install it and you can test everything from there, with nothing to build. It works on **both testnet and mainnet**; switch the network inside the wallet:
 >
 > - **Testnet:** create a wallet, fund it with friendbot, create the ML-DSA-87 vault, then send, swap, receive, connect to dApps, mint, buy and list NFTs, launch, trade and graduate tokens on the launchpad and STEQ DEX, and add liquidity to Aquarius pools (**DeFi** tab in the full page view).
 > - **Mainnet:** the same features on the live mainnet contracts listed below. A small amount of XLM on the courier covers the vault and the fees.
+>
+> **⚠️ If testnet is busy, test on mainnet.** Testnet is shared by everyone and now and then it is crowded: fees jump, public nodes answer slowly, and a transaction can stay pending or never be taken. When a payment is not taken, STEQ says so; nothing has moved and no fee was paid, so just send it again. If it keeps happening, switch STEQ to **mainnet**, where every feature works the same way. Creating a vault costs about 0.46 XLM and a payment about 0.002 XLM, so 5 XLM on the courier is enough for a round of tests. It is real money and the contracts are not audited, so keep the amounts small.
 >
 > To build and run from source instead, see below.
 
@@ -27,7 +29,7 @@ No API keys, secrets or environment variables are needed for anything below exce
 
 ```bash
 npm ci
-npm test               # 188 JS tests: testnet's fee rules, payments with a memo, exchange addresses, spending permissions, keys, finding the courier in use, SEP-0005 vectors, ML-DSA-87 derivation, encrypted key store, marketplace auth check, fee policy, launchpad math, chart candles, Aquarius pools
+npm test               # 220 JS tests: website requests in words, what became of a transaction, testnet's fee rules, payments with a memo, exchange addresses, spending permissions, keys, finding the courier in use, SEP-0005 vectors, ML-DSA-87 derivation, encrypted key store, marketplace auth check, fee policy, launchpad math, chart candles, Aquarius pools
 npm run e2e:testnet    # live testnet: deploy a vault, ML-DSA-87 transfer, replay and forged-key refusals, Soroswap swap
 npm run e2e:dapp       # live testnet: SEP-43 signTransaction, signAuthEntry, signMessage and the refusals
 npm run e2e:nft        # live testnet: free-mint STEQ Genesis NFTs into a vault (ML-DSA-87), read, discover, send one
@@ -41,7 +43,7 @@ npm run ext:build      # builds the extension into extension/dist
 
 The `e2e` scripts create fresh keys, fund them with friendbot and print explorer links for every transaction. Results are written to `deployments/testnet-*.json`.
 
-Stellar's testnet is overfull since 22 December 2026, so its fees are far above normal (more than a thousand test XLM for a new vault). The wallet and the scripts get what they need from friendbot by themselves; mainnet is not affected. See [Live on testnet](README.md#-live-on-testnet).
+When testnet holds more data than its target, its fees jump: on 22 December 2026 a new vault took more than a thousand test XLM, on 23 December it was back to normal. The wallet and the scripts get what they need from friendbot by themselves; mainnet was not affected. See [Live on testnet](README.md#-live-on-testnet).
 
 Contracts (optional):
 
@@ -88,6 +90,7 @@ Open `/demo` (on `http://localhost` the extension injects `window.steq` too). Co
 | `core/testnet.mjs` | testnet only: free XLM from friendbot when testnet is overfull and its fees are high |
 | `core/recipients.mjs` | what a contract address is before anything is sent there: wallet, token or something else |
 | `core/approvals.mjs` | spending permissions: found in a site's request, listed from events, taken back |
+| `core/site-request.mjs` | a website's request in words: its text kept apart from STEQ's, what can leave the vault, why it cannot be signed |
 | `extension/src/background/index.ts` | service worker: the only place that holds keys; all request handlers |
 | `extension/src/background/defi.ts` | the DeFi tab's data and what a deposit, withdrawal or claim signs |
 | `extension/src/dapp/` | `content.ts` (bridge) and `inpage.ts` (`window.steq`) |

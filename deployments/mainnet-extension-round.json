@@ -1,0 +1,818 @@
+{
+ "network": "mainnet",
+ "date": "2026-12-23",
+ "about": "A round with the extension in Chrome and small test wallets: version 0.5.32, and 0.5.33 for the last key change, the ten payments and the ten transfers on the demo page. Part of it was clicked through the screens, the rest sent the extension the same requests its screens send. Every transaction was read back from the ledger and succeeded.",
+ "tenInARow": {
+  "what": "ten payments of 0.001 XLM, each confirmed after the one before had ended, reviews included",
+  "seconds": 58,
+  "from": "2026-12-23T16:40:09Z",
+  "to": "2026-12-23T16:40:59Z"
+ },
+ "keyChange": {
+  "what": "from the signature to the last screen, with one earlier courier to empty and close",
+  "seconds": 47
+ },
+ "count": 93,
+ "feesXlm": 1.5692482,
+ "parts": [
+  {
+   "part": "A new wallet",
+   "transactions": [
+    {
+     "step": "The first vault, created through the screens",
+     "version": "0.5.32",
+     "hash": "a231a2cb38d51807b64370727cec75476a98a287b2d4b5ae64b120a0261da786",
+     "ledger": 66149635,
+     "at": "2026-12-23T15:26:28Z",
+     "feeXlm": 0.4579176
+    },
+    {
+     "step": "\"Move everything\" from the courier into the new vault, 5.54 XLM",
+     "version": "0.5.32",
+     "hash": "e7450d2ecbddd08e0a0debf01172cb8518cf084be5a9b9c63005c1a1c5978e2f",
+     "ledger": 66149639,
+     "at": "2026-12-23T15:26:48Z",
+     "feeXlm": 0.038122
+    },
+    {
+     "step": "The first payment of the new vault",
+     "version": "0.5.32",
+     "hash": "3b31740f8c3a34135986fdf53363467056bab31f50bbf7788013a37369836981",
+     "ledger": 66149644,
+     "at": "2026-12-23T15:27:13Z",
+     "feeXlm": 0.0021997
+    }
+   ]
+  },
+  {
+   "part": "Moves and payments",
+   "transactions": [
+    {
+     "step": "1.45 XLM from the vault to the courier",
+     "version": "0.5.32",
+     "hash": "d9a846429d9f84f451ca7ab5b74839d59f541400ae8983b70367fa26173a4dac",
+     "ledger": 66148874,
+     "at": "2026-12-23T14:23:02Z",
+     "feeXlm": 0.0021997
+    },
+    {
+     "step": "The most the courier can spare, moved into the vault",
+     "version": "0.5.32",
+     "hash": "119f7b018a33711380d0dad287887a885de99c07e04efe1ee360f21535bac7b0",
+     "ledger": 66148938,
+     "at": "2026-12-23T14:28:22Z",
+     "feeXlm": 0.0006624
+    },
+    {
+     "step": "A payment to a G address",
+     "version": "0.5.32",
+     "hash": "e03910bf7f5eebffc5992ad07748704025e59990d30548dc4d727d549563e169",
+     "ledger": 66148946,
+     "at": "2026-12-23T14:29:02Z",
+     "feeXlm": 0.0021997
+    },
+    {
+     "step": "A payment with a memo, sent by the courier",
+     "version": "0.5.32",
+     "hash": "d3e9d75fa33dfe2c8661b3bb584b7609f666f19d8a8b6ae7f34f62314685e92b",
+     "ledger": 66148953,
+     "at": "2026-12-23T14:29:37Z",
+     "feeXlm": 1e-05
+    },
+    {
+     "step": "A payment to an M address, sent by the courier",
+     "version": "0.5.32",
+     "hash": "777866f781329497c2f78fb2e57181095feed3d34df3983368199116c364d8f6",
+     "ledger": 66148968,
+     "at": "2026-12-23T14:30:52Z",
+     "feeXlm": 1e-05
+    },
+    {
+     "step": "A second payment with a memo",
+     "version": "0.5.32",
+     "hash": "a2ddc2287e523b411216ca19513a9f3c066f1b5cccb7ba4ff61e521ee7fa4abf",
+     "ledger": 66148971,
+     "at": "2026-12-23T14:31:07Z",
+     "feeXlm": 1e-05
+    },
+    {
+     "step": "A payment the network had dropped, handed over again by STEQ (the first offer was swallowed in the browser on purpose)",
+     "version": "0.5.32",
+     "hash": "b244df7589fe1f195ca484b64990846b51726e3bd25a6475f1308ecfaeba7b93",
+     "ledger": 66149016,
+     "at": "2026-12-23T14:34:52Z",
+     "feeXlm": 0.0021997
+    },
+    {
+     "step": "The courier opens a USDC trustline",
+     "version": "0.5.32",
+     "hash": "ba0d56a45c8ac9684e817e2f987ae752ac92c2500b34b5a6ef3f54736e32f116",
+     "ledger": 66149539,
+     "at": "2026-12-23T15:18:28Z",
+     "feeXlm": 1e-05
+    },
+    {
+     "step": "0.01 USDC from the vault to the courier",
+     "version": "0.5.32",
+     "hash": "9bfc454794edeb6bd9c0fc8d96e90745d555aa9e72150b109376e3ca370f36eb",
+     "ledger": 66149543,
+     "at": "2026-12-23T15:18:48Z",
+     "feeXlm": 0.0022215
+    },
+    {
+     "step": "\"Move everything\" brings it back",
+     "version": "0.5.32",
+     "hash": "2da8454cc0854e1fe4a656e04fd64d4188a9e1a3dabe0cb3e077b32c5fed2495",
+     "ledger": 66149547,
+     "at": "2026-12-23T15:19:08Z",
+     "feeXlm": 0.0006842
+    }
+   ]
+  },
+  {
+   "part": "Websites",
+   "transactions": [
+    {
+     "step": "A STEQ Genesis NFT minted on the demo page",
+     "version": "0.5.32",
+     "hash": "ae565cdf8072ce206386405a665fc04016b51762103391af0b2bad34a29f5605",
+     "ledger": 66149217,
+     "at": "2026-12-23T14:51:37Z",
+     "feeXlm": 0.0256753
+    },
+    {
+     "step": "A spending permission of 0.01 XLM for a website",
+     "version": "0.5.32",
+     "hash": "f37b52e50b800a0e1695ec4c00cad0a4a4c06c3ebe66d9812f287080ce4a0f6c",
+     "ledger": 66149224,
+     "at": "2026-12-23T14:52:12Z",
+     "feeXlm": 0.0023312
+    },
+    {
+     "step": "The same permission taken back in Settings",
+     "version": "0.5.32",
+     "hash": "579974cefa5455fe9adf80a4c5be0da32637c4516ee13f4b7661941c333d6dbf",
+     "ledger": 66149230,
+     "at": "2026-12-23T14:52:42Z",
+     "feeXlm": 0.0020072
+    },
+    {
+     "step": "A payment authorized with signAuthEntry, sent and paid for by the website",
+     "version": "0.5.32",
+     "hash": "dfac82c71e40ad8a9726a940127bb26eba3394281cb86da2d8e79441b1973c05",
+     "ledger": 66149235,
+     "at": "2026-12-23T14:53:07Z",
+     "feeXlm": 0.0021997
+    }
+   ]
+  },
+  {
+   "part": "Trading",
+   "transactions": [
+    {
+     "step": "XLM to USDC",
+     "version": "0.5.32",
+     "hash": "a57c6c46d2511acb124fb7bba85b248fa1f15bcaa10ae19ddf7c7b83fe70fbd1",
+     "ledger": 66149267,
+     "at": "2026-12-23T14:55:47Z",
+     "feeXlm": 0.0038244
+    },
+    {
+     "step": "USDC to XLM",
+     "version": "0.5.32",
+     "hash": "4cd3014bf8d46cfcd8456bffde41b6ad45498d5bdb08fbbff06b3ea762c0af59",
+     "ledger": 66149269,
+     "at": "2026-12-23T14:55:57Z",
+     "feeXlm": 0.0043274
+    },
+    {
+     "step": "EURC to XLM",
+     "version": "0.5.32",
+     "hash": "8653da7a20379497452addae4fe40950daf425a7ecac2faba2ac009417bf8d33",
+     "ledger": 66149271,
+     "at": "2026-12-23T14:56:07Z",
+     "feeXlm": 0.0041994
+    },
+    {
+     "step": "XLM to USDC for the pool",
+     "version": "0.5.32",
+     "hash": "4724ddc7afd8ba5a790d16ddb345f1e402e9bd01faa7110f9d97b3f1de98dd8a",
+     "ledger": 66149804,
+     "at": "2026-12-23T15:40:33Z",
+     "feeXlm": 0.0413795
+    },
+    {
+     "step": "A launchpad token bought",
+     "version": "0.5.32",
+     "hash": "cc36f8595d1fbb64f896b4bd304d2e668e698ee21d3b1a1d63f4d106f3ac2ea8",
+     "ledger": 66149273,
+     "at": "2026-12-23T14:56:17Z",
+     "feeXlm": 0.0029194
+    },
+    {
+     "step": "The same tokens sold again",
+     "version": "0.5.32",
+     "hash": "071eeddc92a5e81e4f5c250d75b7952480defcb113f556c5f56d9ca395d48e8a",
+     "ledger": 66149275,
+     "at": "2026-12-23T14:56:27Z",
+     "feeXlm": 0.0029186
+    },
+    {
+     "step": "Liquidity added to the Aquarius XLM/USDC pool",
+     "version": "0.5.32",
+     "hash": "5b3e1d4be86b8d4a99c43da68e494f64dfcff2cb13478c7e5d45717707b31e4f",
+     "ledger": 66149277,
+     "at": "2026-12-23T14:56:37Z",
+     "feeXlm": 0.0058024
+    },
+    {
+     "step": "And taken out",
+     "version": "0.5.32",
+     "hash": "53439dd6b2fb5824b25f38b11d414a7776fb22cbb69ae52e2080649ca7b573f6",
+     "ledger": 66149280,
+     "at": "2026-12-23T14:56:52Z",
+     "feeXlm": 0.0056573
+    },
+    {
+     "step": "Liquidity added to a price range of the concentrated XLM/USDC pool",
+     "version": "0.5.32",
+     "hash": "a6bc9eb92f0265b0dc9b176ec3d8d46e616e300fd51c6898fceb2294e60a1e74",
+     "ledger": 66149809,
+     "at": "2026-12-23T15:40:58Z",
+     "feeXlm": 0.3127685
+    },
+    {
+     "step": "And taken out",
+     "version": "0.5.32",
+     "hash": "a4e9ccab9ac3f0558ce554c3e950bc3a0ee9f14408157d7dd230fc48a18ab69c",
+     "ledger": 66149815,
+     "at": "2026-12-23T15:41:28Z",
+     "feeXlm": 0.0091959
+    }
+   ]
+  },
+  {
+   "part": "NFT marketplace",
+   "transactions": [
+    {
+     "step": "An NFT listed for 0.02 XLM",
+     "version": "0.5.32",
+     "hash": "bfa939fa42b4f4cbaab188cdd5e7c2ee83814fb761863224bb4d8626dd0dbdf6",
+     "ledger": 66149295,
+     "at": "2026-12-23T14:58:07Z",
+     "feeXlm": 0.1237068
+    },
+    {
+     "step": "Bought by a second vault",
+     "version": "0.5.32",
+     "hash": "41ca0410c921e96931aa1fb8e7f291fec193af0d297deb772d31874aa653ba38",
+     "ledger": 66149307,
+     "at": "2026-12-23T14:59:07Z",
+     "feeXlm": 0.0052368
+    },
+    {
+     "step": "Listed by the buyer",
+     "version": "0.5.32",
+     "hash": "36b41fa6cf69809c1d977485614e497a207c651bab7cf5909cbdfc65ec3a4bd5",
+     "ledger": 66149311,
+     "at": "2026-12-23T14:59:27Z",
+     "feeXlm": 0.1237074
+    },
+    {
+     "step": "New price",
+     "version": "0.5.32",
+     "hash": "6ccb493e7b4fb0f75c0a6c3902f95136971f6312dcdf8442be9e47fb42a62001",
+     "ledger": 66149313,
+     "at": "2026-12-23T14:59:37Z",
+     "feeXlm": 0.0020387
+    },
+    {
+     "step": "Listing cancelled",
+     "version": "0.5.32",
+     "hash": "900ecf988000ee3d44bdcc2144eafb6a82141552be2df8a2833734c40c0a026c",
+     "ledger": 66149316,
+     "at": "2026-12-23T14:59:53Z",
+     "feeXlm": 0.0045136
+    },
+    {
+     "step": "The NFT sent to the courier",
+     "version": "0.5.32",
+     "hash": "d0fae138efb48ad820bc2309905ed9ddf18240b2c15aabdc979e6408e97c763a",
+     "ledger": 66149318,
+     "at": "2026-12-23T15:00:03Z",
+     "feeXlm": 0.0277532
+    },
+    {
+     "step": "And back into the vault",
+     "version": "0.5.32",
+     "hash": "d7f4e642706b169925b82c9f410451bff3a7a14b7ef41fe2b62e6f78df58aace",
+     "ledger": 66149320,
+     "at": "2026-12-23T15:00:13Z",
+     "feeXlm": 0.0020723
+    }
+   ]
+  },
+  {
+   "part": "Courier rotation",
+   "transactions": [
+    {
+     "step": "An NFT minted into the vault",
+     "version": "0.5.32",
+     "hash": "2abca1136a743a7b846bfa1d72bb1cf0a2f84d7e5935c0f7eceb9ecc6690836a",
+     "ledger": 66149655,
+     "at": "2026-12-23T15:28:08Z",
+     "feeXlm": 0.0484948
+    },
+    {
+     "step": "And sent to the courier",
+     "version": "0.5.32",
+     "hash": "6e19cddaf547f03a04ef1e3b1fef4250c5db5093651eb8e30efb0074bf10f82a",
+     "ledger": 66149661,
+     "at": "2026-12-23T15:28:38Z",
+     "feeXlm": 0.0277552
+    },
+    {
+     "step": "A launchpad token bought",
+     "version": "0.5.32",
+     "hash": "a94b376abcf5f16f56d25349eabda6ee27cab5ec6177981f75f496010b08a40e",
+     "ledger": 66149663,
+     "at": "2026-12-23T15:28:48Z",
+     "feeXlm": 0.0270451
+    },
+    {
+     "step": "10 of it sent to the courier",
+     "version": "0.5.32",
+     "hash": "fdd6973bc2700c0a38690c13e59158bcfa4c6e2bd5d73c572c0cfa11626c4000",
+     "ledger": 66149665,
+     "at": "2026-12-23T15:28:58Z",
+     "feeXlm": 0.026944
+    },
+    {
+     "step": "Rotation: the tokens go into the vault",
+     "version": "0.5.32",
+     "hash": "8844715a459a700ea74e7c6b99cc184cbe574acbee85311d66a701d01d423ee3",
+     "ledger": 66149670,
+     "at": "2026-12-23T15:29:23Z",
+     "feeXlm": 0.0006133
+    },
+    {
+     "step": "Rotation: the NFT goes into the vault",
+     "version": "0.5.32",
+     "hash": "0cbfc60c486ac7c9c12e18f568bbe50790e679ca09248560df1080a38485639c",
+     "ledger": 66149675,
+     "at": "2026-12-23T15:29:48Z",
+     "feeXlm": 0.0020904
+    },
+    {
+     "step": "Rotation: the XLM goes to the new courier",
+     "version": "0.5.32",
+     "hash": "9c8e88276590cf6c367a4bffd1c88c85a075ace5a246db5879d41a19fc1895a4",
+     "ledger": 66149677,
+     "at": "2026-12-23T15:29:58Z",
+     "feeXlm": 1e-05
+    },
+    {
+     "step": "A payment with the new courier",
+     "version": "0.5.32",
+     "hash": "8d023a933971fbe0a434914827e6f5ee7851563f2bb6fc55e3fc6704508749bb",
+     "ledger": 66149679,
+     "at": "2026-12-23T15:30:08Z",
+     "feeXlm": 0.0021997
+    },
+    {
+     "step": "1 XLM paid to the old courier address",
+     "version": "0.5.32",
+     "hash": "6e9048b83afe5163ed9bb4ea632d71ca8a92b6517865d006c038dba825be505c",
+     "ledger": 66149680,
+     "at": "2026-12-23T15:30:13Z",
+     "feeXlm": 0.0021997
+    },
+    {
+     "step": "Found by STEQ and moved to the courier in use",
+     "version": "0.5.32",
+     "hash": "402118ac356ab262541cdcc03ee4d2b522e9c00185d004a73a2ae4dd11d9f626",
+     "ledger": 66149683,
+     "at": "2026-12-23T15:30:28Z",
+     "feeXlm": 1e-05
+    },
+    {
+     "step": "A payment after restoring the wallet from its words in another browser profile",
+     "version": "0.5.32",
+     "hash": "fa2a56f1bb0097da2c2964869d1fa76909127f2315052ccc59d67dcb1f6adfeb",
+     "ledger": 66149695,
+     "at": "2026-12-23T15:31:28Z",
+     "feeXlm": 0.0021997
+    }
+   ]
+  },
+  {
+   "part": "Slow or interrupted",
+   "transactions": [
+    {
+     "step": "A payment held back on purpose, still in time",
+     "version": "0.5.32",
+     "hash": "dd846c97f2dd46177a94e090a050e635654a3282b1e5063c1a28ed922fbba214",
+     "ledger": 66149711,
+     "at": "2026-12-23T15:32:48Z",
+     "feeXlm": 0.0021997
+    },
+    {
+     "step": "A payment that never arrived: the same review confirmed again, paid once",
+     "version": "0.5.32",
+     "hash": "8c56f217a9fb98c520a3d2f03368ac7574c90ee6b7d93c2f76fad41a9859ad49",
+     "ledger": 66149725,
+     "at": "2026-12-23T15:33:58Z",
+     "feeXlm": 0.0021997
+    },
+    {
+     "step": "The browser closed while the payment was on its way",
+     "version": "0.5.32",
+     "hash": "cfa84dd2d29b4720507c88f8d177c006d1c7b624b8a416c9e2d8ca5bf2f38459",
+     "ledger": 66149728,
+     "at": "2026-12-23T15:34:13Z",
+     "feeXlm": 0.0021997
+    }
+   ]
+  },
+  {
+   "part": "Vault key changes",
+   "transactions": [
+    {
+     "step": "Vault key changed",
+     "version": "0.5.32",
+     "hash": "a3703d1415bb4ee61464a900e8a4958647a688e466e52e1dd06d9dc283808f76",
+     "ledger": 66149353,
+     "at": "2026-12-23T15:02:58Z",
+     "feeXlm": 0.0038054
+    },
+    {
+     "step": "Recorded in the vault directory",
+     "version": "0.5.32",
+     "hash": "fd9f760b48c5971c5049b7830f95ee83a43d8e062451744eb974b4cb2ad92519",
+     "ledger": 66149356,
+     "at": "2026-12-23T15:03:13Z",
+     "feeXlm": 0.0314444
+    },
+    {
+     "step": "XLM of the old courier moved",
+     "version": "0.5.32",
+     "hash": "8d0c3fa3ad97020de33fcd5314fbc6f032c71d9228027eeb932e801334e5e6c8",
+     "ledger": 66149374,
+     "at": "2026-12-23T15:04:43Z",
+     "feeXlm": 1e-05
+    },
+    {
+     "step": "Old courier closed",
+     "version": "0.5.32",
+     "hash": "ad11bf79bf22d398b379ba776825be7c7641d1e86cae3c8f55859d8bc3e37af0",
+     "ledger": 66149378,
+     "at": "2026-12-23T15:05:03Z",
+     "feeXlm": 1e-05
+    },
+    {
+     "step": "A payment signed with the new key",
+     "version": "0.5.32",
+     "hash": "bd16ebf68ebddae9c4f93a7fce3e965358e175700d6bf0e867608416e97c0211",
+     "ledger": 66149381,
+     "at": "2026-12-23T15:05:18Z",
+     "feeXlm": 0.0021997
+    },
+    {
+     "step": "A payment after restoring only the new words in another browser profile",
+     "version": "0.5.32",
+     "hash": "e301983581609a2f2924f77d541a0ac8b42a2d1d9b4d8cc23cc76a625f04e8af",
+     "ledger": 66149417,
+     "at": "2026-12-23T15:08:18Z",
+     "feeXlm": 0.0021997
+    },
+    {
+     "step": "Vault key changed, the window closed right after signing",
+     "version": "0.5.32",
+     "hash": "0012356ee9c464dd42bcb10ee95d788c2978bba8acb4be12e179a674d2feaa13",
+     "ledger": 66149755,
+     "at": "2026-12-23T15:36:28Z",
+     "feeXlm": 0.0038054
+    },
+    {
+     "step": "Recorded in the vault directory",
+     "version": "0.5.32",
+     "hash": "23b95b8a19f240b0c34ccecd838bf9589e8dae348c2c7dbfae8474fe8c2e2411",
+     "ledger": 66149756,
+     "at": "2026-12-23T15:36:33Z",
+     "feeXlm": 0.0314445
+    },
+    {
+     "step": "XLM of the old courier moved",
+     "version": "0.5.32",
+     "hash": "e23c773129416e89fc7ee3ff105cd7abcde6b658f70fb363495db31ff905ba82",
+     "ledger": 66149759,
+     "at": "2026-12-23T15:36:48Z",
+     "feeXlm": 1e-05
+    },
+    {
+     "step": "Old courier closed",
+     "version": "0.5.32",
+     "hash": "9ae19ef22ed013bce96fec8d89f422375b65a7499d68c41f30287ab0c3370561",
+     "ledger": 66149760,
+     "at": "2026-12-23T15:36:53Z",
+     "feeXlm": 1e-05
+    },
+    {
+     "step": "A payment signed with the new key",
+     "version": "0.5.32",
+     "hash": "72285efce412574c7d9e2a7796db19385562591ebc8a34785a398774295b2659",
+     "ledger": 66149766,
+     "at": "2026-12-23T15:37:23Z",
+     "feeXlm": 0.0021997
+    },
+    {
+     "step": "Vault key changed, the browser quit right after signing",
+     "version": "0.5.32",
+     "hash": "9e0c0ab598675e42e461df3798ab25a52ccb90ad90a7c2387bf1b204e27e0adc",
+     "ledger": 66149769,
+     "at": "2026-12-23T15:37:38Z",
+     "feeXlm": 0.0038055
+    },
+    {
+     "step": "Recorded in the vault directory after the restart",
+     "version": "0.5.32",
+     "hash": "aa095f74310eba9380322af6360d5069c6838cedbe1719a88a81dec067221f42",
+     "ledger": 66149771,
+     "at": "2026-12-23T15:37:48Z",
+     "feeXlm": 0.0314445
+    },
+    {
+     "step": "XLM of the old courier moved",
+     "version": "0.5.32",
+     "hash": "f08911f95dd69d152c9a8fd540e30b0d9db56045a81cce6dd4de804d6003d794",
+     "ledger": 66149774,
+     "at": "2026-12-23T15:38:03Z",
+     "feeXlm": 1e-05
+    },
+    {
+     "step": "Old courier closed",
+     "version": "0.5.32",
+     "hash": "ecc002131ec5b9937934b9478c9225e09ed9a7b8d2a81cfc529759ef50bc0795",
+     "ledger": 66149776,
+     "at": "2026-12-23T15:38:13Z",
+     "feeXlm": 1e-05
+    },
+    {
+     "step": "A payment signed with the new key",
+     "version": "0.5.32",
+     "hash": "8a3989c40f0732aec75702a6c45fbd382ff788a928e7d8041772ad1e6774b74a",
+     "ledger": 66149780,
+     "at": "2026-12-23T15:38:33Z",
+     "feeXlm": 0.0021997
+    },
+    {
+     "step": "The courier rotated, so that an earlier one stays behind",
+     "version": "0.5.33",
+     "hash": "5f7bbd1d981207e09798a1f2f401387244e2166c8cfb7de36eb72a8a41d25dc4",
+     "ledger": 66150498,
+     "at": "2026-12-23T16:38:24Z",
+     "feeXlm": 1e-05
+    },
+    {
+     "step": "0.5 XLM paid to that earlier courier",
+     "version": "0.5.33",
+     "hash": "947233e47c71a4e3eef3dfffc4756ea75c6b4703fbad2bdca5e5ce3ae01fffd5",
+     "ledger": 66150500,
+     "at": "2026-12-23T16:38:34Z",
+     "feeXlm": 0.0021997
+    },
+    {
+     "step": "Vault key changed",
+     "version": "0.5.33",
+     "hash": "bbac43c94a9f671c8400202ff485df3b7af92fbdd575db90f0c2a55c6e924f53",
+     "ledger": 66150508,
+     "at": "2026-12-23T16:39:14Z",
+     "feeXlm": 0.0038054
+    },
+    {
+     "step": "Recorded in the vault directory",
+     "version": "0.5.33",
+     "hash": "024c72955e687550d817612d28afa86de795b5862fe0b7e16ecadad68fa0c904",
+     "ledger": 66150510,
+     "at": "2026-12-23T16:39:24Z",
+     "feeXlm": 0.0314445
+    },
+    {
+     "step": "XLM of the courier in use moved",
+     "version": "0.5.33",
+     "hash": "040d09624d50e2a845d94cecd2d62f96be307ca3c6aa6f16e2795179becc0588",
+     "ledger": 66150512,
+     "at": "2026-12-23T16:39:34Z",
+     "feeXlm": 1e-05
+    },
+    {
+     "step": "That courier closed",
+     "version": "0.5.33",
+     "hash": "867a442b75c33810d9e2bcb82f16327b0f11efa0c4a56a4e498679cef5c2fefe",
+     "ledger": 66150514,
+     "at": "2026-12-23T16:39:44Z",
+     "feeXlm": 1e-05
+    },
+    {
+     "step": "The earlier courier closed too, its 1.6 XLM moved to the new one",
+     "version": "0.5.33",
+     "hash": "bc1f4e03153ffb4dd9db1338624f638ad089dcb15ae111741ccad92461cd1c03",
+     "ledger": 66150516,
+     "at": "2026-12-23T16:39:54Z",
+     "feeXlm": 1e-05
+    }
+   ]
+  },
+  {
+   "part": "Update",
+   "transactions": [
+    {
+     "step": "A payment with 0.5.17, the version in the Chrome Web Store that day",
+     "version": "0.5.17",
+     "hash": "a90a9be52245d1f8a4026f0ef8c88ae73d098cab4219b50b80f6c0b1742de1a5",
+     "ledger": 66149473,
+     "at": "2026-12-23T15:12:58Z",
+     "feeXlm": 0.0021919
+    },
+    {
+     "step": "A payment after the update to 0.5.32, same profile",
+     "version": "0.5.32",
+     "hash": "d9c3c4ad1b2b6b34b01ead22d0df63ded7dca350cdcb43b9032a5a3fcdbaf404",
+     "ledger": 66149479,
+     "at": "2026-12-23T15:13:28Z",
+     "feeXlm": 0.0021997
+    }
+   ]
+  },
+  {
+   "part": "Ten payments in a row",
+   "transactions": [
+    {
+     "step": "Payment of 0.001 XLM",
+     "version": "0.5.33",
+     "hash": "8c8f5c02a10e2bc9e1b92939c0eb87c034e6b69ebda850dcb64a549575e33e40",
+     "ledger": 66150519,
+     "at": "2026-12-23T16:40:09Z",
+     "feeXlm": 0.0021997
+    },
+    {
+     "step": "Payment of 0.001 XLM",
+     "version": "0.5.33",
+     "hash": "d6069142bc1e3d1d54f43668e730e8b204483026b887656039ad04b8a5894078",
+     "ledger": 66150520,
+     "at": "2026-12-23T16:40:14Z",
+     "feeXlm": 0.0021997
+    },
+    {
+     "step": "Payment of 0.001 XLM",
+     "version": "0.5.33",
+     "hash": "190141163713cad354fc78fc5c89ec8c809acefba2f505a089531e7abaff997c",
+     "ledger": 66150521,
+     "at": "2026-12-23T16:40:19Z",
+     "feeXlm": 0.0021997
+    },
+    {
+     "step": "Payment of 0.001 XLM",
+     "version": "0.5.33",
+     "hash": "72938de6e63e2c1b6144ef27757a88fcb54c615ead18463805ef35e582a2fc02",
+     "ledger": 66150522,
+     "at": "2026-12-23T16:40:24Z",
+     "feeXlm": 0.0021997
+    },
+    {
+     "step": "Payment of 0.001 XLM",
+     "version": "0.5.33",
+     "hash": "fe9c36daed37bc7797da6fc1e72138144316fe468b60d3d6f65194d802d2a378",
+     "ledger": 66150523,
+     "at": "2026-12-23T16:40:29Z",
+     "feeXlm": 0.0021997
+    },
+    {
+     "step": "Payment of 0.001 XLM",
+     "version": "0.5.33",
+     "hash": "afed959ded0b1567f3d6df4f130195dbcd07149f552acc1dd051f10da00445d9",
+     "ledger": 66150524,
+     "at": "2026-12-23T16:40:34Z",
+     "feeXlm": 0.0021997
+    },
+    {
+     "step": "Payment of 0.001 XLM",
+     "version": "0.5.33",
+     "hash": "d45d3518620207dfabe1ac3c08758ecad0b586324e79ddf7856c0e27340dfd10",
+     "ledger": 66150525,
+     "at": "2026-12-23T16:40:39Z",
+     "feeXlm": 0.0021997
+    },
+    {
+     "step": "Payment of 0.001 XLM",
+     "version": "0.5.33",
+     "hash": "d780ae96361278d7d7610ac1c3fd40d5f34617401e7aaa66c1724fd4cabea959",
+     "ledger": 66150526,
+     "at": "2026-12-23T16:40:44Z",
+     "feeXlm": 0.0021997
+    },
+    {
+     "step": "Payment of 0.001 XLM",
+     "version": "0.5.33",
+     "hash": "24bee14ef2f979141c7c74afab9ae989bca8af326f6b42170fa22c16fbcc2140",
+     "ledger": 66150527,
+     "at": "2026-12-23T16:40:49Z",
+     "feeXlm": 0.0021997
+    },
+    {
+     "step": "Payment of 0.001 XLM",
+     "version": "0.5.33",
+     "hash": "6243bb022b3e4c6f71246f38ff1c81aafa986dcf5b54998cf962e09475f0db25",
+     "ledger": 66150529,
+     "at": "2026-12-23T16:40:59Z",
+     "feeXlm": 0.0021997
+    }
+   ]
+  },
+  {
+   "part": "Ten transfers in a row on the demo page",
+   "transactions": [
+    {
+     "step": "Transfer of 0.01 XLM",
+     "version": "0.5.33",
+     "hash": "df637e8dc883bea2bc454947685caf521cec7655eceb83f4cfa5510687196fb2",
+     "ledger": 66150557,
+     "at": "2026-12-23T16:43:19Z",
+     "feeXlm": 0.0021919
+    },
+    {
+     "step": "Transfer of 0.01 XLM",
+     "version": "0.5.33",
+     "hash": "4c34d4e5bd222b3685bc998862396bd368b73aa94a4702e8034a044a0322ae4c",
+     "ledger": 66150559,
+     "at": "2026-12-23T16:43:29Z",
+     "feeXlm": 0.0021919
+    },
+    {
+     "step": "Transfer of 0.01 XLM",
+     "version": "0.5.33",
+     "hash": "14229c4d14d07fef846f954cc2cea5586ffd218fee9052afc2ae816603a986e6",
+     "ledger": 66150561,
+     "at": "2026-12-23T16:43:39Z",
+     "feeXlm": 0.0021919
+    },
+    {
+     "step": "Transfer of 0.01 XLM",
+     "version": "0.5.33",
+     "hash": "c0727f1c3f0d02f3ec3cb65462859305203660270b8f30481b166c7d6731b528",
+     "ledger": 66150563,
+     "at": "2026-12-23T16:43:49Z",
+     "feeXlm": 0.0021919
+    },
+    {
+     "step": "Transfer of 0.01 XLM",
+     "version": "0.5.33",
+     "hash": "f993675aa580850b9aaf46a63d66c3f4e0d07f2dca3ad3c971339df409c5029b",
+     "ledger": 66150565,
+     "at": "2026-12-23T16:43:59Z",
+     "feeXlm": 0.0021919
+    },
+    {
+     "step": "Transfer of 0.01 XLM",
+     "version": "0.5.33",
+     "hash": "d6b3d503daa114c3180145d53a09c2378373da18015e66c20e587689995b4697",
+     "ledger": 66150567,
+     "at": "2026-12-23T16:44:09Z",
+     "feeXlm": 0.0021919
+    },
+    {
+     "step": "Transfer of 0.01 XLM",
+     "version": "0.5.33",
+     "hash": "fc82f24d00de9ea7f58f5db01412569a8be84073f03c24b183bf97f10a14ce19",
+     "ledger": 66150569,
+     "at": "2026-12-23T16:44:19Z",
+     "feeXlm": 0.0021919
+    },
+    {
+     "step": "Transfer of 0.01 XLM",
+     "version": "0.5.33",
+     "hash": "6c7c1a088b42c232f1149e8a2ae052113e15a206350857be69dd8e0bfaaa96e1",
+     "ledger": 66150571,
+     "at": "2026-12-23T16:44:29Z",
+     "feeXlm": 0.0021919
+    },
+    {
+     "step": "Transfer of 0.01 XLM",
+     "version": "0.5.33",
+     "hash": "4e230d180531e8d174f5add1055f20e3d04b74c1020b4270f9a08437bd717557",
+     "ledger": 66150573,
+     "at": "2026-12-23T16:44:39Z",
+     "feeXlm": 0.0021919
+    },
+    {
+     "step": "Transfer of 0.01 XLM",
+     "version": "0.5.33",
+     "hash": "f509210d0d0913a5024c9b1b94bed4f781dddec1bf511faf94ecd92191cd244a",
+     "ledger": 66150575,
+     "at": "2026-12-23T16:44:49Z",
+     "feeXlm": 0.0021919
+    }
+   ]
+  }
+ ]
+}

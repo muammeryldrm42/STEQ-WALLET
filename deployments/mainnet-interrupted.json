@@ -1,0 +1,279 @@
+{
+  "network": "mainnet",
+  "date": "2026-12-23",
+  "about": "Slow, lost and interrupted transactions and key changes, tried through the extension in Chrome with small test wallets while 0.5.28 and 0.5.29 were being finished. Requests were held back, dropped or cut off in the browser on purpose; the transactions are real.",
+  "tenInARow": {
+    "what": "ten payments of 0.01 XLM, each confirmed after the one before had ended, reviews included",
+    "seconds": 58,
+    "secondsBeforeTheNewestLedgerWasReadFromTheHealthReport": 195
+  },
+  "transactions": [
+    {
+      "step": "A payment held back for more than 20 seconds before it reached the network: reported as sent, and a second send was stopped meanwhile",
+      "hash": "f426891544a369d3f8081741a63643800209a99bc6d8d05bd192fe5b25feca9c",
+      "ledger": 66140055,
+      "at": "2026-12-23T02:08:01Z",
+      "feeXlm": 0.0021997
+    },
+    {
+      "step": "A payment that never reached the network: \"nothing was sent\" after its last ledger, then the same review confirmed again and paid once",
+      "hash": "3a54f4d95b6badef0f352535f773ccb01065376864acae93a2d4933cbb5e7c15",
+      "ledger": 66140073,
+      "at": "2026-12-23T02:09:31Z",
+      "feeXlm": 0.0021997
+    },
+    {
+      "step": "The browser was closed while the payment was on its way: found at the next start and written into the history once",
+      "hash": "72d67d1fcdc9d746e8b97cb92c4a6cadfac8e521b4bfa9f2ee6419caaef8ccb3",
+      "ledger": 66140103,
+      "at": "2026-12-23T02:12:01Z",
+      "feeXlm": 0.0021997
+    },
+    {
+      "step": "A payment with a memo whose browser was closed after the vault had paid the courier: finished later by the courier",
+      "hash": "6132ce178cbac8633f78c54112d0e31161f09cb1307dfe475da193cdabfebddf",
+      "ledger": 66140126,
+      "at": "2026-12-23T02:13:56Z",
+      "feeXlm": 1e-05
+    },
+    {
+      "step": "A vault key change whose browser was closed before the network had it: STEQ finished it at the next unlock",
+      "hash": "b515c1dd7f9e19d8d200f0aeffa9a4dce4a5d63c668b139d582fe05e267dcec1",
+      "ledger": 66140225,
+      "at": "2026-12-23T02:22:11Z",
+      "feeXlm": 0.0038054
+    },
+    {
+      "step": "After a key change, a new account made from the new words creates its own vault",
+      "hash": "c6444e5360a0da002610c5c26ae8e63085044cfb8ac06ca08c391f05baea9316",
+      "ledger": 66140214,
+      "at": "2026-12-23T02:21:16Z",
+      "feeXlm": 0.4579176
+    },
+    {
+      "step": "A spending permission of 0.01 XLM that a website had asked for, taken back in the wallet",
+      "hash": "a7a92bd2ec140cd1cd6de6ba6c640f7e02d427ab06aeaea74b19ca79fbd89d8f",
+      "ledger": 66140522,
+      "at": "2026-12-23T02:46:57Z",
+      "feeXlm": 0.0020072
+    }
+  ],
+  "otherSteps": [
+    {
+      "step": "deposit 3 XLM into the vault",
+      "hash": "cf3698c4d64f9962e63134c99b7156b68c9ca4099e89598755ef2a6a7f4b6ee8"
+    },
+    {
+      "step": "0.1 XLM from the vault to its own courier",
+      "hash": "0bf7d665d615401b6ae29bd4968a67716c33e6ff452491c4771db7f5de05d40f"
+    },
+    {
+      "step": "ten in a row, number 1",
+      "hash": "cc6e99f42226c65c3e7e15bd0570a3043190a96a73322e8e2dab2caee395e049"
+    },
+    {
+      "step": "ten in a row, number 2",
+      "hash": "c03a751b1edc78bda27208f6c1070cb80fb61e8a67816dee9ab5661b73836a72"
+    },
+    {
+      "step": "swap 0.5 XLM to USDC",
+      "hash": "4cce3312dcca3b0247a978e95d2c03fc62243cca06d087ff3aa10369bbe4058f"
+    },
+    {
+      "step": "swap 0.05 USDC to XLM",
+      "hash": "748d6728255f021f4f598b8596415061c8ca61081549d8c70b1236608e1731bc"
+    },
+    {
+      "step": "first node down",
+      "hash": "179b9b246b0c3e2b4a19654997333f5e14cec9f7f196cd05f75fb7f897c228e8"
+    },
+    {
+      "step": "two nodes down",
+      "hash": "a8f60d0e60d78ddd737aa41d900f24bd39c7a94e50f1b83c5f5452e6230594f0"
+    },
+    {
+      "step": "money on an earlier courier brought to the one in use",
+      "hash": "221a4758032e774e1e59a7cd0372e907072ab9e39228db092c6f14e46a646e39"
+    },
+    {
+      "step": "courier rotated",
+      "hash": "42f172aa7c36133bfe67eb4ce8e62c49312e67cc2f6dcb65d9f486ceb0b1aa02"
+    },
+    {
+      "step": "move everything",
+      "hash": "ce41780bdc3e5e2337e2fc6a0092321de3bcc22ccfd51d054677378bde88fb6b"
+    },
+    {
+      "step": "new wallet: vault created",
+      "hash": "481cd5d5ba635d6a55ecf148a3df7b8296b66b4173316e95dc754f5785db1c41"
+    },
+    {
+      "step": "Savings: vault created",
+      "hash": "88837da9bb858aee90084e04f10ec953b46a8ecdca9cd3f982be685b2534bbdc"
+    },
+    {
+      "step": "vault key changed",
+      "hash": "9b3214ec570980c489d1f6780709114b308d334c98469b080372939b06fb9bee"
+    },
+    {
+      "step": "first send with the new key",
+      "hash": "d867717aee3dd9e0fc870560b887917743b87631d43f36b56c3d5057449bd3d4"
+    },
+    {
+      "step": "swap after a key change",
+      "hash": "9633d0db76b2437771ce94b6f942dde1524920a5e330490b0dcc30afe402076d"
+    },
+    {
+      "step": "launchpad: buy",
+      "hash": "f718ecd211712f6e5a9d2a2f5e5ddc9c4eefe6b456ff0df10394e619220f9e4f"
+    },
+    {
+      "step": "launchpad: send to the courier",
+      "hash": "735e0b659bd902bcb4375476d671dcf30d2d022a2be495aa86803e61f031e599"
+    },
+    {
+      "step": "launchpad: back into the vault",
+      "hash": "bc2dc86047303c9a0e0383ff501325adc3d59a9b4a1e9edda5553f5071fbafb5"
+    },
+    {
+      "step": "launchpad: sell all",
+      "hash": "c62ad20af55850e77ff53a570e4cfec8f0e3c153bd0eb438f11c2e671ee256c9"
+    },
+    {
+      "step": "NFT: mint",
+      "hash": "be763e95eede77dba51e3b989277db880a5bbd5d30e88d52e57e122ab8d6b58b"
+    },
+    {
+      "step": "NFT: list",
+      "hash": "7aa742c72d0d26972ecf00858d62bfc1763cf1a3a2463773ffe08ec3eb599b74"
+    },
+    {
+      "step": "NFT: new price",
+      "hash": "b264837504f72277eb89560dfd90f74a996932bb5528f66ca68b3813345d88f5"
+    },
+    {
+      "step": "NFT: cancel",
+      "hash": "0538eb27edf155a5c4cd4e0de7fa2981942db9ebf654f080dd64684327dec4a6"
+    },
+    {
+      "step": "NFT: send to the courier",
+      "hash": "4c00b168da7e379b07f38881196e5181501ebd0f3360e3ae9e30f231736c3ba2"
+    },
+    {
+      "step": "NFT: back into the vault",
+      "hash": "b494f79b430807d4fa02b3126e7ee4bba2c5558b8d6965f02040063f444833ae"
+    },
+    {
+      "step": "liquidity: add",
+      "hash": "a2a36b0b20b60dd1f6617353e23543cacb8e3785dda79b1989237e07680321a1"
+    },
+    {
+      "step": "liquidity: take out",
+      "hash": "c50ac03a882fc529912dbcea00c2e3d0ec92159e62c54f290c7af40930bcfd94"
+    },
+    {
+      "step": "spending permission of 0.01 XLM asked for by a site",
+      "hash": "825e2710ff31bccf2d408851a91e86c0e7b3014f233eee409b398ae926dcc3bd"
+    }
+  ],
+  "demoPage": {
+    "what": "transfers of 0.01 XLM or less from a test vault to its own courier, signed one after the other on the /demo page",
+    "signed": 168,
+    "onTheLedger": 165,
+    "refusedAtOnce": 3,
+    "lost": 0,
+    "earlierVersions": {
+      "signed": 88,
+      "onTheLedger": 85,
+      "refusedAtOnce": 3,
+      "error": "txBAD_SEQ"
+    },
+    "why": "the three were made with a sequence number that the transfer before had just used, read from a node that was a ledger behind; 0.5.32 looks for a website's last transaction before it makes the next one",
+    "with0532": {
+      "signed": 80,
+      "onTheLedger": 80,
+      "hashes": [
+        "f557410bd8255e7910e19ecb5a7b5b7a902681414bd5765d6330815e25cb1f22",
+        "abbf97e664fa521deba0ec395cda36cf0dd887424929331ed5916ebf9c97b252",
+        "8bd20b3c6e4a635d587df527678abc014b82e14900ff7855bd7ddb8dca4f8d8a",
+        "affa9f0906b3f8e7084bb947b7c36e5ad0346def831cd3c42ed8976e392354d4",
+        "2edbf7a2f10700f88d4777e9625236b71b00574e5a0f7fa814dfa83eb4208f6e",
+        "95453687081f8e49ada4149e4ef5ff29fbf31b0d96b61348cfdb03b00a57313f",
+        "b9d67833e72c2526390a7d487552c7f8320fcda34f41130f5256f833467db3b1",
+        "0483c63e199ca517311ccc1dc7dfc2435e6bd937712cb3e4e4ea8312167d0fdb",
+        "b448f9c4e94efdfe271a047444113f53c36abb08c00a9cb93b0595e6896d152f",
+        "8e66271b91e7ce1b452d7b6a8b73ea1849257adaa2ed8b360d0f05cd3a189571",
+        "ba98a3722ec46e1b76347a57310e9d26ad767ec1dbc886689063be1a4524a39d",
+        "f7b934c184404ac102fd3441fbc3b689ac73d6b396f8374d5b5d2bcc4076fa9a",
+        "ba4f1ebf3f3ac18d336cbab73960a52e6bb2abf39aa05853fad224f5fbb3d66d",
+        "e25aa8b137f1e893935d5fb20b7ba84164aa644c862e22aa7ed0b92a16e58e96",
+        "af594718dbeb53de13fd5130cf5b999e7563f96cb97206c7b77612269bb04a21",
+        "eb4f57773c8b5aeb26812bca21578c08377da5b1e7bf2356ca21e25b97255185",
+        "6ccc97b276c2b54ba4a830b88c964be00a98ccd2ec85640494f97f8d2461f1e4",
+        "7c4d027980096040e9658040981c201805ee56ec6460813f06cf59661a5454a7",
+        "8e4f083235601a823fbc3a27fa50063d9db65ad084109ee5a82b049f97bd80ed",
+        "785dbf71108dfa20f226a92c999f7ed8adb873457bf6437f3b8fcbd27fa12dbb",
+        "99421ceb8964389f467c9d34d32f9da58c84ef2c9a63f870dde7aef05e057170",
+        "861fc0833e25c4b0e9b3b557eaaedf8070fcb2455c21b30e5aab10616152e983",
+        "f695e4e7d33a785a5681a47d4a8219051da78d0816554be786ecfef286826a23",
+        "7c14085a6226d3a20db13ef89b3ac7d9bf44c202b9bdaa33bd2dde4063391f51",
+        "0ba142d8881cf2395b75b7291038e1b9ea0e565ae9a50589d23fe74b7fa6b73e",
+        "8eb9561562b57008739b9301d616edffb51ff41dc722eff6cec7d9e75a3709d3",
+        "237f57ca72e9dda0e4359fc7c1c890cecb4ae8aa077f3c11a0d9b5dbdb750111",
+        "46f919610870cb2e0c983a9b7129fb797c21cde7ca11155dab7548ddbd21f939",
+        "c186cd420dae86e6271b3bca78137314fb66e77daae03a2cd10b54afcf946c96",
+        "8440b6a315980dbfddda423ef958d6c6b4a98c284c5d5af549a68d1498eaf3ae",
+        "5d04ed248e21dc447905ca18731e7a57427334dea8973acc694b78cdc5c42102",
+        "75fb96a4650734ad890b330696b07bce8dd36814a91332e505167a02bc31ca04",
+        "27978ad3b8d50c821c9669ec6c18548e0a137cecef63a89df328be6b11fa77f2",
+        "ad0c2edd1c3d52ca6f3644131bf1b478d0c3596e89a805464bc7bf80780e41c2",
+        "3bea3b9fb1fc6495f4eafe76e4347eae1e6b423be009f68ccba0b5384738c943",
+        "9a897b6f9bafeaa9d8030cbadb70ab0891ef4825474d636ec9f00fbc9f6f0684",
+        "8525913246fc769945a2b64bf0c00cbf620c8e8c332756db146e95a2a02cb6e6",
+        "f1f7e9a828e221389d9bc3f46daad79db1fdaef05c9c950c4ec290c225720bad",
+        "8095c57fdf2c6c359f4e95edb6d366e3cdec2d85737cc735bddd6ed7870c4513",
+        "4084f42126d9254f1e7ff4fff97df5a44e0e5c844572533456e94425df74f65c",
+        "6cb89d0f0376962c529bf898bdbe6ae1290899de3e1565799c008a2f2f0686ff",
+        "58abdd8eaf8ceb03aa3d8ef1527671f6dde66836fa26c18e0361ab8db886c698",
+        "21f89d6d4deb41842819763687075bd9f1ff05262486f9f4cf14829dbd410187",
+        "075a80413cf6ab00cd984305117a723ce881e5c9508ada4ce84f8bff5f17bf34",
+        "8c96c1446023e55d8fbb0a0b106f02039f39c7ac78dd4aa4256fa1027c852a0b",
+        "4fba573bc8f1eab680d8ccd7ea57ba4dd2501b31c6b4abad56f445f10e54ecf0",
+        "2b6ffbf3265194e1d72814042c225b0ff5d2cd4eef68ece67362c6e3a812ee2d",
+        "5f4a7cb8d8c364e9e08525de050068cde29e4c77714d32f063f9413dcd87b565",
+        "33d9d85a1edc5671d5109cc8d5649c753d4d80109b9b97a447f13c76e044b57c",
+        "b2bb6821dbca72e052bda9e7e67c89a8cfdc6f15e299f396ca6b3d45c099a143",
+        "b43b998305545ca69d29e3707810a3de28989f233c0a8e9627ac331a7b02ad95",
+        "4097048023ab12cbf6d9e246f1d3f34c9fa314c2c9449f90cded80367d5d1256",
+        "8d6f49071e35d4eddca1ce7c833638029dadf0967ac48184cc3a054126809f0b",
+        "467177ce1d6e9029d60c470a5cb3e70b3b261987a5c72563f1147e7ca580db35",
+        "e8839b46c291663a58ab98b6a898b813fc44871424c566bcceb49127cba4a83f",
+        "548f2c4dcd7ebcc76780634aac54e5b2411edaf08ec8bdeeafc4cd2e8159ed75",
+        "a6b17f4c723e5000488f3f29fb69b3e61e96c05f4474d2d2bc730ce9d8256a8f",
+        "53d1047e45f70a0669035779be2bbfa4476f03e77b01c75c33d3fcc103a82212",
+        "1b839014d44d02c4b6133ac769b8e7fe3f9625279ba30ebab90fd6da3e45fe88",
+        "086b3ac471934ffdab5748186d3e1c0103bbf3efabd917eca6abb851533dae62",
+        "d5e6f1b11f9a388b33dbdb8e4505b86dac65c4afaf09f6171d8a38dec3a82c26",
+        "da2e520d4ac86ffaf7fbc0e5adc908580aaf1a0beb7027376666ede5cd662e69",
+        "7307b75caefd421703f622941e8c193d9f8a001b6b4734ee5064e5cac3ac0f35",
+        "eba8263c9977dae3b128785e8fc479f137ac1668618e4fedfd70932dfb4125c9",
+        "73a29edb44843f7aa945abba85ec4b69b2fd4173161eda5a8b8e36e7ec0d0db2",
+        "f3fb2eb62de809b22c06883ac19e2c260e7a64b98756e67ef468217faf4dd698",
+        "dda095869719437c402750425473796834e8ebbcd7715c9eb0aea686bdc7c439",
+        "77f878923f7a0fdb76f7c27c05e5cc50fe26521d5dd0939fee40ac39cbc5a277",
+        "8e8acb437ae64c4c0756a0fdc6c19ebd42291ecf512c53488ac80667da2843f7",
+        "a24b294c8b64fb38eaef2be6950dfe5ddd865726c2819d37ebc1f8a9927e19f5",
+        "869661c220529bd14465937a589e96a07715534032e57af666b5bce8652dd91c",
+        "4f25c7a84f224546a5b4b33746367a884ba519c1d779d370b540e477c0a6b957",
+        "0c7804dfcfcf415957f391656453138ba80463b1857cf9223f415839020df74a",
+        "4867cebaba79e755d580b1e076b2a1e0ae1b1e024bb6e73c24520447b1dbd20b",
+        "c804196bc44eb6a7db75bc2e2b8cae97322e4031a9a82c1052e2d67304e2c7b0",
+        "9d02e42981440703b599b587d7454b19d1c338f7fb37dbbcb777b0f25459e1f2",
+        "fb905f3371ae3ea5a096ced8238f05e6c59c4bca3033855123bbefd7f1690716",
+        "981f83a6c462be4ae8209fb76ff39a2202d9d9f4aa1a65fcf0092646d8f229ca",
+        "4bb8e36f28bcd171ad3d2d3db7d66f2f1cbe139a5700073485201da365eb8f3f",
+        "2d9f67ec7c405a3b4ae0bd09d6f1225a4b779c96574231e323d0c5b631db19a5"
+      ]
+    }
+  }
+}

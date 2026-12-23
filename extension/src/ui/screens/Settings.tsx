@@ -1,23 +1,26 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { call, type AccountSummary, type NetworkName, type Overview, type WalletState } from '../../lib/messages';
 import { FACTORY } from '../../lib/config';
-import { AddressText, Button, CopyButton, ErrorNote, Field, inputClass, Modal, short, WarnNote } from '../components';
+import { AddressText, Button, CopyButton, CopySeed, ErrorNote, Field, inputClass, Modal, short, WarnNote } from '../components';
+import { WORDS_LABEL } from './Accounts';
 import { AddressBook } from './AddressBook';
 import { ConnectedSites } from './ConnectedSites';
 import { PasswordForm } from './Onboarding';
 import { Permissions } from './Permissions';
+import { RotateKey } from './RotateKey';
 
 const REPO_URL = 'https://github.com/muammeryldrm42/STEQ-WALLET';
 /** How long revealed recovery words stay available (24 words take a while to write down). */
 const SEED_SHOW_S = 60;
 
-type Page = 'home' | 'backups' | 'autolock' | 'password' | 'sites' | 'permissions' | 'courier' | 'contacts' | 'network' | 'about' | 'reset';
+type Page = 'home' | 'backups' | 'autolock' | 'password' | 'vaultkey' | 'sites' | 'permissions' | 'courier' | 'contacts' | 'network' | 'about' | 'reset';
 
 const TITLES: Record<Page, string> = {
   home: 'Settings',
   backups: 'Backups',
   autolock: 'Wallet lock',
   password: 'Change password',
+  vaultkey: 'Change vault key',
   sites: 'Connected sites',
   permissions: 'Spending permissions',
   courier: 'Courier',
@@ -41,6 +44,7 @@ const ICONS = {
   backups: 'M4 20h16M6 16l9.5-9.5a2.1 2.1 0 0 1 3 3L9 19H6v-3z',
   lock: 'M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z',
   password: 'M15.5 7.5a4.5 4.5 0 1 1-4.3 5.9L9 15.6H7v2H5v2H2.5v-2.7l6.7-6.7A4.5 4.5 0 0 1 15.5 7.5zM16.5 11h.01',
+  vaultkey: 'M4 12a8 8 0 0 1 13.7-5.6L20 8.5M20 4v4.5h-4.5M20 12a8 8 0 0 1-13.7 5.6L4 15.5M4 20v-4.5h4.5',
   permissions: 'M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3zM9.5 9.5l5 5M14.5 9.5l-5 5',
   sites: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
   courier: 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM17.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z',
@@ -132,6 +136,20 @@ export function Settings({
     </>
   );
 
+  // its own window: it has its own steps, and must not lose the new words halfway
+  if (page === 'vaultkey')
+    return (
+      <RotateKey
+        explorer={state.explorer}
+        onBack={() => go('home')}
+        onClose={onClose}
+        onDone={() => {
+          onClose();
+          onChanged();
+        }}
+      />
+    );
+
   return (
     <Modal title={TITLES[page]} onClose={onClose} onBack={page === 'home' ? undefined : () => go('home')}>
       {page === 'home' && (
@@ -141,6 +159,7 @@ export function Settings({
             <Tile icon={ICONS.backups} label="Backups" onClick={() => go('backups')} />
             <Tile icon={ICONS.lock} label="Wallet lock" onClick={() => go('autolock')} />
             <Tile icon={ICONS.password} label="Password" onClick={() => go('password')} />
+            {overview?.deployed && !overview.keyChanged && <Tile icon={ICONS.vaultkey} label="Change vault key" onClick={() => go('vaultkey')} />}
             {overview && <Tile icon={ICONS.courier} label="Courier" onClick={() => go('courier')} />}
             <Tile icon={ICONS.sites} label="Connected sites" onClick={() => go('sites')} />
             <Tile icon={ICONS.permissions} label="Spending permissions" onClick={() => go('permissions')} />
@@ -231,14 +250,18 @@ export function Settings({
           >
             Rotate courier
           </Button>
-          <Button
-            variant="ghost"
-            className="min-h-9 text-[13px]"
-            busy={busy === 'trust'}
-            onClick={() => run('trust', async () => (await call({ type: 'addTrustline' }), 'The courier can now receive USDC from exchanges.'))}
-          >
-            Let the courier receive USDC (0.5 XLM reserve)
-          </Button>
+          {overview.courierLines.includes('USDC') ? (
+            <p className="text-center text-[13px] text-soft">This courier can receive USDC.</p>
+          ) : (
+            <Button
+              variant="ghost"
+              className="min-h-9 text-[13px]"
+              busy={busy === 'trust'}
+              onClick={() => run('trust', async () => (await call({ type: 'addTrustline' }), 'The courier can now receive USDC from exchanges.'))}
+            >
+              Let the courier receive USDC (0.5 XLM reserve)
+            </Button>
+          )}
         </div>
       )}
 
@@ -458,7 +481,7 @@ function Backups() {
                 <span className="flex min-w-0 flex-col">
                   <span className="flex items-center gap-2 text-[14px] font-semibold">
                     {a.name}
-                    {a.imported && <span className="rounded-full bg-bg px-2 py-0.5 text-[10.5px] font-normal text-mute">imported</span>}
+                    {a.words !== 'main' && <span className="rounded-full bg-bg px-2 py-0.5 text-[10.5px] font-normal text-mute">{WORDS_LABEL[a.words]}</span>}
                   </span>
                   <span className="text-[12px] text-mute">{a.xlm === null ? '—' : `${a.xlm} XLM`}</span>
                 </span>
@@ -570,8 +593,12 @@ function Backups() {
           </span>
         )}
       </button>
+      {revealed && words ? (
+        <CopySeed phrase={words.join(' ')}>Hides in {left} s, or as soon as you leave this window.</CopySeed>
+      ) : (
+        <p className="text-[12px] text-mute">Hides in {left} s, or as soon as you leave this window.</p>
+      )}
       {shared.length > 0 && <p className="text-[12px] text-mute">This phrase also backs up: {shared.join(', ')}.</p>}
-      <p className="text-[12px] text-mute">Hides in {left} s, or as soon as you leave this window.</p>
     </div>
   );
 }

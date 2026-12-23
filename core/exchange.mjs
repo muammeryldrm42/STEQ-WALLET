@@ -7,7 +7,7 @@
 // for M... addresses, which carry the customer's number inside the address.
 import { Keypair, Memo, Operation, StrKey, extractBaseAddress, xdr } from '@stellar/stellar-sdk';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { newTx, rememberFee } from './network.mjs';
+import { decided, feeOf, newTx, offerAgain, rememberFee, TX_LEDGERS } from './network.mjs';
 
 /** Fee bid of the payment itself: at most this many stroops (0.001 XLM), usually 100. */
 export { INCLUSION_FEE_STROOPS as PAYMENT_FEE_STROOPS } from './fees.mjs';
@@ -67,8 +67,6 @@ export function looksLikeService(payments, address, listed) {
   return real.length >= 3 && memos.length / real.length >= 0.6 && new Set(memos.map(String)).size >= 3;
 }
 
-/** The payment can only be taken within this many ledgers (about a minute), so its outcome is always known. */
-const PAY_LEDGERS = 12;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** The payment is on the ledger as a failed one: nothing moved, and it can never go through again. */
@@ -95,33 +93,14 @@ export class ForgottenError extends Error {}
  * never go through any more: its last ledger has passed on the very node that has not seen it. Throws when
  * the network refused it, when nobody answers, or a ForgottenError when it is too long ago to tell.
  */
-export async function settled(server, { hash, last }, again) {
-  const giveUp = Date.now() + 4 * 60_000;
-  for (;;) {
-    let r = null;
-    try {
-      r = await server.getTransaction(hash);
-    } catch {
-      /* no answer: ask again */
-    }
-    if (r?.status === 'SUCCESS') {
-      try {
-        const fee = r.resultXdr.feeCharged;
-        rememberFee(hash, BigInt((typeof fee === 'function' ? r.resultXdr.feeCharged() : fee).toString()));
-      } catch {
-        /* the fee stays unknown */
-      }
-      return hash;
-    }
-    if (r?.status === 'FAILED') throw refusal(r.resultXdr);
-    if (r && Number(r.latestLedger) > last) {
-      if (Number(r.oldestLedger) > last) throw new ForgottenError('that payment is too long ago for the nodes to know');
-      return null;
-    }
-    if (Date.now() > giveUp) throw new Error('the network does not answer, so it is not known yet whether the payment went through');
-    await sleep(1500);
-    await again?.();
-  }
+export async function settled(server, sent, again) {
+  const { status, result } = await decided(server, sent, { again, every: 1500, patience: 4 * 60_000 });
+  if (status === 'FAILED') throw refusal(result.resultXdr);
+  if (status === 'FORGOTTEN') throw new ForgottenError('that payment is too long ago for the nodes to know');
+  if (status === 'NEVER') return null;
+  const fee = feeOf(result);
+  if (fee !== null) rememberFee(sent.hash, fee);
+  return sent.hash;
 }
 
 /**
@@ -138,16 +117,17 @@ export async function payWithMemo(server, cfg, courier, { to, asset, amount, mem
     let now = 0;
     for (let i = 0; i < 20 && (now = Number((await server.getLatestLedger()).sequence)) < after; i++) await sleep(1000);
     const account = await server.getAccount(courier.publicKey());
-    const last = now + PAY_LEDGERS;
-    const builder = newTx(account, cfg).setLedgerbounds(0, last).addOperation(Operation.payment({ destination: to, asset, amount }));
+    const last = now + TX_LEDGERS;
+    const builder = newTx(account, cfg, last).addOperation(Operation.payment({ destination: to, asset, amount }));
     if (memo) builder.addMemo(memo.type === 'id' ? Memo.id(memo.value) : Memo.text(memo.value));
     const tx = builder.build();
     tx.sign(courier);
     const sent = { hash: bytesToHex(tx.hash()), last };
     await onSend?.(sent);
     let status = '';
+    let looks = 0;
     const send = async () => {
-      if (status === 'PENDING' || status === 'DUPLICATE') return;
+      if (status === 'PENDING' || status === 'DUPLICATE') return offerAgain(server, tx, ++looks);
       status = (await server.sendTransaction(tx).catch(() => null))?.status ?? '';
     };
     await send();

@@ -45,7 +45,7 @@ Every review screen is decoded from the simulated authorization tree, not from t
 SECURITY
 • Your 24 words are encrypted on your device with Argon2id and AES-256-GCM; keys never leave the extension's background worker
 • While unlocked, only the account in use is opened, and it stays encrypted in memory
-• Backups: see your recovery phrase only after your password and a warning; it is blurred until you click and hides itself after 60 seconds
+• Backups: see your recovery phrase only after your password and a warning; it is blurred until you click and hides itself after 60 seconds. You can copy it; the clipboard is emptied after 30 seconds, or when you come back to STEQ
 • Auto-lock that only counts what you do, growing delays after wrong passwords
 • Every fee shown is the most you can pay; if the network fee rises before signing, STEQ asks again
 • STEQ refuses to sign an NFT transfer or purchase that asks for more than the NFT itself, the trick scam NFTs use

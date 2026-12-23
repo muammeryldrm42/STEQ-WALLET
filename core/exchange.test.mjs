@@ -114,7 +114,7 @@ describe('paying with a memo', () => {
       throw new Error('offline');
     };
     await expect(fast(() => payWithMemo(s, cfg, courier, pay))).rejects.toThrow('not known yet');
-    expect(s.sent).toHaveLength(1);
+    expect(new Set(s.sent).size).toBe(1); // the same payment, however often it was offered
   });
   it('waits for a node that is still behind the vault transaction', async () => {
     const s = node(() => ({ status: 'SUCCESS' }));

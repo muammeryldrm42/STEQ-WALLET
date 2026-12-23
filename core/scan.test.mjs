@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Address, Asset, Keypair, Networks, StrKey, nativeToScVal, xdr } from '@stellar/stellar-sdk';
-import { discoverNfts, incomingTransfers, scanEvents } from './wallet.mjs';
+import { balances, discoverNfts, discoverNftsOf, incomingTransfers, knownAssets, NFT_OWNERS, scanEvents } from './wallet.mjs';
 
 const cfg = { name: 'testnet', passphrase: Networks.TESTNET };
 const contract = (n) => StrKey.encodeContract(Buffer.alloc(32, n));
@@ -80,5 +80,36 @@ describe('reading transfers from the network', () => {
     const map = xdr.ScVal.scvMap([new xdr.ScMapEntry({ key: word('token_id'), val: xdr.ScVal.scvU32(326) })]);
     const s = node([event(10, nft, friend, vault, xdr.ScVal.scvU32(3)), event(20, other, friend, vault, map), event(30, foo, friend, vault, i128(9n))]);
     expect((await discoverNfts(s, cfg, vault, day)).found).toEqual({ [nft]: [3], [other]: [326] });
+  });
+  it('looks for the NFTs of several couriers at once, and tells them apart', async () => {
+    const id = (n) => xdr.ScVal.scvU32(n);
+    const minted = { ...event(30, other, friend, courier, id(9)), topic: [word('mint'), addr(courier)] };
+    const s = node([event(10, nft, friend, vault, id(3)), event(20, nft, vault, courier, id(4)), minted, event(40, nft, friend, friend, id(5))]);
+    const filters = [];
+    const one = s.getEvents;
+    s.getEvents = (q) => (filters.push(q.filters), one(q));
+    expect(await discoverNftsOf(s, cfg, [vault, courier], day)).toMatchObject({ found: { [vault]: { [nft]: [3] }, [courier]: { [nft]: [4], [other]: [9] } }, complete: true });
+    expect(filters.every((f) => f.length === 2 && f.every((x) => x.topics.length === 2))).toBe(true); // both addresses in every question
+    expect(NFT_OWNERS).toBeLessThanOrEqual(5); // nodes refuse more topics per filter
+  });
+});
+
+describe('what a courier can hold', () => {
+  it('tells an empty trustline from a missing one', async () => {
+    const usdc = knownAssets(cfg).find((a) => a.code === 'USDC').asset;
+    const server = {
+      getLedgerEntries: async (...keys) => ({
+        entries: keys.flatMap((key) => {
+          if (key.type === 'account') return { key, val: { type: 'account', account: { balance: 20_000_000n } } };
+          return key.type === 'trustline' && key.trustLine.asset.toXdr('base64') === usdc.toTrustLineXDRObject().toXdr('base64') ? { key, val: { type: 'trustline', trustLine: { balance: 0n } } } : [];
+        }),
+      }),
+      simulateTransaction: async () => ({}), // tokens without a classic asset are asked for one by one
+    };
+    const held = Object.fromEntries((await balances(server, cfg, courier)).map((b) => [b.code, b]));
+    expect(held.XLM).toMatchObject({ units: 20_000_000n });
+    expect(held.USDC).toMatchObject({ units: 0n, line: true });
+    expect(Object.values(held).filter((b) => b.line).map((b) => b.code)).toEqual(['USDC']);
+    expect((await balances(server, cfg, vault)).some((b) => 'line' in b)).toBe(false); // a vault needs none
   });
 });

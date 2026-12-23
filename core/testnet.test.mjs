@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Account, Address, FeeBumpTransaction, Keypair, Networks, Operation, SorobanDataBuilder, StrKey, TransactionBuilder, nativeToScVal, xdr } from '@stellar/stellar-sdk';
+import { bytesToHex } from '@noble/hashes/utils.js';
 import { INCLUSION_FEE_STROOPS, MAX_PLAIN_FEE_STROOPS, marginResourceFee, maxNetworkFee } from './fees.mjs';
-import { NETWORKS } from './network.mjs';
+import { NETWORKS, TX_LEDGERS } from './network.mjs';
 import { enoughTestXlm, rentTimes } from './testnet.mjs';
 import { courierSubmit, depositLimits, signVaultTxXdr } from './wallet.mjs';
 
@@ -37,8 +38,7 @@ function world({ resourceFee = 100_000n, courier = Keypair.random(), has = 10_00
       }
       return { status: 'PENDING', hash: 'h' };
     },
-    getTransaction: async () => ({ status: 'NOT_FOUND' }),
-    pollTransaction: async () => ({ status: 'SUCCESS', resultXdr: { feeCharged: 1n } }),
+    getTransaction: async (hash) => ({ status: sent.some((tx) => bytesToHex(tx.hash()) === hash) ? 'SUCCESS' : 'NOT_FOUND', resultXdr: { feeCharged: 1n } }),
   };
   return { server, courier, sent, balance, gifts: () => gifts };
 }
@@ -136,6 +136,16 @@ describe('free test XLM', () => {
     const w = world({ has: 9_000n * XLM, resourceFee: 100n * XLM });
     await courierSubmit(w.server, testnet, w.courier, op(), { spends: 8_950n * XLM });
     expect(w.gifts()).toBe(1);
+  });
+  it('takes a while, so the transaction gets a new last ledger afterwards', async () => {
+    const w = world({ has: 9_000n * XLM, resourceFee: 100n * XLM });
+    let ledger = 1000;
+    w.server.getLatestLedger = async () => ({ sequence: (ledger += 20) });
+    const told = [];
+    await courierSubmit(w.server, testnet, w.courier, op(), { spends: 8_950n * XLM, onSend: (s) => told.push({ ...s, before: w.sent.length }) });
+    expect(w.sent).toHaveLength(1);
+    expect(w.sent[0].ledgerBounds.maxLedger).toBe(1040 + TX_LEDGERS);
+    expect(told).toEqual([{ hash: bytesToHex(w.sent[0].hash()), last: 1040 + TX_LEDGERS, before: 0 }]); // told before it left
   });
   it('says so when friendbot does not help', async () => {
     const w = world({ has: 50n * XLM, friendbot: false });

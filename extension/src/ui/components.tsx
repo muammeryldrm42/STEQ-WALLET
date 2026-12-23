@@ -124,7 +124,7 @@ export function AddressText({ value }: { value: string }) {
   );
 }
 
-export function CopyButton({ text, label = 'Copy', clearAfterMs }: { text: string; label?: string; clearAfterMs?: number }) {
+export function CopyButton({ text, label = 'Copy' }: { text: string; label?: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <button
@@ -134,15 +134,61 @@ export function CopyButton({ text, label = 'Copy', clearAfterMs }: { text: strin
         await navigator.clipboard.writeText(text);
         setCopied(true);
         setTimeout(() => setCopied(false), 1500);
-        if (clearAfterMs) {
-          setTimeout(() => {
-            navigator.clipboard.writeText('').catch(() => undefined);
-          }, clearAfterMs);
-        }
       }}
     >
       {copied ? 'Copied' : label}
     </button>
+  );
+}
+
+/** How long copied recovery words stay on the clipboard. */
+const SEED_CLIPBOARD_MS = 30_000;
+let wipeTimer: number | undefined;
+
+/** Empties the clipboard. Chrome only lets a focused page write to it, so from the background it waits for the user to come back. */
+async function wipeClipboard() {
+  try {
+    await navigator.clipboard.writeText('');
+  } catch {
+    window.addEventListener('focus', () => void wipeClipboard(), { once: true });
+  }
+}
+
+/** The green button under recovery words, at the right. `children` go to its left. */
+export function CopySeed({ phrase, children }: { phrase: string; children?: ReactNode }) {
+  const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
+  return (
+    <div className="flex flex-col gap-2 text-[12px] text-mute">
+      <div className="flex items-center justify-between gap-3">
+        <span>{children}</span>
+        <button
+          type="button"
+          className="inline-flex min-h-10 shrink-0 items-center gap-2 rounded-xl bg-good px-4 text-[13.5px] font-semibold text-bg transition hover:brightness-110"
+          onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(phrase);
+              window.clearTimeout(wipeTimer);
+              wipeTimer = window.setTimeout(() => void wipeClipboard(), SEED_CLIPBOARD_MS);
+              setState('copied');
+            } catch {
+              setState('failed');
+            }
+          }}
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d={state === 'copied' ? 'M5 12.5l4.5 4.5L19 7.5' : 'M9 9h10a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H9a1 1 0 0 1-1-1V10a1 1 0 0 1 1-1zM16 8V4a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3'} />
+          </svg>
+          {state === 'copied' ? 'Copied' : 'Copy Seed'}
+        </button>
+      </div>
+      {state !== 'idle' && (
+        <p role="status" className="leading-relaxed">
+          {state === 'copied'
+            ? 'STEQ clears the clipboard after 30 seconds, or when you come back to this window after that. Other programs can read it until then.'
+            : 'The browser did not allow copying. Write the words down instead.'}
+        </p>
+      )}
+    </div>
   );
 }
 

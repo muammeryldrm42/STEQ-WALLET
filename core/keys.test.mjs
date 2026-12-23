@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { wordlist } from '@scure/bip39/wordlists/english.js';
 import { ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
 import { generateMnemonic, isValidMnemonic, seedFromMnemonic, courierKeypair, vaultKeys, normalizeMnemonic } from './keys.mjs';
 import { seal, open } from './crypto-box.mjs';
@@ -16,7 +17,8 @@ describe('seed phrase', () => {
 
   it('rejects a phrase with a wrong checksum', () => {
     const words = generateMnemonic().split(' ');
-    words[23] = words[23] === 'abandon' ? 'zoo' : 'abandon';
+    // the last word ends with the checksum: its neighbour in the list differs in the last bit only, so it is always wrong
+    words[23] = wordlist[wordlist.indexOf(words[23]) ^ 1];
     expect(isValidMnemonic(words.join(' '))).toBe(false);
   });
 

@@ -31,7 +31,7 @@ function fakeServer(auth) {
       result: { auth, retval: xdr.ScVal.scvVoid() },
     }),
     sendTransaction: async (tx) => (sent.push(tx), { status: 'PENDING', hash: 'h' }),
-    pollTransaction: async () => ({ status: 'SUCCESS', resultXdr: { feeCharged: 1n } }),
+    getTransaction: async () => ({ status: 'SUCCESS', resultXdr: { feeCharged: 1n } }),
   };
 }
 const request = { courier, vault, mlDsaSecret: new Uint8Array(0), hostFnXdr: func.toXdr('base64'), authXdr: [] };

@@ -2,6 +2,9 @@ import { useEffect, useState } from 'react';
 import { call, type AccountSummary } from '../../lib/messages';
 import { amountText, Button, ErrorNote, Field, inputClass, Modal, short, Spinner, WarnNote } from '../components';
 
+/** Short word for accounts whose words are not the ones new accounts come from. */
+export const WORDS_LABEL: Record<AccountSummary['words'], string> = { main: '', old: 'old words', other: 'imported' };
+
 /** Header button that shows the active account and opens the account list. */
 export function AccountButton({ name, onClick }: { name: string; onClick: () => void }) {
   return (
@@ -81,7 +84,9 @@ export function Accounts({ onClose, onChanged }: { onClose: () => void; onChange
           >
             <span className="font-semibold">Create a new account</span>
             <p className="text-xs leading-relaxed text-mute">
-              Derived from your current 24 words: its own ML-DSA-87 key, vault and courier. Your existing seed phrase backs it up.
+              {list && list.some((a) => a.words !== 'main')
+                ? `Derived from the words of ${list.filter((a) => a.words === 'main').map((a) => a.name).join(', ')}: its own ML-DSA-87 key, vault and courier. Those words back it up.`
+                : 'Derived from your current 24 words: its own ML-DSA-87 key, vault and courier. Your existing seed phrase backs it up.'}
             </p>
             <Field label="Name (optional)">
               <input className={inputClass} maxLength={24} value={name} onChange={(e) => setName(e.target.value)} placeholder="Savings" />
@@ -184,9 +189,13 @@ export function Accounts({ onClose, onChanged }: { onClose: () => void; onChange
             {a.name} disappears from this browser. Its vault and funds stay on chain.
           </p>
           <WarnNote>
-            {a.imported
-              ? 'This is an imported seed phrase. Without its own 24 words you cannot add it back.'
-              : 'You can bring it back any time with Add account: it comes back with the same vault.'}
+            {a.gone
+              ? 'Its words are not in this browser any more. You need them to add it back.'
+              : a.words === 'main' && list?.some((x) => x.id !== a.id && x.seedId === a.seedId)
+                ? 'You can bring it back any time with Add account: it comes back with the same vault.'
+                : a.words === 'old'
+                  ? 'This account comes from your old words, the ones from before the vault key was changed. You need them to add it back.'
+                  : 'This account has its own seed phrase. Without its words you cannot add it back.'}
           </WarnNote>
           <ErrorNote error={error} />
           <div className="flex gap-2">
@@ -223,9 +232,11 @@ export function Accounts({ onClose, onChanged }: { onClose: () => void; onChange
                   <span className="flex min-w-0 flex-col">
                     <span className="flex items-center gap-1.5 truncate font-semibold">
                       {a.name}
-                      {a.imported && <span className="rounded bg-card2 px-1.5 py-0.5 text-[10px] font-medium text-mute">imported</span>}
                     </span>
-                    <span className="truncate font-mono text-[11.5px] text-mute">{a.vault ? short(a.vault) : 'no vault yet'}</span>
+                    <span className="flex min-w-0 items-center gap-1.5 text-[11.5px] text-mute">
+                      {(a.gone || a.words !== 'main') && <span className="shrink-0 rounded bg-card2 px-1.5 py-0.5 text-[10px] font-medium">{a.gone ? 'words missing' : WORDS_LABEL[a.words]}</span>}
+                      <span className="truncate font-mono">{a.vault ? short(a.vault) : 'no vault yet'}</span>
+                    </span>
                   </span>
                   <span className="ml-auto shrink-0 text-right text-[13px]">{a.xlm !== null ? `${amountText(a.xlm)} XLM` : ''}</span>
                 </button>

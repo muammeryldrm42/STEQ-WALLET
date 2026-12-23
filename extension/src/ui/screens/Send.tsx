@@ -187,7 +187,7 @@ export function Send({
               <ShieldBadge />
             </div>
             {lpPreview.calls.map((c, i) => (
-              <code key={i} className="text-[12.5px] leading-relaxed break-all whitespace-pre-wrap text-soft">
+              <code key={i} className="text-[12.5px] leading-relaxed wrap-anywhere whitespace-pre-wrap text-soft">
                 {c}
               </code>
             ))}
@@ -236,7 +236,7 @@ export function Send({
             <ol className="flex list-decimal flex-col gap-1 rounded-xl border border-line py-3 pr-3 pl-7 text-[12.5px] leading-relaxed text-soft">
               <li>Your vault pays your courier, signed with ML-DSA-87.</li>
               <li>Your courier pays it on to this address{preview.onward.memo ? ' with the memo' : ''}, as an ordinary Stellar payment signed with Ed25519.</li>
-              <li className="-ml-4 list-none text-mute">The vault is a contract, so it cannot make an ordinary payment or attach a memo itself. Both steps follow each other and take about 15 seconds.</li>
+              <li className="-ml-4 list-none text-mute">The vault is a contract, so it cannot make an ordinary payment or attach a memo itself. Both steps follow each other and usually take 10 to 30 seconds.</li>
             </ol>
           )}
           <div className="flex flex-col gap-2 rounded-xl border border-line p-3">
@@ -245,7 +245,7 @@ export function Send({
               <ShieldBadge />
             </div>
             {preview.calls.map((c, i) => (
-              <code key={i} className="text-[12.5px] leading-relaxed break-all whitespace-pre-wrap text-soft">
+              <code key={i} className="text-[12.5px] leading-relaxed wrap-anywhere whitespace-pre-wrap text-soft">
                 {c}
               </code>
             ))}

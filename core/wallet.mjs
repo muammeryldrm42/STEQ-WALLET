@@ -21,7 +21,7 @@ import { isMissing, newTx, sendAndWait, TX_LEDGERS } from './network.mjs';
 import { marginResourceFee, maxNetworkFee, FeeTooHighError, DEFAULT_FEE_CAP_STROOPS, INCLUSION_FEE_STROOPS, MAX_PLAIN_FEE_STROOPS, TESTNET_FEE_CAP_STROOPS } from './fees.mjs';
 import { enoughTestXlm } from './testnet.mjs';
 import { COURIER_LEAVES_STROOPS } from './couriers.mjs';
-import { signVaultEntries, decodeInvocation, entryAddress, matchesExpectedCalls, SIGNATURE_TTL_LEDGERS } from './steq-core.mjs';
+import { signVaultEntries, decodeInvocation, entryAddress, matchesExpectedCalls, signDirectoryEntry, SIGNATURE_TTL_LEDGERS } from './steq-core.mjs';
 
 /** XLM kept on the courier: base reserve, a trustline reserve, fees, and enough to fund a new courier on rotation. */
 export const COURIER_KEEP_XLM = 4;
@@ -1636,12 +1636,13 @@ export const marketCalls = {
 /**
  * Finds a vault from the ML-DSA-87 key that controls it, after a key change (the
  * vault's address comes from the key it was created with, so new words alone do not
- * lead to it). Entries can only be made by the vault itself, for the official vault
- * code, and the wallet checks public_key() again before using one.
+ * lead to it). An entry needs a signature from the key it is filed under and must run
+ * the official vault code, both checked by the contract. The wallet checks the vault's
+ * key again before using one.
  */
 export const DIRECTORY = {
-  testnet: 'CAPYMB2MLMCOHPZ6HJDJTIXP7D3XS6GBY67WN4UUWFVG3FRHO7AKGPLN',
-  mainnet: 'CB536RA4DTTGUKZPKZ2OJY4F2X3YPEKFMMPAPGEVL7XIBZIB7GEGTDBQ',
+  testnet: 'CBVPWLECC4GCSV3LIK7IESYCPD4KNIU4X6GA3AL7JKLBNG7QDCTNYVPF',
+  mainnet: 'CBCRH5YMHPQVH3J4VYZY7BVNDQWHWRMB6XBPH27X45U6XYU57NRU6LPD',
 };
 
 /** sha256 of an ML-DSA-87 public key, as the directory stores it. */
@@ -1651,21 +1652,22 @@ export function vaultKeyHash(publicKey) {
 
 /**
  * Vaults the directory lists for `publicKey` that are still controlled by it.
+ * Throws when a node does not answer, so that a listed vault is never taken for a missing one.
  * Returns { vaults, restore }: when the directory entry was archived, `restore` holds
  * the simulation to restore it with (restoreDirectoryEntry), and vaults is empty.
  */
 export async function findVaultsByKey(server, cfg, publicKey) {
   const dir = DIRECTORY[cfg.name];
-  if (!dir) return { vaults: [], restore: null };
   const sim = await simulateCall(server, cfg, dir, 'vaults_of', [nativeToScVal(vaultKeyHash(publicKey), { type: 'bytes' })]);
   if (rpc.Api.isSimulationRestore(sim)) return { vaults: [], restore: sim };
-  if (!sim.result) return { vaults: [], restore: null };
+  if (!sim.result) throw new Error(simulationError(sim));
   const listed = (scValToNative(sim.result.retval) ?? []).map(String);
   const want = bytesToHex(publicKey);
   const vaults = [];
   for (const v of listed) {
-    const pk = await vaultPublicKey(server, cfg, v).catch(() => null);
-    if (pk && bytesToHex(pk) === want) vaults.push(v);
+    const pk = await vaultPublicKey(server, cfg, v);
+    if (!pk) throw new Error('a vault that belongs to these words could not be read. Try again in a moment');
+    if (bytesToHex(pk) === want) vaults.push(v);
   }
   return { vaults, restore: null };
 }
@@ -1683,11 +1685,15 @@ export async function restoreDirectoryEntry(server, cfg, courier, sim) {
   return sendAndWait(server, tx);
 }
 
-/** Host function for directory.register(vault); the vault authorizes it with ML-DSA-87. */
-export function directoryRegisterCall(cfg, vault) {
+/** Records `vault` in the directory under the key that controls it. That key signs the entry, the courier only pays. */
+export async function registerVault(server, cfg, { courier, vault, mlDsaSecret, maxFee, onSend }) {
   const dir = DIRECTORY[cfg.name];
-  if (!dir) return null;
-  return nftCall(dir, 'register', [Address.fromString(vault).toScVal()]);
+  const signature = signDirectoryEntry(cfg.passphrase, dir, vault, mlDsaSecret);
+  const func = nftCall(dir, 'register', [Address.fromString(vault).toScVal(), nativeToScVal(signature, { type: 'bytes' })]);
+  const check = (ready) => {
+    if (ready.operations[0].auth?.length) throw new Error('the vault directory asks for an authorization it does not need. Nothing was signed');
+  };
+  return courierSubmit(server, cfg, courier, Operation.invokeHostFunction({ func, auth: [] }), { check, maxFee, onSend });
 }
 
 // ---------- launchpad (contracts/launchpad) ----------

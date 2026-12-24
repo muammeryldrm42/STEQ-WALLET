@@ -2,7 +2,7 @@
 
 > **🧩 Try it now: [STEQ Wallet on the Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn)** · 🎬 [Demo video (5 min)](https://youtu.be/QlAfvT8e6Pg)
 >
-> The extension is published, and the store version is the same as this repository (0.5.33). Install it and you can test everything from there, with nothing to build. It works on **both testnet and mainnet**; switch the network inside the wallet:
+> The extension is published, and the store version is the same as this repository (0.5.34). Install it and you can test everything from there, with nothing to build. It works on **both testnet and mainnet**; switch the network inside the wallet:
 >
 > - **Testnet:** create a wallet, fund it with friendbot, create the ML-DSA-87 vault, then send, swap, receive, connect to dApps, mint, buy and list NFTs, launch, trade and graduate tokens on the launchpad and STEQ DEX, and add liquidity to Aquarius pools (**DeFi** tab in the full page view).
 > - **Mainnet:** the same features on the live mainnet contracts listed below. A small amount of XLM on the courier covers the vault and the fees.
@@ -29,7 +29,7 @@ No API keys, secrets or environment variables are needed for anything below exce
 
 ```bash
 npm ci
-npm test               # 220 JS tests: website requests in words, what became of a transaction, testnet's fee rules, payments with a memo, exchange addresses, spending permissions, keys, finding the courier in use, SEP-0005 vectors, ML-DSA-87 derivation, encrypted key store, marketplace auth check, fee policy, launchpad math, chart candles, Aquarius pools
+npm test               # 222 JS tests: website requests in words, vault directory signatures, what became of a transaction, testnet's fee rules, payments with a memo, exchange addresses, spending permissions, keys, finding the courier in use, SEP-0005 vectors, ML-DSA-87 derivation, encrypted key store, marketplace auth check, fee policy, launchpad math, chart candles, Aquarius pools
 npm run e2e:testnet    # live testnet: deploy a vault, ML-DSA-87 transfer, replay and forged-key refusals, Soroswap swap
 npm run e2e:dapp       # live testnet: SEP-43 signTransaction, signAuthEntry, signMessage and the refusals
 npm run e2e:nft        # live testnet: free-mint STEQ Genesis NFTs into a vault (ML-DSA-87), read, discover, send one
@@ -51,7 +51,7 @@ Contracts (optional):
 
 ```bash
 stellar contract build
-cargo test             # 80 tests (vault 20, factory 5, NFT 5, marketplace 11, directory 7, launchpad 28, launch token 4)
+cargo test             # 81 tests (vault 20, factory 5, NFT 5, marketplace 11, directory 8, launchpad 28, launch token 4)
 ```
 
 The committed `wasm/` files are byte-identical to a fresh build; CI checks the hashes.
@@ -80,7 +80,7 @@ Open `/demo` (on `http://localhost` the extension injects `window.steq` too). Co
 | `contracts/factory/src/lib.rs` | deterministic vault deployer (one vault per public key) |
 | `contracts/demo-nft/src/lib.rs` | NFT contract with on-chain artwork (STEQ Genesis free mint, STEQ Lattice) |
 | `contracts/marketplace/src/lib.rs` | fee-free NFT marketplace with escrow |
-| `contracts/directory/src/lib.rs` | vault directory: finds a vault by its current key after a key change |
+| `contracts/directory/src/lib.rs` | vault directory: finds a vault by its current key after a key change; the key itself signs the entry |
 | `contracts/launchpad/src/lib.rs` | token launchpad and STEQ DEX: curve, graduation, locked liquidity, pairs, dev fees |
 | `contracts/launch-token/src/lib.rs` | the fixed-supply token every launch creates |
 | `core/steq-core.mjs` | key derivation, auth-entry signing, SEP-53 messages, preimage signing |

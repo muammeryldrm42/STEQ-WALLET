@@ -487,6 +487,11 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
           anything more to this vault.
         </WarnNote>
       )}
+      {overview.unrecorded && (
+        <WarnNote>
+          Your words alone do not find this vault yet, because it is not in the vault directory. STEQ records it by itself while it is open and the courier has XLM. Keep STEQ in this browser until this note is gone.
+        </WarnNote>
+      )}
       {courierXlm < 1.5 && !overview.changingKey && (
         <CourierRescue
           courier={overview.courier}

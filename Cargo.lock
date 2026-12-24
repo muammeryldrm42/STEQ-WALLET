@@ -2126,6 +2126,7 @@ dependencies = [
 name = "steq-directory"
 version = "0.1.0"
 dependencies = [
+ "ml-dsa",
  "soroban-sdk",
 ]
 

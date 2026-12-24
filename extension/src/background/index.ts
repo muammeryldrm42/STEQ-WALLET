@@ -674,6 +674,51 @@ async function directoryVault(network: NetworkName, publicKey: Uint8Array): Prom
   return res.vaults[held.indexOf(held.reduce((m, x) => (x > m ? x : m), 0n))];
 }
 
+/** The most the courier pays for an entry nobody was asked about. It costs about 0.03 XLM. */
+const RECORD_FEE_CAP = 5_000_000n;
+/** Whether the words alone find a vault: false when it is not in the vault directory yet, null when that is not known. */
+const directoryLooks = new Map<string, { found: boolean | null; tries: number; next: number }>();
+const directoryKey = (network: NetworkName, vault: string, key: Uint8Array) => `${network}:${vault}:${bytesToHex(key).slice(0, 32)}`;
+let recording = false;
+
+/**
+ * Once its key was changed, only the vault directory leads from the words to the vault. So the home screen makes sure
+ * that the vault is listed there, and lists it when it is not, for example because no node answered right after the
+ * change. The key signs the entry, the courier pays for it.
+ */
+async function keepRecorded(network: NetworkName): Promise<void> {
+  const { meta, acct, courier, vk } = await keysFor(network);
+  const vault = meta.vault[network];
+  if (!vault || meta.rotating || changingKey || recording) return;
+  const key = directoryKey(network, vault, vk.publicKey);
+  const last = directoryLooks.get(key);
+  if (last && (last.found || Date.now() < last.next)) return;
+  recording = true;
+  let found: boolean | null = null;
+  try {
+    const { server, cfg } = await net(network);
+    if (vault === w.vaultAddressFor(cfg, FACTORY[network], vk.publicKey)) found = true; // these words created it
+    else {
+      const { vaults, restore } = await w.findVaultsByKey(server, cfg, vk.publicKey);
+      // an archived entry is brought back by whoever restores the words
+      found = Boolean(restore) || vaults.includes(vault);
+    }
+    if (!found) {
+      await nothingWaiting(network, courier.publicKey());
+      await sendNoted({ network, accountId: acct.id, courier: courier.publicKey(), kind: 'send', summary: 'Vault recorded in the vault directory' }, (onSend) =>
+        w.registerVault(server, cfg, { courier, vault, mlDsaSecret: vk.secretKey, maxFee: network === 'mainnet' ? RECORD_FEE_CAP : undefined, onSend }),
+      );
+      found = true;
+    }
+  } catch {
+    /* tried again with a later refresh, less and less often */
+  } finally {
+    const tries = (last?.tries ?? 0) + 1;
+    directoryLooks.set(key, { found, tries, next: Date.now() + 60_000 * 2 ** Math.min(tries, 6) });
+    recording = false;
+  }
+}
+
 /** Writes into the history of the account that did it, whichever one is open by now. `also` changes other settings in the same write. */
 async function pushHistory(network: NetworkName, accountId: string, item: HistoryItem, also: (now: Meta) => Partial<Meta> = () => ({})) {
   const charged = item.fee === undefined && item.hash ? chargedFee(item.hash) : null;
@@ -2027,20 +2072,17 @@ async function finishRotation(r: Rotating): Promise<RotationResult> {
     await new Promise((done) => setTimeout(done, 1500)); // the node may be a ledger behind
   }
   // 1. record the vault under the new key in the vault directory, so the new words alone find it
-  const listed = async () => (await w.findVaultsByKey(server, cfg, nk.publicKey)).vaults.includes(vault);
-  let registered = await listed().catch(() => false);
+  let registered = await w.findVaultsByKey(server, cfg, nk.publicKey).then((x) => x.vaults.includes(vault), () => false);
   try {
-    const func = registered ? null : w.directoryRegisterCall(cfg, vault);
-    if (func) {
-      const reg = await w.prepareDappCall(server, cfg, { courierPub: courier.publicKey(), vault, func });
-      if (!matchesExpectedCalls(reg.calls, [{ contract: w.DIRECTORY[network], fn: 'register', args: [vault] }])) throw new Error('unexpected directory authorization');
-      const { hash } = await w.sendPreparedVaultTx(server, cfg, { courier, vault, mlDsaSecret: nk.secretKey, hostFnXdr: reg.hostFnXdr, authXdr: reg.authXdr });
-      registered = await listed();
-      if (registered) await pushHistory(network, accountId, { at: Date.now(), kind: 'send', hash, summary: 'Vault recorded in the vault directory under the new key', ok: true });
+    if (!registered) {
+      const { hash } = await w.registerVault(server, cfg, { courier, vault, mlDsaSecret: nk.secretKey });
+      registered = true;
+      await pushHistory(network, accountId, { at: Date.now(), kind: 'send', hash, summary: 'Vault recorded in the vault directory under the new key', ok: true });
     }
   } catch {
-    /* the key change is done; the restore screen can still add the vault by address */
+    /* the key change is done; keepRecorded tries again while STEQ is open */
   }
+  if (registered) directoryLooks.set(directoryKey(network, vault, nk.publicKey), { found: true, tries: 0, next: 0 });
   // 2. point this account, and the accounts made from now on, at the new words
   await changeMeta((now) => ({
     ...accountPatch(now, accountId, () => ({ seedId: r.seedId, index: 0, courierIndex: { testnet: 0, mainnet: 0 }, vault: { testnet: null, mainnet: null, [network]: vault } })),
@@ -2768,11 +2810,9 @@ async function handle(req: Request): Promise<unknown> {
       const nk = vaultKeys(s2, 0);
       const newCourier = courierKeypair(s2, 0).publicKey();
       const prep = await w.prepareVaultRotate(server, cfg, { courierPub: courier.publicKey(), vault, newPublicKey: nk.publicKey });
-      const warnings: string[] = w.DIRECTORY[r.network]
-        ? ['At the end, the vault is also registered in the vault directory with the new key (signed with the new key, fee paid by the old courier). This only records which vault the new key controls, so restoring with the new words alone finds it.']
-        : [
-            `Write down the vault address (${vault.slice(0, 6)}…${vault.slice(-6)}, shown in full when you finish) with your new words. A vault keeps the address it was created with, so the new words alone do not lead to it. To restore later, enter the new words, then add this address under "Already have a vault?".`,
-          ];
+      const warnings: string[] = [
+        'At the end, the vault is also registered in the vault directory with the new key (signed with the new key, fee paid by the old courier). This only records which vault the new key controls, so restoring with the new words alone finds it.',
+      ];
       const courierAssets = [
         ...(await w.balances(server, cfg, courier.publicKey()).catch(() => [])).filter((a) => a.code !== 'XLM' && BigInt(a.units ?? 0) > 0n),
         ...(await launchTokensOn(r.network, server, cfg, courier.publicKey()).catch(() => [])).map((t) => ({ code: t.symbol, units: t.units, decimals: 7 })),
@@ -2882,32 +2922,6 @@ async function handle(req: Request): Promise<unknown> {
       rotations.delete(req.id);
       await changeMeta((now) => (now.newWordsShown === req.id ? { newWordsShown: null } : null));
       return true;
-
-    case 'adoptVault': {
-      const address = req.address.trim();
-      if (!StrKey.isValidContract(address)) throw new Error('enter the vault address (C...)');
-      const { network } = await getMeta();
-      const { acct, vk } = await keysFor(network);
-      const { server, cfg } = await net(network);
-      const onChain = await w.vaultPublicKey(server, cfg, address).catch(() => null);
-      if (!onChain) throw new Error('no STEQ vault at this address on this network');
-      if (bytesToHex(onChain) !== bytesToHex(vk.publicKey)) throw new Error('this vault is controlled by a different key, not by these words');
-      await setVault(network, acct, address);
-      // record it in the vault directory, so next time these words alone find it
-      try {
-        const func = w.directoryRegisterCall(cfg, address);
-        const { courier } = await keysFor(network);
-        if (func && (await w.accountXlm(server, cfg, courier.publicKey()))) {
-          const reg = await w.prepareDappCall(server, cfg, { courierPub: courier.publicKey(), vault: address, func });
-          if (!matchesExpectedCalls(reg.calls, [{ contract: w.DIRECTORY[network], fn: 'register', args: [address] }])) throw new Error('unexpected directory authorization');
-          const r2 = await w.sendPreparedVaultTx(server, cfg, { courier, vault: address, mlDsaSecret: vk.secretKey, hostFnXdr: reg.hostFnXdr, authXdr: reg.authXdr });
-          await pushHistory(network, me, { at: Date.now(), kind: 'send', hash: r2.hash, summary: 'Vault recorded in the vault directory', ok: true });
-        }
-      } catch {
-        /* adding the vault worked; recording it can be done later */
-      }
-      return address;
-    }
 
     case 'newMnemonic':
       return generateMnemonic();
@@ -3037,6 +3051,7 @@ async function handle(req: Request): Promise<unknown> {
       const keepUnits = BigInt(Math.round(w.COURIER_KEEP_XLM * 1e7));
       const courierCourierUnits = courierUnits === null ? 0n : courierUnits;
       const minUnits = BigInt(COURIER_MIN_XLM * 1e7);
+      if (deployed && ours) void keepRecorded(network).catch(() => undefined); // the wallet may be locked by now
       // on an overfull testnet, what the vault costs there right now
       const crowdedVaultXlm = times > CROWDED && !deployed ? await w.vaultFee(server, cfg, FACTORY[network], vk.publicKey).then((f) => Number(f / 10_000_000n), () => null) : null;
       const overview: Overview = {
@@ -3060,6 +3075,7 @@ async function handle(req: Request): Promise<unknown> {
         crowdedVaultXlm,
         onItsWay: slow.map((x) => x.summary),
         changingKey: Boolean(meta.rotating),
+        unrecorded: Boolean(deployed && ours) && directoryLooks.get(directoryKey(network, vault, vk.publicKey))?.found === false,
         rotated: meta.rotated ?? (meta.newWordsShown && !rotations.has(meta.newWordsShown) ? { done: null, unfinished: true } : null),
       };
       // a courier without XLM may have been rotated in another browser
@@ -3084,6 +3100,12 @@ async function handle(req: Request): Promise<unknown> {
       const { server, cfg } = await net(network);
       const vault = await vaultAddress(network);
       if (await w.vaultExists(server, cfg, vault)) return vault;
+      // Asked again, and this time an answer is needed: words a vault was changed to must not open a second, empty one.
+      const moved = await directoryVault(network, vk.publicKey);
+      if (moved) {
+        await setVault(network, acct, moved);
+        return moved;
+      }
       await sendNoted({ network, accountId: me, courier: courier.publicKey(), kind: 'deploy', summary: 'Vault created' }, (onSend) => w.deployVault(server, cfg, courier, factory, vk.publicKey, { maxFee: approvedFee(undefined, req, network), onSend }));
       await setVault(network, acct, vault);
       return vault;

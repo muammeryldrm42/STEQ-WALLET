@@ -1,0 +1,62 @@
+{
+  "network": "mainnet",
+  "extension": "0.5.34",
+  "at": "2026-12-24T20:05:47Z",
+  "about": "The extension in Chrome with a small test wallet: a vault is created, its key is changed to new words, and a second browser profile finds it from the new words alone, through the vault directory.",
+  "vault": "CBCKSHWAOI5XZWGR4G3BLKCH2UBEWYRU43LF4XAXY2KJLRIPHCIY326X",
+  "transactions": [
+    {
+      "ledger": 66170240,
+      "at": "2026-12-24T20:03:51Z",
+      "summary": "Vault created",
+      "hash": "6527755873b9c87bb01225b44eb599985fca204bf84879add098daf0de0206b3",
+      "fee": "0.4579176"
+    },
+    {
+      "ledger": 66170242,
+      "at": "2026-12-24T20:04:01Z",
+      "summary": "Moved 1 XLM from courier to vault",
+      "hash": "2e8b50075efa56b9a4061adc39b39deff13e40f7392cdd65379022b4d6b7b5b8",
+      "fee": "0.038122"
+    },
+    {
+      "ledger": 66170246,
+      "at": "2026-12-24T20:04:21Z",
+      "summary": "Vault key changed to new words (same vault address)",
+      "hash": "6a2e1da50ecbc8e34fc1a13f8d425fc436813b0b7edc28e13d126387aec25ac2",
+      "fee": "0.0038054"
+    },
+    {
+      "ledger": 66170247,
+      "at": "2026-12-24T20:04:26Z",
+      "summary": "Vault recorded in the vault directory under the new key",
+      "hash": "1b88b059100c22f64d8245d5a279615cf8c3b6b3238a0acaf3314cf0760838ae",
+      "fee": "0.0310794"
+    },
+    {
+      "ledger": 66170249,
+      "at": "2026-12-24T20:04:36Z",
+      "summary": "Moved 4.3691756 XLM from the old courier to the new one",
+      "hash": "a87827f1b6429b3e4f46b84f9aa44aca276c90790816b648ca888200ec824c74",
+      "fee": "0.00001"
+    },
+    {
+      "ledger": 66170250,
+      "at": "2026-12-24T20:04:41Z",
+      "summary": "Closed the old courier, its last 1.09999 XLM moved to the new one",
+      "hash": "f1aa3c899a290f666e7cda616e083d83d507822bd5a3485453c21eef51f9eb20",
+      "fee": "0.00001"
+    },
+    {
+      "ledger": 66170260,
+      "at": "2026-12-24T20:05:31Z",
+      "summary": "Sent 1 XLM to GC5XA5QNKKZ5NTGNCDGKQD46HV2NXRYLIBWP6XBAX3L5MQDLRUBA6FJO",
+      "hash": "8bab36665db9f337a364e41ab4ef39ab4e12e528bc0077aee0911f3f57464f64",
+      "fee": "0.0021997"
+    }
+  ],
+  "checks": {
+    "new_words_only": "a second browser profile that was given only the new words found the vault and its 1 XLM, and sent that 1 XLM",
+    "old_words": "a third profile with the old words says that the vault answers to other words"
+  }
+}

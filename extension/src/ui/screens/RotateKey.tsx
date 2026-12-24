@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { call, type RotationEnd, type RotationPreview, type RotationResult } from '../../lib/messages';
-import { AddressText, Button, Card, CopyButton, ErrorNote, Field, inputClass, Modal, ShieldBadge, short, TxLink, WarnNote } from '../components';
+import { Button, Card, CopyButton, ErrorNote, Field, inputClass, Modal, ShieldBadge, short, TxLink, WarnNote } from '../components';
 import { ShowPhrase, VerifyPhrase } from './Onboarding';
 
 type Step = 'password' | 'intro' | 'show' | 'verify' | 'review' | 'done';
@@ -232,10 +232,10 @@ function RotationDone({ result, explorer, onDone }: { result: RotationResult; ex
         </p>
       ) : (
         <Card className="flex flex-col gap-2 p-4">
-          <span className="text-[13px] font-semibold">Write this address next to your new words</span>
-          <AddressText value={result.vault} />
-          <CopyButton text={result.vault} label="Copy vault address" />
-          <p className="text-[12px] text-mute">The vault could not be recorded in the vault directory. To restore on another computer: enter the new words, then add this address under "Already have a vault?".</p>
+          <span className="text-[13px] font-semibold">Keep STEQ in this browser for now</span>
+          <p className="text-[12.5px] text-soft">
+            The vault could not be recorded in the vault directory yet, so your new words alone do not find it on another computer. STEQ tries again by itself while it is open. A note stays on the home screen until it is done.
+          </p>
         </Card>
       )}
       <p className="text-[12.5px] text-soft">
@@ -299,45 +299,5 @@ export function RotationEnded({ end, explorer, onClose }: { end: RotationEnd; ex
         <Button onClick={seen}>OK</Button>
       </div>
     </Modal>
-  );
-}
-
-/** Restore helper: point these words at a vault whose key was changed to them. */
-export function AdoptVault({ onDone }: { onDone: () => void }) {
-  const [open, setOpen] = useState(false);
-  const [address, setAddress] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  if (!open)
-    return (
-      <button type="button" className="self-start text-[12.5px] text-accent hover:underline" onClick={() => setOpen(true)}>
-        Vault not found? Add it by address
-      </button>
-    );
-  return (
-    <Card className="flex flex-col gap-3 p-5">
-      <span className="font-semibold">Add your vault by address</span>
-      <p className="text-[12.5px] text-soft">STEQ checks on chain that the vault is controlled by these words before using it.</p>
-      <input aria-label="Vault address" className={`${inputClass} font-mono text-[12.5px]`} placeholder="C..." spellCheck={false} value={address} onChange={(e) => setAddress(e.target.value.trim())} />
-      <ErrorNote error={error} />
-      <Button
-        busy={busy}
-        disabled={!address}
-        onClick={async () => {
-          setBusy(true);
-          setError(null);
-          try {
-            await call({ type: 'adoptVault', address });
-            onDone();
-          } catch (e) {
-            setError((e as Error).message);
-          } finally {
-            setBusy(false);
-          }
-        }}
-      >
-        Use this vault
-      </Button>
-    </Card>
   );
 }

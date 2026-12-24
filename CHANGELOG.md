@@ -17,9 +17,22 @@ How the wallet protects keys and signatures, with the day each part landed. Deta
 - **18 Dec, session hardening:** auto-lock counts only what the user does, revealed recovery words sit behind the password, start blurred and hide by themselves after 60 seconds or when focus leaves, only the active account's seed is opened and kept encrypted in session memory under a non-exportable key, and seeds are overwritten on lock.
 - **19 Dec, launchpad safety:** launchpad actions are signed only when the authorization tree matches the review exactly, fee redirects are refused to accounts that cannot receive the asset, tickers of real assets are reserved and token info can never be changed after launch.
 
+## 24 December: extension 0.5.34 and a new vault directory
+
+The way from new words to a vault, after a key change, now rests on the new key alone.
+
+- **The key signs for its own entry.** The vault directory leads from the new words to the vault. It used to take an entry on the vault's own authorization. Now it asks for an ML-DSA-87 signature by the key the entry is filed under, over the network, the directory and the vault's address, with a signing context of its own (`steq-directory/v1`), and verifies it on chain.
+- **Only the directory contract is new** (mainnet `CBCRH5YM…6LPD`, testnet `CBVPWLEC…YVPF`). The vault, factory, NFT, marketplace and launchpad contracts are the same, byte for byte, and no vault changes its address.
+- **A missing entry is written by itself.** If the directory does not list the open vault, STEQ records it (about 0.03 XLM from the courier) and tries again later when that did not work. Vaults whose key was changed with an older version are recorded this way too: open 0.5.34 once in the browser where the vault works.
+- **"Add it by address" is gone.** STEQ never asks for a vault address any more. When no vault is found, the restore screen says what to do.
+- **STEQ says when the words alone do not find the vault yet**, on the last screen of a key change and on the home screen, and asks to keep it in this browser until then.
+- **No second, empty vault by mistake.** Before a vault is created, STEQ asks the directory again and stops when it gets no answer. Before, a node that did not answer counted as an empty list.
+- Tested with small test vaults on mainnet (Chrome and `npm run smoke:rotate`) and on testnet, also with the update from 0.5.33. The transactions are in the README; those of the first directory moved to its archive section.
+- 1 new contract test (81 in total) and 2 new JavaScript tests (222 in total).
+
 ## 24 December: repository
 
-Nothing changed in the extension; the version stays 0.5.33.
+Nothing changed in the extension (0.5.33).
 
 - **Type check.** The TypeScript types are checked with `npm run typecheck`, on every push too: in the extension, and in everything it calls in the shared code (`core/`). That code stays plain JavaScript, with a type file next to each module and a check that the two still fit.
 - **ESLint** runs on every push as well. Its first run found no bug, only leftovers such as unused imports; they are gone. After all of this the built extension is the same, byte for byte.

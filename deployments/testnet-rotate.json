@@ -1,21 +1,21 @@
 {
   "network": "testnet",
   "factory": "CBUSH3J3KWDZ3ZT54C2X3OC2T5BPK7VLN7SKGQOTLE3W2I76VJW6Z4CP",
-  "courier": "GDX5U3WKCK3SPTUMC3XFBIXRDUBBPIYVVXJX6DLGN5W36TLON4ML3W23",
-  "at": "2026-12-18T16:34:07.455Z",
+  "courier": "GDGXGPMAUVCAOAJXRAMXPX4TN2RBSTYE5MP6UM5MMFM2SBEPTTITSBQV",
+  "at": "2026-12-24T19:32:15.144Z",
   "tx": {
-    "deploy_vault": "cb9b98c36036481ec2ed3bb7488176c0cddb6a1d4aba06ae9461aa1ac2c34810",
-    "deposit": "a9c5a290b580e1eba240dd79fd1ed95c7e25b72b5282a567fa50b60247738383",
-    "rotate_key": "a94cba14aa4c37a4fa36fdccd2a0b57c61d7443cd2014c8e9092651c9b3fbfe4",
-    "transfer_new_key": "222f8a9ef734413b5e740d61e86ef4ffe7fc5007740e9dcf5829b2417fba285e",
-    "directory_register": "943e453b63c38a32b849c9d275f3e54380512308d60ef41afc4abce3a02952b6"
+    "deploy_vault": "cc70c4acee630b9f4ba1f2358ba7ccfbf896d9641fbe86b3a84ff24eb2ab1aa1",
+    "deposit": "e71e5efb914fcb1c3bf359de19250ddb8d16d80aa589109dcad205b576a7015d",
+    "rotate_key": "858c68ac71355bbdb694f139565b3b9437917af69635f7169c5afa0dd449ffd7",
+    "transfer_new_key": "7dc726e31cfb035af042c330d1fb585c941744ff29b3082fc1d66d4749f675d0",
+    "directory_register": "75d73bc150c68adc27683b919d746a73cb1ae3907ff78cb72e7ff7a7e072b9b7"
   },
   "checks": {
-    "key_before": "public_key() starts 28627c519a22e4f5…, key A is 28627c519a22e4f5…",
-    "key_after": "public_key() is now key B (423f32f885a85594…); same vault address, balance still 20 XLM",
+    "key_before": "public_key() starts 0cfc6725956e4d8a…, key A is 0cfc6725956e4d8a…",
+    "key_after": "public_key() is now key B (8834f54510250a28…); same vault address, balance still 20 XLM",
     "old_key_refused": "refused: HostError: Error(Auth, InvalidAction)",
-    "directory": "lookup by key B returns CCX65IQGF65UYMX4FQ3ZIGD43URTPOVJZ3KQ7ULLOIHXG4SQADHIXC73; lookup by the old key A returns nothing"
+    "directory": "lookup by key B returns CBIBCHE53UJ6OEBEVXTRKD5UT6D3BDRQ6FLVL5XX7NY6HCR6RMWVSOXP; lookup by the old key A returns nothing"
   },
-  "vault": "CCX65IQGF65UYMX4FQ3ZIGD43URTPOVJZ3KQ7ULLOIHXG4SQADHIXC73",
-  "directory": "CAPYMB2MLMCOHPZ6HJDJTIXP7D3XS6GBY67WN4UUWFVG3FRHO7AKGPLN"
+  "vault": "CBIBCHE53UJ6OEBEVXTRKD5UT6D3BDRQ6FLVL5XX7NY6HCR6RMWVSOXP",
+  "directory": "CBVPWLECC4GCSV3LIK7IESYCPD4KNIU4X6GA3AL7JKLBNG7QDCTNYVPF"
 }

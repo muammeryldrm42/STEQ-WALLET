@@ -1,5 +1,4 @@
 import { useEffect, useState } from 'react';
-import { AdoptVault } from './RotateKey';
 import { call, type AccountSummary, type NetworkName, type Overview } from '../../lib/messages';
 import { AddressText, amountText, Button, Card, CopyButton, ErrorNote, inputClass, Qr, ShieldBadge, WarnNote } from '../components';
 import { OtherCouriers } from './OtherCouriers';
@@ -59,6 +58,29 @@ function FundFromAccount({ accountId, needs, onDone }: { accountId: string; need
         Send {amount || 0} XLM to this courier
       </Button>
     </form>
+  );
+}
+
+/** For words a vault was changed to, while it is not in the vault directory. STEQ never takes a vault address from anyone. */
+function VaultMissing({ onAgain }: { onAgain: () => void }) {
+  const [open, setOpen] = useState(false);
+  if (!open)
+    return (
+      <button type="button" className="self-start text-[12.5px] text-accent hover:underline" onClick={() => setOpen(true)}>
+        Changed your vault key, and the vault is missing?
+      </button>
+    );
+  return (
+    <Card className="flex flex-col gap-3 p-5">
+      <span className="font-semibold">Do not create a new vault yet</span>
+      <p className="text-[12.5px] leading-relaxed text-soft">
+        These words find a vault whose key was changed to them once it is in the vault directory. Open STEQ in the browser where you changed the key and leave it open for a few minutes: it records the vault by itself. Then look again here.
+      </p>
+      <p className="text-[12.5px] leading-relaxed text-soft">STEQ never asks for a vault address. If somebody sends you one, it is a trap.</p>
+      <Button variant="secondary" onClick={onAgain}>
+        Look again
+      </Button>
+    </Card>
   );
 }
 
@@ -144,7 +166,7 @@ export function Setup({ overview, network, accountId, onChanged }: { overview: O
         </Button>
       </Card>
       <ErrorNote error={error} />
-      <AdoptVault onDone={onChanged} />
+      <VaultMissing onAgain={onChanged} />
     </div>
   );
 }

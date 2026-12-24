@@ -1,22 +1,22 @@
 {
   "network": "mainnet",
   "factory": "CC6L5TTRBTRTW3MZ4UDE7HSGZSIER7GWZJMGMWKXUWKFGTOZOYQFIUSA",
-  "courier": "GDW5XLKAARS4DJA6ZT323ZFWCBOZJP7YF3T7IAOQQRWLJVVCZUPC6SUJ",
-  "at": "2026-12-18T16:43:22.896Z",
+  "courier": "GC5XA5QNKKZ5NTGNCDGKQD46HV2NXRYLIBWP6XBAX3L5MQDLRUBA6FJO",
+  "at": "2026-12-24T20:01:57.558Z",
   "tx": {
-    "deploy_vault": "fa565ea71e06f5e286db99edcc731dc855d01dfe22de442a21874c33d5821019",
-    "deposit": "dc9be5585896bb348d85e2ad8d6fbac2850e3fb1aa81338f5522cd9a92c5ad47",
-    "rotate_key": "ff7dbb7947c62c17c0c7bae20bee0e8099ad4674778851028a291f942273a77d",
-    "transfer_new_key": "5f81cf88aaaed894dd4d529741b85afcab9301f4adb1b3ae1d9b38733e19b958",
-    "directory_register": "b321465473187668dac2c9e69c527779fda27a4af80e6cba6e86c5ccb78e2325",
-    "empty_vault": "8fdcc2ee588b3e8157cfd7e4f9693de711b0e23c630d9d7918de35bf95562eb6"
+    "deploy_vault": "4e030694d853418d6c7396d650de6e1d2ad150bbd6036e63293a5d1942cf3e05",
+    "deposit": "32b3922df8d9276aad0b273a4003c1c310f366a12fc08e9b55d1cc15a5130759",
+    "rotate_key": "a0ea30879acda33fe3e3fd7837062b0b6fae5ce9a993ae844709be96c29230a3",
+    "transfer_new_key": "fea9c632fb784f1006a9c69db14f633ca80091b305a285c932d2b46d2f904fb4",
+    "directory_register": "9e5947e1c485a514646eccacf9163bb41bf1e0cdb29ffd0b3aecbb09c332f706",
+    "empty_vault": "bdabfde7043ff1e7d840da45d0f83db96ec0d0be7f76782b80598c942b9fbd43"
   },
   "checks": {
-    "key_before": "public_key() starts a90f3bc579b239cc…, key A is a90f3bc579b239cc…",
-    "key_after": "public_key() is now key B (5ee39b5e7decb4cf…); same vault address, balance still 0.5 XLM",
+    "key_before": "public_key() starts 1fa99bcacb85ec27…, key A is 1fa99bcacb85ec27…",
+    "key_after": "public_key() is now key B (96b2f8a67612cc89…); same vault address, balance still 0.5 XLM",
     "old_key_refused": "refused: HostError: Error(Auth, InvalidAction)",
-    "directory": "lookup by key B returns CB5UTQPDXVP6TJ6T6LHTVMFV7KLGZXRERYRJOJYWOIS3Q7ZGQPHYJK3O; lookup by the old key A returns nothing"
+    "directory": "lookup by key B returns CCNFCMEMSFQGWTA6D7ZE3KEQI25TR7DSKFRLICTWC5DHM4HIRKWHEXKK; lookup by the old key A returns nothing"
   },
-  "vault": "CB5UTQPDXVP6TJ6T6LHTVMFV7KLGZXRERYRJOJYWOIS3Q7ZGQPHYJK3O",
-  "directory": "CB536RA4DTTGUKZPKZ2OJY4F2X3YPEKFMMPAPGEVL7XIBZIB7GEGTDBQ"
+  "vault": "CCNFCMEMSFQGWTA6D7ZE3KEQI25TR7DSKFRLICTWC5DHM4HIRKWHEXKK",
+  "directory": "CBCRH5YMHPQVH3J4VYZY7BVNDQWHWRMB6XBPH27X45U6XYU57NRU6LPD"
 }

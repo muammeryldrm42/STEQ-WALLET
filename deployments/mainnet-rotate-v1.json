@@ -1,0 +1,22 @@
+{
+  "network": "mainnet",
+  "factory": "CC6L5TTRBTRTW3MZ4UDE7HSGZSIER7GWZJMGMWKXUWKFGTOZOYQFIUSA",
+  "courier": "GDW5XLKAARS4DJA6ZT323ZFWCBOZJP7YF3T7IAOQQRWLJVVCZUPC6SUJ",
+  "at": "2026-12-18T16:43:22.896Z",
+  "tx": {
+    "deploy_vault": "fa565ea71e06f5e286db99edcc731dc855d01dfe22de442a21874c33d5821019",
+    "deposit": "dc9be5585896bb348d85e2ad8d6fbac2850e3fb1aa81338f5522cd9a92c5ad47",
+    "rotate_key": "ff7dbb7947c62c17c0c7bae20bee0e8099ad4674778851028a291f942273a77d",
+    "transfer_new_key": "5f81cf88aaaed894dd4d529741b85afcab9301f4adb1b3ae1d9b38733e19b958",
+    "directory_register": "b321465473187668dac2c9e69c527779fda27a4af80e6cba6e86c5ccb78e2325",
+    "empty_vault": "8fdcc2ee588b3e8157cfd7e4f9693de711b0e23c630d9d7918de35bf95562eb6"
+  },
+  "checks": {
+    "key_before": "public_key() starts a90f3bc579b239cc…, key A is a90f3bc579b239cc…",
+    "key_after": "public_key() is now key B (5ee39b5e7decb4cf…); same vault address, balance still 0.5 XLM",
+    "old_key_refused": "refused: HostError: Error(Auth, InvalidAction)",
+    "directory": "lookup by key B returns CB5UTQPDXVP6TJ6T6LHTVMFV7KLGZXRERYRJOJYWOIS3Q7ZGQPHYJK3O; lookup by the old key A returns nothing"
+  },
+  "vault": "CB5UTQPDXVP6TJ6T6LHTVMFV7KLGZXRERYRJOJYWOIS3Q7ZGQPHYJK3O",
+  "directory": "CB536RA4DTTGUKZPKZ2OJY4F2X3YPEKFMMPAPGEVL7XIBZIB7GEGTDBQ"
+}

@@ -1,0 +1,11 @@
+{
+  "network": "testnet",
+  "at": "2026-12-18T16:33:23.905Z",
+  "wasm_hash": "bfe43d2f97d9497f7f907cb6548dd0ca56d3788e9db1eb377568877887489577",
+  "vault_wasm": "7a025b2a2f548bd295f11eebbfa146abe23affd530c7957f50cc74798b97a58a",
+  "tx": {
+    "upload": "f08e71098c199af5bd53007a53f5f4746f568a440e69d2bb1ce6c6ff5d093fae",
+    "create": "3a825028c476952e77d15f4a7c1cb535e00cc8fefa1f4094333e83a1f8da0933"
+  },
+  "contract": "CAPYMB2MLMCOHPZ6HJDJTIXP7D3XS6GBY67WN4UUWFVG3FRHO7AKGPLN"
+}

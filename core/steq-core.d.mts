@@ -28,6 +28,7 @@ export interface ExpectedCall {
 export type AuthPreimage = xdr.HashIdPreimageSorobanAuthorization | xdr.HashIdPreimageSorobanAuthorizationWithAddress;
 
 export declare const SIGNING_CONTEXT: Uint8Array;
+export declare const DIRECTORY_CONTEXT: Uint8Array;
 export declare const PUBLIC_KEY_BYTES: number;
 export declare const SIGNATURE_BYTES: number;
 export declare const SIGNATURE_TTL_LEDGERS: number;
@@ -44,6 +45,8 @@ export declare function describeInvocation(invocation: xdr.SorobanAuthorizedInvo
 export declare function matchesExpectedCalls(actual: Decoded[], expected: ExpectedCall[]): boolean;
 
 /** SEP-53: text or bytes. */
+export declare function directoryMessage(networkPassphrase: string, directory: string, vault: string): Uint8Array;
+export declare function signDirectoryEntry(networkPassphrase: string, directory: string, vault: string, secretKey: Uint8Array): Uint8Array;
 export declare function signVaultMessage(message: string | Uint8Array, secretKey: Uint8Array): Uint8Array;
 export declare function verifyVaultMessage(message: string | Uint8Array, signature: Uint8Array, publicKey: Uint8Array): boolean;
 export declare function signVaultPreimage(preimage: xdr.HashIdPreimage, secretKey: Uint8Array, networkPassphrase: string, vaultAddress: string): Uint8Array;

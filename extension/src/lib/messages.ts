@@ -96,6 +96,8 @@ export interface Overview {
   onItsWay: string[];
   /** a change of vault key that is not finished yet */
   changingKey: boolean;
+  /** the vault is not in the vault directory yet, so its words alone do not find it */
+  unrecorded: boolean;
   /** how the last key change ended, until it was shown */
   rotated: RotationEnd | null;
 }
@@ -611,7 +613,6 @@ export type Request =
   | { type: 'rotationPreview'; id: string }
   | { type: 'rotationConfirm'; id: string; password: string; acceptFee?: string }
   | { type: 'rotationSeen' }
-  | { type: 'adoptVault'; address: string }
   | { type: 'importWallet'; mnemonic: string; password: string; restored?: boolean }
   | { type: 'unlock'; password: string }
   | { type: 'lock' }

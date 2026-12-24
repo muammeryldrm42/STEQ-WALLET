@@ -23,9 +23,8 @@ import { deriveVaultKeys } from '../core/steq-core.mjs';
 import { freshSmokeSeed } from './smoke-seed.mjs';
 import {
   DIRECTORY,
-  directoryRegisterCall,
+  registerVault,
   findVaultsByKey,
-  prepareDappCall,
   deployVault,
   depositToVault,
   formatUnits,
@@ -98,8 +97,7 @@ async function main() {
 
   if (DIRECTORY[network]) {
     console.log('The vault registers itself in the directory (key B signs)...');
-    const reg = await prepareDappCall(server, cfg, { courierPub: courier.publicKey(), vault, func: directoryRegisterCall(cfg, vault) });
-    log('directory_register', (await sendPreparedVaultTx(server, cfg, { courier, vault, mlDsaSecret: keyB.secretKey, ...reg })).hash);
+    log('directory_register', (await registerVault(server, cfg, { courier, vault, mlDsaSecret: keyB.secretKey })).hash);
     const found = await findVaultsByKey(server, cfg, keyB.publicKey);
     if (!found.vaults.includes(vault)) throw new Error(`directory lookup by key B did not return the vault: ${JSON.stringify(found.vaults)}`);
     const none = await findVaultsByKey(server, cfg, keyA.publicKey);

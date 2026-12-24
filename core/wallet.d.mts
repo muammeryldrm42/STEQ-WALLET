@@ -273,7 +273,7 @@ export declare function vaultKeyHash(publicKey: Uint8Array): Uint8Array;
 /** `restore`: the entry was archived, this simulation brings it back. */
 export declare function findVaultsByKey(server: Server, cfg: NetworkConfig, publicKey: Uint8Array): Promise<{ vaults: Contract[]; restore: rpc.Api.SimulateTransactionRestoreResponse | null }>;
 export declare function restoreDirectoryEntry(server: Server, cfg: NetworkConfig, courier: Keypair, sim: rpc.Api.SimulateTransactionRestoreResponse): Promise<TxDone>;
-export declare function directoryRegisterCall(cfg: Pick<NetworkConfig, 'name'>, vault: Contract): xdr.HostFunction | null;
+export declare function registerVault(server: Server, cfg: NetworkConfig, entry: { courier: Keypair; vault: Contract; mlDsaSecret: Uint8Array; maxFee?: bigint; onSend?: OnSend }): Promise<TxDone>;
 
 // ---------- the launchpad ----------
 

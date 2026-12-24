@@ -10,6 +10,8 @@ import { xdr, Address, StrKey, authorizeEntry, scValToNative } from '@stellar/st
 
 /** Domain separation context. Must match SIGNING_CONTEXT in the vault contract. */
 export const SIGNING_CONTEXT = utf8ToBytes('steq/v1');
+/** The context of a vault directory entry. Must match REGISTER_CONTEXT in contracts/directory. */
+export const DIRECTORY_CONTEXT = utf8ToBytes('steq-directory/v1');
 /** ML-DSA-87 sizes (FIPS 204). */
 export const PUBLIC_KEY_BYTES = 2592;
 export const SIGNATURE_BYTES = 4627;
@@ -149,6 +151,21 @@ export function signVaultMessage(message, secretKey) {
   buf.set(SEP53_PREFIX, 0);
   buf.set(bytes, SEP53_PREFIX.length);
   return ml_dsa87.sign(sha256(buf), secretKey, { context: SIGNING_CONTEXT });
+}
+
+/**
+ * What a key signs to be listed with `vault` in the vault directory:
+ * sha256(network id || directory || vault), both addresses as XDR. Worked out here
+ * rather than asked from a node, so nobody else decides what the key signs.
+ */
+export function directoryMessage(networkPassphrase, directory, vault) {
+  const part = (address) => new Uint8Array(Address.fromString(address).toScVal().toXdr());
+  return sha256(new Uint8Array([...sha256(utf8ToBytes(networkPassphrase)), ...part(directory), ...part(vault)]));
+}
+
+/** The signature a vault directory entry needs from the key it is filed under. */
+export function signDirectoryEntry(networkPassphrase, directory, vault, secretKey) {
+  return ml_dsa87.sign(directoryMessage(networkPassphrase, directory, vault), secretKey, { context: DIRECTORY_CONTEXT });
 }
 
 /**

@@ -17,6 +17,13 @@ How the wallet protects keys and signatures, with the day each part landed. Deta
 - **18 Dec, session hardening:** auto-lock counts only what the user does, revealed recovery words sit behind the password, start blurred and hide by themselves after 60 seconds or when focus leaves, only the active account's seed is opened and kept encrypted in session memory under a non-exportable key, and seeds are overwritten on lock.
 - **19 Dec, launchpad safety:** launchpad actions are signed only when the authorization tree matches the review exactly, fee redirects are refused to accounts that cannot receive the asset, tickers of real assets are reserved and token info can never be changed after launch.
 
+## 25 December: extension 0.5.36
+
+- **A vault key change takes spending permissions back.** A permission given with the old key still worked after the change: tokens could leave the vault without the new words. Now the review lists the open ones, and right after the change STEQ takes them back, signed with the new key. It looks again after the change, so one given at the last moment is found too. If the browser is closed in the middle, it goes on at the next start.
+- **What stays open is named** on the last screen: a permission that could not be taken back, or that the network did not answer everything. Settings → Spending permissions is the place to look then.
+- **Unlisted tokens say so** in the list of permissions, with their contract, so that a stranger's "USDC" does not look like the real one.
+- Tried in Chrome on testnet (five permissions at once, one given after the review, a take-back that fails, nodes that do not answer, a browser closed in the middle, eight permissions of which seven on an unknown contract) and on mainnet with a small test wallet.
+
 ## 25 December: extension 0.5.35
 
 - **Rotating the courier asks first.** One click on **Settings → Courier → Rotate courier** used to do it. Now STEQ says what will change (a new address, about 1.1 XLM that stays on the old account, the vault stays the same) and asks for the wallet password. The background worker checks the password, so a request that skips the screen is refused too.

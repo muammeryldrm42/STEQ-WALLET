@@ -1,0 +1,96 @@
+{
+  "network": "mainnet",
+  "about": "The extension in Chrome with small test wallets.",
+  "runs": [
+    {
+      "extension": "0.5.35",
+      "what": "Rotating the courier asks for the wallet password first.",
+      "transactions": [
+        {
+          "ledger": 66171551,
+          "at": "2026-12-24T21:53:07Z",
+          "fee": "0.00001",
+          "summary": "Courier rotated, moved 4.4993276 XLM",
+          "hash": "003f3aca606a558be92a00916101bf458fcb6dcb776ddf9d175805fd9dd836b1"
+        }
+      ]
+    },
+    {
+      "extension": "0.5.36",
+      "what": "Spending permissions given with the old key are taken back with the new one right after a vault key change.",
+      "vault": "CB7CICD2REBCSZDERXPL7N2TOV447XHQLBQ3Y3QJGL2JT7XYAKJKW7UP",
+      "transactions": [
+        {
+          "ledger": 66172136,
+          "at": "2026-12-24T22:41:52Z",
+          "fee": "0.0006624",
+          "summary": "Moved 0.5 XLM from courier to vault",
+          "hash": "a0684e30916e09d30c506a05f31f9ad0902aae0593b4600eb9dbfbd5a4d23dc4"
+        },
+        {
+          "ledger": 66172139,
+          "at": "2026-12-24T22:42:07Z",
+          "fee": "0.0027283",
+          "summary": "Permission given with the old key: up to 0.05 XLM",
+          "hash": "0979c5b4813536e2f65e7a81667d54806c363102bd23a735f60b18f40adeb6ff"
+        },
+        {
+          "ledger": 66172141,
+          "at": "2026-12-24T22:42:17Z",
+          "fee": "0.0027427",
+          "summary": "Permission given with the old key: up to 3 SSLX, a token STEQ does not list",
+          "hash": "d67925bc70a3f3ec63c2c7284f72f163944894a1ff581329b659989a39b95c16"
+        },
+        {
+          "ledger": 66172146,
+          "at": "2026-12-24T22:42:42Z",
+          "fee": "0.0038054",
+          "summary": "Vault key changed to new words (same vault address)",
+          "hash": "3fdefe9d4ca031d61ad69366c390f94ab14b2544c38b4dfe9221a583c43d411b"
+        },
+        {
+          "ledger": 66172147,
+          "at": "2026-12-24T22:42:47Z",
+          "fee": "0.0310794",
+          "summary": "Vault recorded in the vault directory under the new key",
+          "hash": "a4a549b92827bfda591fb23311c4849b0fba66871cb3510fae8c1d20ac260cad"
+        },
+        {
+          "ledger": 66172148,
+          "at": "2026-12-24T22:42:52Z",
+          "fee": "0.0020072",
+          "summary": "Took back a spending permission from GAZ7ECFUHISII5C32BJBVXZF2YVIRDKKCJRPZ6O65ZRUVQIEAX7QA35C",
+          "hash": "91d74b871d2bee8c67a5375e724807992e04b9e40ca93f9f35007d5357820b7d"
+        },
+        {
+          "ledger": 66172149,
+          "at": "2026-12-24T22:42:57Z",
+          "fee": "0.0020217",
+          "summary": "Took back a spending permission from GBVFOOOECIWYYBT6UNNCFAOWKYIA6REA6PMNV4AAC5K4ECI46J7Z2C2K",
+          "hash": "375291b13bad17e837eb6bb4b69d1e9ed906028b267dd8c50d8ad17ed4e8d72b"
+        },
+        {
+          "ledger": 66172151,
+          "at": "2026-12-24T22:43:07Z",
+          "fee": "0.00001",
+          "summary": "Moved 3.4549429 XLM from the old courier to the new one",
+          "hash": "6832911bd5eb38cc56ab96957e57b75c6ecb7f322c8e1484d4225655295c7993"
+        },
+        {
+          "ledger": 66172152,
+          "at": "2026-12-24T22:43:12Z",
+          "fee": "0.00001",
+          "summary": "Closed the old courier, its last 1.09999 XLM moved to the new one",
+          "hash": "5837f786f24ea1215b3238f5cee1b5876a2fb4a7dd6594c9c6a0dcec0755dd93"
+        },
+        {
+          "ledger": 66172157,
+          "at": "2026-12-24T22:43:37Z",
+          "fee": "0.0021997",
+          "summary": "Sent 0.5 XLM to GC5XA5QNKKZ5NTGNCDGKQD46HV2NXRYLIBWP6XBAX3L5MQDLRUBA6FJO",
+          "hash": "222ad4da410c80fdab0ef851b7e9b83cf832fcb91f4e8bffaeaeb48693c7e244"
+        }
+      ]
+    }
+  ]
+}

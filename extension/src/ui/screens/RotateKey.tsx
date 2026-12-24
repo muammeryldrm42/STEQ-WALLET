@@ -4,6 +4,8 @@ import { Button, Card, CopyButton, ErrorNote, Field, inputClass, Modal, ShieldBa
 import { ShowPhrase, VerifyPhrase } from './Onboarding';
 
 type Step = 'password' | 'intro' | 'show' | 'verify' | 'review' | 'done';
+/** Spending permissions listed by name; a stranger can make up any number of them. */
+const MOST_SHOWN = 8;
 
 /**
  * Moves the vault to a new ML-DSA-87 key from new words. The vault keeps its
@@ -116,7 +118,7 @@ export function RotateKey({ explorer, onBack, onClose, onDone }: { explorer: str
               <span className="font-semibold">What stays the same</span>
               <span className="text-soft">The vault address, its balances, its NFTs and its marketplace listings. Nothing has to be moved.</span>
               <span className="mt-2 font-semibold">What changes</span>
-              <span className="text-soft">The key that controls the vault (a new ML-DSA-87 key from 24 new words), and the courier: its XLM moves to a courier from the new words.</span>
+              <span className="text-soft">The key that controls the vault (a new ML-DSA-87 key from 24 new words), and the courier: its XLM moves to a courier from the new words. Spending permissions you gave are taken back.</span>
             </Card>
             <WarnNote>Only the new words will control this vault. The old words stop working for it, so keep the new paper safe.</WarnNote>
             <Button onClick={() => setStep('show')}>Create new words</Button>
@@ -190,12 +192,32 @@ export function RotateKey({ explorer, onBack, onClose, onDone }: { explorer: str
                 </code>
               ))}
             </div>
+            {preview.permissions.length > 0 && (
+              <div className="flex flex-col gap-2 rounded-xl border border-line p-3 text-[12.5px] leading-relaxed text-soft">
+                <span className="text-[13px] font-semibold text-ink">Spending permissions</span>
+                <p>
+                  A permission still works after a key change: whoever holds it can take tokens without your words. STEQ takes {preview.permissions.length === 1 ? 'this one' : 'these'} back right after the change, signed with the new key.
+                </p>
+                <ul className="flex flex-col divide-y divide-line rounded-lg border border-line">
+                  {preview.permissions.slice(0, MOST_SHOWN).map((p) => (
+                    <li key={p.id} className="flex flex-col px-2.5 py-1.5">
+                      <span className="font-medium wrap-anywhere text-ink">{p.what}</span>
+                      <span className="text-[11.5px] text-mute">
+                        by <span className="font-mono">{short(p.spender)}</span> · {p.ends} left
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                {preview.permissions.length > MOST_SHOWN && <p>And {preview.permissions.length - MOST_SHOWN} more.</p>}
+              </div>
+            )}
+            {!preview.permissionsChecked && <WarnNote>The network did not answer everything about the spending permissions of your vault. STEQ asks again right after the change, and the last screen says what it found.</WarnNote>}
             {preview.warnings.map((w, i) => (
               <WarnNote key={i}>{w}</WarnNote>
             ))}
             {busy ? (
               <p role="status" className="rounded-xl border border-line px-3 py-2.5 text-[13px] leading-relaxed text-soft">
-                This can take one to two minutes: the change itself, its entry in the vault directory, then everything on the old courier. You can close this window, STEQ finishes it by itself.
+                This can take one to two minutes: the change itself, its entry in the vault directory, {preview.permissions.length > 0 && 'the spending permissions, '}then everything on the old courier. You can close this window, STEQ finishes it by itself.
               </p>
             ) : (
               <Field label="Wallet password">
@@ -218,6 +240,7 @@ export function RotateKey({ explorer, onBack, onClose, onDone }: { explorer: str
 /** What a finished key change means for the two papers. */
 function RotationDone({ result, explorer, onDone }: { result: RotationResult; explorer: string; onDone: () => void }) {
   const money = result.money ?? [];
+  const perms = result.permissions;
   const clear = !result.keep.length && !money.length && !result.unsure.length && !result.leftover;
   useEffect(() => {
     void call({ type: 'rotationSeen' });
@@ -241,6 +264,14 @@ function RotationDone({ result, explorer, onDone }: { result: RotationResult; ex
       <p className="text-[12.5px] text-soft">
         {result.movedXlm !== '0' ? `${result.movedXlm} XLM moved to your new courier.` : 'Nothing moved from the old courier.'} The old words no longer control this vault.
       </p>
+      {perms && perms.gone > 0 && <p className="text-[12.5px] text-good">{perms.gone === 1 ? 'One spending permission was' : `${perms.gone} spending permissions were`} taken back.</p>}
+      {perms && perms.open.length > 0 && (
+        <WarnNote>
+          Still open: {perms.open.slice(0, MOST_SHOWN).join(', ')}
+          {perms.open.length > MOST_SHOWN && ` and ${perms.open.length - MOST_SHOWN} more`}. Whoever holds {perms.open.length === 1 ? 'this permission' : 'these permissions'} can use it without your words, so take {perms.open.length === 1 ? 'it' : 'them'} back in Settings, Spending permissions.
+        </WarnNote>
+      )}
+      {perms && !perms.checked && <WarnNote>The network did not answer everything about spending permissions. One you gave before the change still works, so look at Settings, Spending permissions in a few minutes.</WarnNote>}
       {result.keep.length > 0 && (
         <WarnNote>
           Do not throw the old words away: they still control {result.keep.join(', ')}. If someone may have seen them, change {result.keep.length === 1 ? 'that key' : 'those keys'} next, or move everything out.

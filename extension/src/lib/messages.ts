@@ -544,6 +544,10 @@ export interface RotationPreview {
   calls: string[];
   feeXlm: string;
   warnings: string[];
+  /** spending permissions that outlive the key; STEQ takes them back right after the change */
+  permissions: SpendingPermission[];
+  /** false when the network did not answer everything about them */
+  permissionsChecked: boolean;
 }
 export interface RotationResult {
   network: NetworkName;
@@ -562,6 +566,11 @@ export interface RotationResult {
   unsure: NetworkName[];
   /** the vault was recorded in the vault directory under the new key */
   registered: boolean;
+  /**
+   * Spending permissions given with the old key (missing in results from before 0.5.36): how many were taken back, which
+   * ones are still open (in words), and whether the network answered everything about them.
+   */
+  permissions?: { gone: number; open: string[]; checked: boolean };
 }
 /** A key change that is over: `done` is null when it did not go through. */
 export interface RotationEnd {

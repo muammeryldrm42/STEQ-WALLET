@@ -2083,14 +2083,16 @@ async function finishRotation(r: Rotating): Promise<RotationResult> {
     /* the key change is done; keepRecorded tries again while STEQ is open */
   }
   if (registered) directoryLooks.set(directoryKey(network, vault, nk.publicKey), { found: true, tries: 0, next: 0 });
-  // 2. point this account, and the accounts made from now on, at the new words
+  // 2. what the old key allowed others to take
+  const permissions = await takeBackPermissions(network, accountId, courier, vault, nk.secretKey);
+  // 3. point this account, and the accounts made from now on, at the new words
   await changeMeta((now) => ({
     ...accountPatch(now, accountId, () => ({ seedId: r.seedId, index: 0, courierIndex: { testnet: 0, mainnet: 0 }, vault: { testnet: null, mainnet: null, [network]: vault } })),
     ...(mainSeedOf(now) === r.oldSeedId && { mainSeed: r.seedId }),
   }));
   keyLooks.clear();
   pending.clear();
-  // 3. the couriers came from the old words: the one in use, and those the wallet rotated away from before. All of them
+  // 4. the couriers came from the old words: the one in use, and those the wallet rotated away from before. All of them
   // are emptied into the vault and the new courier and then closed. The one with the most XLM goes first: it opens the
   // new courier, which the others are closed into.
   await Promise.race([courierSearch, new Promise((done) => setTimeout(done, 90_000))]);
@@ -2133,6 +2135,7 @@ async function finishRotation(r: Rotating): Promise<RotationResult> {
     oldCourier: courier.publicKey(),
     leftover,
     registered,
+    permissions,
     keep,
     money: [...stuck, ...money],
     unsure: [...new Set([...missed, ...unsure])],
@@ -2568,6 +2571,84 @@ async function openPermissionsOf(network: NetworkName, vault: string): Promise<{
   // a contract that does not answer is shown as it was given: better one too many than one too few
   return { list, left: left.map((x, i) => x ?? BigInt(list[i].amount ?? 1)), latest, complete: upToDate };
 }
+
+/**
+ * The same in words. `known` says whether STEQ knows the contract: a listed or launchpad token, one the user added, or
+ * a collection of its own or added. Anyone can publish a contract that claims to hold a permission.
+ */
+async function permissionsInWords(network: NetworkName, vault: string): Promise<{ open: (SpendingPermission & { known: boolean; kept: KeptPermission })[]; latest: number; complete: boolean }> {
+  const { server, cfg } = await net(network);
+  const { list, left, latest, complete } = await openPermissionsOf(network, vault);
+  const meta = await getMeta();
+  const assets = w.knownAssets(cfg);
+  const open: (SpendingPermission & { known: boolean; kept: KeptPermission })[] = [];
+  for (const [i, p] of list.entries()) {
+    if (left[i] <= 0n) continue;
+    const listed = assets.find((a) => a.sac === p.contract);
+    const other = p.kind !== 'token' || listed ? null : ((await otherToken(meta, network, vault, p.contract)) ?? (await describeToken(network, server, cfg, p.contract).catch(() => null)));
+    const token = p.kind !== 'token' ? null : (listed ?? other);
+    const what =
+      p.kind === 'nftAll'
+        ? `every NFT you hold in ${short(p.contract)}`
+        : p.kind === 'nft'
+          ? `NFT #${p.tokenId} of ${short(p.contract)}`
+          : left[i] >= 10n ** 24n
+            ? `all of your ${token?.code ?? `tokens of ${short(p.contract)}`} (no limit)`
+            : token
+              ? `up to ${fmt(left[i], token.decimals)} ${token.code}${listed || other?.launch ? '' : ` (${short(p.contract)}, a token STEQ does not list)`}`
+              : `up to ${left[i]} units of the token ${short(p.contract)}`;
+    const added = p.kind === 'token' ? meta.otherTokens?.[network]?.map((t) => t.contract) : meta.nftCollections[network];
+    const known = Boolean(listed || other?.launch || added?.includes(p.contract) || (p.kind !== 'token' && knownCollections(network).has(p.contract)));
+    open.push({ id: [p.kind, p.contract, p.tokenId ?? '', p.spender].join('|'), what, code: listed?.code ?? null, spender: p.spender, site: p.origin ?? null, ends: untilText(p.until, latest), known, kept: p });
+  }
+  return { open, latest, complete };
+}
+
+/** What `p` gives, or null when it fails or takes longer than `ms`. */
+const within = <T,>(p: Promise<T>, ms: number): Promise<T | null> => Promise.race([p.catch(() => null), new Promise<null>((done) => setTimeout(() => done(null), ms))]);
+
+/** More than anyone gives by hand: each take-back is a transaction of about five seconds. */
+const MOST_TAKEN_BACK = 20;
+/** Of these, the most on contracts STEQ does not know, and what the courier pays for one. It usually costs 0.002 XLM. */
+const MOST_STRANGERS = 5;
+const STRANGER_FEE_CAP = 500_000n;
+
+/**
+ * A spending permission outlives the key it was given with, so after a key change its holder could still take tokens
+ * from the vault. This takes them back with the new key, which nobody who has the old words can undo. What cannot be
+ * taken back is named. Anyone can publish contracts that claim to hold a permission, so the ones STEQ knows come first,
+ * and of the others only a few are answered, for little money.
+ */
+async function takeBackPermissions(network: NetworkName, me: string, courier: Keypair, vault: string, newSecret: Uint8Array): Promise<NonNullable<RotationResult['permissions']>> {
+  const { server, cfg } = await net(network);
+  // The last thing the old key did may be a permission: look at the ledgers up to now, not at those of a node that is behind.
+  const now = await within(server.getLatestLedger(), 15_000);
+  let seen: Awaited<ReturnType<typeof permissionsInWords>> | null = null;
+  for (let i = 0; i < 5; i++) {
+    seen = await within(permissionsInWords(network, vault), 60_000);
+    if (!seen || !now || seen.latest >= Number(now.sequence)) break;
+    await new Promise((done) => setTimeout(done, 2_000));
+  }
+  const known = seen?.open.filter((p) => p.known) ?? [];
+  const strangers = seen?.open.filter((p) => !p.known) ?? [];
+  const open: string[] = [];
+  let gone = 0;
+  for (const [i, p] of [...known, ...strangers].entries()) {
+    try {
+      if (i >= MOST_TAKEN_BACK || i >= known.length + MOST_STRANGERS) throw new Error('too many for one key change');
+      const { func, expected } = revokeCall(vault, p.kept, Number((await server.getLatestLedger()).sequence));
+      const prep = await w.prepareDappCall(server, cfg, { courierPub: courier.publicKey(), vault, func });
+      if (!matchesExpectedCalls(prep.calls, [expected])) throw new Error('the contract asks for more than taking the permission back');
+      const { hash } = await w.sendPreparedVaultTx(server, cfg, { courier, vault, mlDsaSecret: newSecret, hostFnXdr: prep.hostFnXdr, authXdr: prep.authXdr, maxFee: p.known || network !== 'mainnet' ? undefined : STRANGER_FEE_CAP });
+      gone++;
+      await pushHistory(network, me, { at: Date.now(), kind: 'send', hash, summary: `Took back a spending permission from ${p.spender}`, ok: true });
+    } catch {
+      open.push(`${p.what} for ${short(p.spender)}`);
+    }
+  }
+  return { gone, open, checked: Boolean(seen?.complete && now) };
+}
+
 /** One plain sentence per spending permission in the request (revoked ones are not a risk and are left out). */
 function permissionWarnings(calls: Decoded[], assets: { code: string; sac: string; decimals: number }[], latest: number): string[] {
   return findApprovals(calls)
@@ -2793,6 +2874,7 @@ async function handle(req: Request): Promise<unknown> {
       const phrase = generateMnemonic();
       rotations.set(id, { phrase, network, accountId: meta.activeAccount, createdAt: Date.now() });
       courierSearch = searchCouriers(network).catch(() => undefined);
+      void openPermissionsOf(network, vault).catch(() => undefined); // a week of events: the review finds most of it done
       return { id, phrase };
     }
 
@@ -2856,8 +2938,11 @@ async function handle(req: Request): Promise<unknown> {
           `Your courier also holds ${unlisted.map((a) => `${a.amount} ${a.code}`).join(', ')}, which STEQ does not list and cannot move. It stays on the old courier, which only the old words control: move it out with another Stellar wallet before you throw the old words away.`,
         );
       }
+      const seen = await within(permissionsInWords(r.network, vault), 25_000);
       const assets = w.knownAssets(cfg);
       return {
+        permissions: (seen?.open ?? []).map(({ kept: _kept, known: _known, ...p }): SpendingPermission => p),
+        permissionsChecked: Boolean(seen?.complete),
         network: r.network,
         vault,
         oldCourier: courier.publicKey(),
@@ -3926,26 +4011,8 @@ async function handle(req: Request): Promise<unknown> {
       const vault = await vaultAddress(network);
       const { server, cfg } = await net(network);
       if (!(await vaultLive(network, server, cfg, vault))) return { permissions: [], complete: true };
-      const { list, left, latest, complete } = await openPermissionsOf(network, vault);
-      const assets = w.knownAssets(cfg);
-      const permissions: SpendingPermission[] = [];
-      for (const [i, p] of list.entries()) {
-        if (left[i] <= 0n) continue;
-        const known = assets.find((a) => a.sac === p.contract);
-        const token = p.kind !== 'token' ? null : (known ?? (await otherToken(await getMeta(), network, vault, p.contract)) ?? (await describeToken(network, server, cfg, p.contract).catch(() => null)));
-        const what =
-          p.kind === 'nftAll'
-            ? `every NFT you hold in ${short(p.contract)}`
-            : p.kind === 'nft'
-              ? `NFT #${p.tokenId} of ${short(p.contract)}`
-              : left[i] >= 10n ** 24n
-                ? `all of your ${token?.code ?? `tokens of ${short(p.contract)}`} (no limit)`
-                : token
-                  ? `up to ${fmt(left[i], token.decimals)} ${token.code}`
-                  : `up to ${left[i]} units of the token ${short(p.contract)}`;
-        permissions.push({ id: [p.kind, p.contract, p.tokenId ?? '', p.spender].join('|'), what, code: known?.code ?? null, spender: p.spender, site: p.origin ?? null, ends: untilText(p.until, latest) });
-      }
-      return { permissions, complete };
+      const { open, complete } = await permissionsInWords(network, vault);
+      return { permissions: open.map(({ kept: _kept, known: _known, ...p }): SpendingPermission => p), complete };
     }
 
     case 'prepareRevoke': {

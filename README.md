@@ -16,7 +16,7 @@
 
 ## 💡 Why
 
-Every classic Stellar account is controlled by an Ed25519 key. A large enough quantum computer breaks Ed25519, and every account that has ever signed a transaction has its public key on chain already. STEQ moves the money behind a lattice-based signature instead, today, with no protocol change.
+Every classic Stellar account is controlled by an Ed25519 key. A large enough quantum computer breaks Ed25519, and on Stellar the `G...` address itself is the public key, so every classic account is exposed from the day it is created, even if it has never signed anything. STEQ moves the money behind a lattice-based signature instead, today, with no protocol change.
 
 The signature is **ML-DSA-87**, the largest of the three sizes NIST standardized (security category 5).
 
@@ -25,7 +25,7 @@ The signature is **ML-DSA-87**, the largest of the three sizes NIST standardized
 
 ### 🛡️ Why ML-DSA-87
 
-ML-DSA comes in three sizes. STEQ uses the largest, **ML-DSA-87**: NIST security category 5, the same target as AES-256, while ML-DSA-65 is category 3. A wallet key guards money for years and its public key sits on chain the whole time, so we take the strongest parameter set Protocol 30 offers. The price is size, not speed: a 2,592-byte public key and a 4,627-byte signature (against 1,952 and 3,309 for ML-DSA-65). On mainnet that made a vault transfer cost 0.0021 XLM instead of 0.0018 (see [What post-quantum costs](#-what-post-quantum-costs)).
+ML-DSA comes in three sizes. STEQ uses the largest, **ML-DSA-87**: NIST security category 5, the same target as AES-256, while ML-DSA-65 is category 3. A wallet key guards money for years and its public key sits on chain the whole time, so we take the strongest parameter set Protocol 30 offers. The price is size and more work per check: a 2,592-byte public key and a 4,627-byte signature (against 1,952 and 3,309 for ML-DSA-65), and about 1.5 times the CPU instructions ([5.03 million](https://stellar.expert/explorer/testnet/tx/2c0c12356cebac3c2847b856d3a3009e47f28703ab93cd705b48cc9476b4b4b4) against [3.37 million](https://stellar.expert/explorer/testnet/tx/91e27fb8e7844a81b5492b12f1befa775e258bc674814640fccb62e54fb7efdb) for the same transfer on testnet). On mainnet that made a vault transfer cost 0.0021 XLM instead of 0.0018 (see [What post-quantum costs](#-what-post-quantum-costs)).
 
 </details>
 
@@ -818,12 +818,13 @@ What this means:
 
 **To use it:** install STEQ from the **[Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn)**. The store version is the same as this repository (0.5.33) and works on testnet and mainnet.
 
-**To build and check it** (Node.js 22.12+; Rust 1.97 and Stellar CLI 30.0.1 only for the contracts):
+**To build and check it** (Node.js 22.13+; Rust 1.97 and Stellar CLI 30.0.1 only for the contracts):
 
 ```bash
 npm ci
 npm run ext:build      # then load extension/dist at chrome://extensions
-npm run typecheck      # the extension's TypeScript types
+npm run typecheck      # the TypeScript types
+npm run lint           # ESLint
 npm test               # 220 JavaScript tests
 npm run e2e:testnet    # the whole flow on testnet with fresh keys, no secrets needed
 stellar contract build && cargo test    # 80 contract tests
@@ -834,7 +835,7 @@ Short guide for agents and reviewers: [AGENTS.md](AGENTS.md).
 <details>
 <summary><b>📖 FULL DETAILS</b>: first steps in the wallet, more command line runs, the contracts, your own deployment</summary>
 
-Requirements: Node.js 22.12+ and Chrome 116+. Rust is only needed to rebuild the contracts.
+Requirements: Node.js 22.13+ and Chrome 116+. Rust is only needed to rebuild the contracts.
 
 Short version for agents and reviewers: [AGENTS.md](AGENTS.md).
 
@@ -874,7 +875,7 @@ stellar contract build
 cargo test
 ```
 
-The committed `wasm/` files are byte-identical to a fresh build: CI rebuilds them on every push and fails if the hashes differ. The same workflow runs the 80 contract tests, the 220 JavaScript tests, a check of the extension's TypeScript types, a check that the ML-DSA-87 test vectors regenerate unchanged, the extension and site builds, and `npm audit`.
+The committed `wasm/` files are byte-identical to a fresh build: CI rebuilds them on every push and fails if the hashes differ. The same workflow runs the 80 contract tests, the 220 JavaScript tests, a check of the TypeScript types, the linter, a check that the ML-DSA-87 test vectors regenerate unchanged, the extension and site builds, and `npm audit`.
 
 ### 📦 Deploy your own
 
@@ -969,7 +970,7 @@ On Vercel: import the repository, set **Root Directory** to `site`, keep the Nex
 
 ## ✅ Tests
 
-**220 JavaScript tests** and **80 contract tests** run on every push. The same workflow checks the extension's TypeScript types, that the contracts in `wasm/` are byte-identical to a fresh build, and that the ML-DSA-87 test vectors come out unchanged. End-to-end scripts run the whole protocol on testnet, and the mainnet runs are recorded in `deployments/`.
+**220 JavaScript tests** and **80 contract tests** run on every push. The same workflow checks the TypeScript types (the extension's, and its calls into the shared code), runs ESLint, and makes sure that the contracts in `wasm/` are byte-identical to a fresh build and that the ML-DSA-87 test vectors come out unchanged. End-to-end scripts run the whole protocol on testnet, and the mainnet runs are recorded in `deployments/`.
 
 <details>
 <summary><b>📖 FULL DETAILS</b>: what each suite covers</summary>
@@ -996,7 +997,7 @@ contracts/directory    vault directory: finds a vault from its key after a key c
 contracts/launchpad    token launchpad and STEQ DEX: bonding curves, graduation, locked liquidity, open LP, dev fees
 contracts/launch-token SEP-41 launch token: fixed supply, no admin, no mint
 contracts/test-oracle  stand-in for the Reflector oracle on testnet
-core/               keys, encryption, signing and wallet operations shared by scripts and the extension
+core/               keys, encryption, signing and wallet operations shared by scripts and the extension, with their types
 extension/          Chrome extension (Manifest V3, React, Tailwind)
 scripts/            deploy, end-to-end tests (protocol, dApp), mainnet smoke tests, test-vector generator
 store/              Chrome Web Store listing text, permission justifications and images

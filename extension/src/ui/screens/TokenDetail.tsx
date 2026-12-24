@@ -70,6 +70,7 @@ export function TokenDetail({
     return () => {
       live = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the rest follows from the asset and the network
   }, [asset.code, range, network]);
 
   useEffect(() => {

@@ -11,7 +11,6 @@
 //
 // Results go to deployments/mainnet-nft-smoke.json.
 import 'dotenv/config';
-import { randomBytes } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { Address, Keypair, nativeToScVal } from '@stellar/stellar-sdk';
 import { freshSmokeSeed } from './smoke-seed.mjs';

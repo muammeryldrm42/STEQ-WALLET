@@ -297,7 +297,6 @@ export default function Demo() {
         </button>
         {minted && (
           <div className="flex items-center gap-4 rounded-xl border border-black/10 p-3">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={minted.image} alt={minted.name} width={112} height={112} className="rounded-lg" />
             <div className="flex flex-col gap-1 text-[14px]">
               <span className="font-semibold">{minted.name}</span>

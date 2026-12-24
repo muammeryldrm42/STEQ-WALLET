@@ -785,6 +785,7 @@ function TokenPage({ token, data, explorer, onBack, onChanged }: { token: string
     );
   useEffect(() => {
     void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `load` depends on nothing but the token
   }, [token]);
   if (error) return <ErrorNote error={error} />;
   if (!detail)

@@ -19,7 +19,6 @@ const MAINNET_TXS = [
 const short = (s: string, a = 8, b = 6) => `${s.slice(0, a)}…${s.slice(-b)}`;
 
 function Logo({ size = 28 }: { size?: number }) {
-  // eslint-disable-next-line @next/next/no-img-element
   return <img src="/logo.svg" width={size} height={size} alt="" />;
 }
 
@@ -136,7 +135,6 @@ function SectionHead({ eyebrow, title, children }: { eyebrow: string; title: Rea
 
 function Shot({ src, alt, className = '' }: { src: string; alt: string; className?: string }) {
   return (
-    // eslint-disable-next-line @next/next/no-img-element
     <img src={src} alt={alt} loading="lazy" className={`rounded-[22px] border border-black/10 shadow-[0_30px_80px_-30px_rgba(7,9,12,0.55)] ${className}`} />
   );
 }
@@ -144,7 +142,7 @@ function Shot({ src, alt, className = '' }: { src: string; alt: string; classNam
 function Why() {
   const items = [
     ['Ed25519 is not quantum-safe', 'Every classic Stellar account is an Ed25519 key. A large enough quantum computer running Shor’s algorithm can recover it from the public key.'],
-    ['Public keys are already on chain', 'Any account that has ever signed a transaction has exposed its public key. Funds sitting there today are the target of tomorrow.'],
+    ['Public keys are already on chain', 'On Stellar a G... address is the public key itself, so every classic account is exposed from the day it is created. Funds sitting there today are the target of tomorrow.'],
     ['STEQ moves funds behind a lattice', 'ML-DSA-87 (NIST FIPS 204) is a lattice-based signature built to resist quantum attacks. Stellar verifies it on chain since Protocol 30.'],
   ];
   return (

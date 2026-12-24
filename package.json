@@ -5,7 +5,7 @@
   "type": "module",
   "description": "STEQ: a post-quantum Stellar wallet. Funds live in a Soroban smart account that only accepts ML-DSA-87 signatures.",
   "engines": {
-    "node": ">=22.12"
+    "node": ">=22.13"
   },
   "scripts": {
     "vectors": "node scripts/gen-vectors.mjs",
@@ -26,7 +26,8 @@
     "ext:dev": "vite build --config extension/vite.bg.config.ts && vite build --config extension/vite.config.ts --watch",
     "ext:build": "vite build --config extension/vite.config.ts && vite build --config extension/vite.bg.config.ts && vite build --config extension/vite.dapp.config.ts --mode content && vite build --config extension/vite.dapp.config.ts --mode inpage",
     "test": "vitest run",
-    "typecheck": "tsc -p extension",
+    "typecheck": "tsc -p extension && node scripts/check-core-types.mjs",
+    "lint": "eslint .",
     "deploy:marketplace": "node scripts/deploy-marketplace.mjs",
     "e2e:market": "node scripts/e2e-market.mjs",
     "smoke:market": "node scripts/e2e-market.mjs mainnet",
@@ -56,14 +57,19 @@
     "axios": "1.23.0"
   },
   "devDependencies": {
+    "@eslint/js": "10.0.1",
     "@tailwindcss/vite": "4.3.5",
     "@types/chrome": "0.3.10",
     "@types/qrcode": "1.5.6",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",
     "@vitejs/plugin-react": "6.3.1",
+    "eslint": "10.17.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.15.1",
     "tailwindcss": "4.3.5",
     "typescript": "5.9.3",
+    "typescript-eslint": "8.77.0",
     "vite": "8.4.3",
     "vitest": "5.1.2"
   }

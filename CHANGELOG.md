@@ -21,11 +21,13 @@ How the wallet protects keys and signatures, with the day each part landed. Deta
 
 Nothing changed in the extension; the version stays 0.5.33.
 
-- **Type check.** The extension's TypeScript types are checked with `npm run typecheck`, on every push too. The first run pointed at one spot in the launchpad chart that lacked a type. With it added, the built extension is the same, byte for byte.
+- **Type check.** The TypeScript types are checked with `npm run typecheck`, on every push too: in the extension, and in everything it calls in the shared code (`core/`). That code stays plain JavaScript, with a type file next to each module and a check that the two still fit.
+- **ESLint** runs on every push as well. Its first run found no bug, only leftovers such as unused imports; they are gone. After all of this the built extension is the same, byte for byte.
 - **A shorter README.** Every section starts with its main points, and the long text opens with a click. Nothing was removed.
 - **Exact swap costs.** About 0.04 XLM for the first swap into a token, usually 0.003 to 0.006 XLM for later ones.
 - **axios 1.23.0**, for a new security notice about older versions. It comes with the Stellar SDK and is used by the command line scripts; none of it is in the extension. `npm audit` finds nothing in the main package.
 - **GitHub checks** use the current versions (v7) of GitHub's own helper actions: checkout, setup-node and upload-artifact. The checks themselves are the same.
+- **Two corrections in the texts.** On Stellar the address itself is the public key, so a classic account is exposed from the day it is created, not only once it has signed something. And ML-DSA-87 costs about 1.5 times the CPU instructions of ML-DSA-65, not only more bytes.
 - A new demo video with DeFi, payments to exchanges and spending permissions.
 
 ## 23 December: extension 0.5.33

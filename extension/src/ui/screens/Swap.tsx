@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { call, type AssetBalance, type LaunchData, type LaunchPool, type MarketPreview, type SwapPreview } from '../../lib/messages';
-import { amountText, Button, ErrorNote, Field, inputClass, Modal, ShieldBadge, TxLink, WarnNote } from '../components';
+import { Button, ErrorNote, Field, inputClass, Modal, ShieldBadge, TxLink, WarnNote } from '../components';
 import { assetItem, fromUnits, type Item, LP, lpItem, lpKey, PercentChoice, TokenPicker, toUnits, Worth } from './TokenPicker';
 
 const EMPTY = 'No token matches. Only tokens with a working route on Soroswap, Aquarius, SushiSwap v3 or Curve, and STEQ launchpad tokens, are listed.';

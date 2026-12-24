@@ -14,7 +14,6 @@
 // Results go to deployments/<network>-smoke.json.
 import 'dotenv/config';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { randomBytes } from 'node:crypto';
 import { Keypair, Operation, xdr } from '@stellar/stellar-sdk';
 import { freshSmokeSeed } from './smoke-seed.mjs';
 import { connect, newTx, sendAndWait } from '../core/network.mjs';

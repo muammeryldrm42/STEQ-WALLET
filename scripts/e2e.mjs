@@ -11,7 +11,7 @@
 import 'dotenv/config';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
-import { Keypair, Operation, Asset, Address, nativeToScVal, scValToNative, xdr } from '@stellar/stellar-sdk';
+import { Keypair, Operation, Asset, Address, nativeToScVal, scValToNative } from '@stellar/stellar-sdk';
 import { connect, newTx, friendbot } from '../core/network.mjs';
 import { deriveVaultKeys, signVaultEntries, SIGNATURE_TTL_LEDGERS, describeInvocation } from '../core/steq-core.mjs';
 import { courierSubmit, knownAssets, quoteSwap, prepareVaultSwap, sendPreparedVaultTx, tokenBalance } from '../core/wallet.mjs';

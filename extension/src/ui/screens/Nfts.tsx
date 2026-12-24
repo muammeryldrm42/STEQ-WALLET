@@ -51,7 +51,7 @@ export function useMeta(uri: string | null) {
   const [meta, setMeta] = useState<Meta | null | undefined>(undefined);
   useEffect(() => {
     let live = true;
-    loadMeta(uri).then((m) => live && setMeta(m));
+    void loadMeta(uri).then((m) => live && setMeta(m));
     return () => {
       live = false;
     };
@@ -163,6 +163,7 @@ export function Nfts({ explorer, network }: { explorer: string; network: string 
     return () => {
       live = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `load` always asks for the network in use
   }, [network]);
 
   if (error) return <ErrorNote error={error} />;

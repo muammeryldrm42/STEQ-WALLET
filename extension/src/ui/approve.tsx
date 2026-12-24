@@ -33,6 +33,7 @@ function Approve({ id }: { id: string }) {
   }
   useEffect(() => {
     void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the window opens
   }, []);
 
   async function decide(approve: boolean) {

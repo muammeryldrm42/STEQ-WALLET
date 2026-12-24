@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { call, type DefiAction, type DefiData, type DefiDay, type DefiPool, type DefiPosition, type MarketPreview } from '../../lib/messages';
 import { matchingAmounts, mostAmounts } from '../../../../core/pool-math.mjs';
 import { matchingInRange, mostInRange, rangeAmounts, type Range } from '../../../../core/range-math.mjs';
@@ -554,8 +554,8 @@ function LiquidityCard({ pool, day, explorer, onDone, onSwap }: { pool: DefiPool
   const takes = pool.curve ? rangeAmounts(1, pool.curve.sqrt, ticks).map((x) => x > 0) : [true, true];
   const most = pool.curve ? mostInRange(pool.curve, ticks, balances) : mostAmounts({ reserves }, balances);
   // a chosen percentage stays that percentage when the range changes; the scarcer token decides, so all of it is really all of it
-  const scarce = takes[0] && most[0] === balances[0] ? 0 : 1;
-  const entry = percent === null ? typed : { token: scarce as 0 | 1, amount: fromUnits((most[scarce] * BigInt(percent)) / 100n, t[scarce].decimals) };
+  const scarce: 0 | 1 = takes[0] && most[0] === balances[0] ? 0 : 1;
+  const entry = percent === null ? typed : { token: scarce, amount: fromUnits((most[scarce] * BigInt(percent)) / 100n, t[scarce].decimals) };
   const lead: 0 | 1 = takes[entry.token] ? entry.token : entry.token === 0 ? 1 : 0;
   const typedAmount = lead === entry.token ? entry.amount : '';
   const typedUnits = toUnits(typedAmount, t[lead].decimals);

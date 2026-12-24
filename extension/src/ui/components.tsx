@@ -195,7 +195,7 @@ export function CopySeed({ phrase, children }: { phrase: string; children?: Reac
 export function Qr({ value, size = 168 }: { value: string; size?: number }) {
   const [svg, setSvg] = useState('');
   useEffect(() => {
-    QRCode.toString(value, { type: 'svg', margin: 1, color: { dark: '#0A0C0F', light: '#FFFFFF' } }).then(setSvg);
+    void QRCode.toString(value, { type: 'svg', margin: 1, color: { dark: '#0A0C0F', light: '#FFFFFF' } }).then(setSvg);
   }, [value]);
   return (
     <div

@@ -125,6 +125,7 @@ export function LaunchChart({ points, quoteUsd, code, supply }: { points: Point[
       c.remove();
       chart.current = null;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the candles change with the trades and the interval, `unit` with usd and code
   }, [candles, prefs.mode, upColor, usd, code]);
 
   if (points.length < 2) return <div className="flex h-[300px] items-center justify-center text-[13px] text-mute">No trades yet: the chart starts with the first trade.</div>;

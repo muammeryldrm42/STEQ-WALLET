@@ -16,7 +16,6 @@
 // Results go to deployments/mainnet-migrate-smoke.json.
 import 'dotenv/config';
 import { readFileSync, writeFileSync } from 'node:fs';
-import { randomBytes } from 'node:crypto';
 import { Keypair, Operation, Asset } from '@stellar/stellar-sdk';
 import { freshSmokeSeed } from './smoke-seed.mjs';
 import { connect } from '../core/network.mjs';

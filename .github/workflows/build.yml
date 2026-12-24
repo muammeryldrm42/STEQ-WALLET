@@ -56,8 +56,9 @@ jobs:
         run: |
           npm run vectors
           git diff --exit-code test-vectors contracts/vault/src/test_vectors.rs
-      - name: Check the extension's TypeScript types
+      - name: Check the TypeScript types
         run: npm run typecheck
+      - run: npm run lint
       - run: npm test
       - run: npm run ext:build
       - run: npm audit --omit=dev --audit-level=high

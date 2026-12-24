@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { call, type Request, type SeenPage } from '../lib/messages';
+import { call, type SeenPage } from '../lib/messages';
 import { Button, ErrorNote, Spinner } from './components';
 
 /**
@@ -17,7 +17,7 @@ export function usePage<T>(page: SeenPage, network: string) {
   const load = useCallback(
     (passive = false) => {
       const mine = round.current;
-      return call<T>({ type: page } as Request, { passive }).then(
+      return call<T>({ type: page }, { passive }).then(
         (d) => {
           if (mine !== round.current) return;
           answered.current = true;
@@ -48,6 +48,7 @@ export function usePage<T>(page: SeenPage, network: string) {
     );
     void load();
     return () => {
+      // eslint-disable-next-line react-hooks/exhaustive-deps -- the counter as it is by then: answers still on their way belong to an earlier round
       round.current++;
     };
   }, [page, network, load]);

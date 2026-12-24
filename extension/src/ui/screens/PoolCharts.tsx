@@ -122,7 +122,7 @@ function Plot({ kind, data, color, format, describe, times }: { kind: 'line' | '
     if (!c) return;
     if (kind === 'line') c.series.applyOptions({ lineColor: color, topColor: `${color}55`, bottomColor: `${color}00` });
     if (kind === 'bars') c.series.applyOptions({ color: `${color}b0` });
-    c.series.setData(data as never);
+    c.series.setData(data);
     // another period or size of the pieces: show all of it. A refresh keeps what the user is looking at
     const shape = data.length ? `${data[0].time}:${Number(data[1]?.time ?? 0) - Number(data[0].time)}` : '';
     if (shape !== c.fitted) c.api.timeScale().fitContent();

@@ -635,7 +635,7 @@ export type Request =
   | { type: 'confirmSend'; id: string; acceptFee?: string }
   | { type: 'sweep' }
   | { type: 'addTrustline'; code?: string }
-  | { type: 'rotateCourier' }
+  | { type: 'rotateCourier'; password: string }
   | { type: 'otherCouriers' }
   | { type: 'useCourier'; index: number }
   | { type: 'collectCourier'; index: number }

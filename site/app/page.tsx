@@ -195,7 +195,7 @@ function How() {
               </div>
             </div>
             <p className="text-[15px] leading-relaxed text-white/60">
-              If a quantum computer breaks the courier key, the attacker gets the fee money on it and nothing else. One click rotates to a new courier; the vault address never changes.
+              If a quantum computer breaks the courier key, the attacker gets the fee money on it and nothing else. Rotate to a new courier in Settings; the vault address never changes.
             </p>
           </div>
           <div className="flex justify-center gap-5">

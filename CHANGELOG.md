@@ -17,6 +17,12 @@ How the wallet protects keys and signatures, with the day each part landed. Deta
 - **18 Dec, session hardening:** auto-lock counts only what the user does, revealed recovery words sit behind the password, start blurred and hide by themselves after 60 seconds or when focus leaves, only the active account's seed is opened and kept encrypted in session memory under a non-exportable key, and seeds are overwritten on lock.
 - **19 Dec, launchpad safety:** launchpad actions are signed only when the authorization tree matches the review exactly, fee redirects are refused to accounts that cannot receive the asset, tickers of real assets are reserved and token info can never be changed after launch.
 
+## 25 December: extension 0.5.35
+
+- **Rotating the courier asks first.** One click on **Settings → Courier → Rotate courier** used to do it. Now STEQ says what will change (a new address, about 1.1 XLM that stays on the old account, the vault stays the same) and asks for the wallet password. The background worker checks the password, so a request that skips the screen is refused too.
+- **The new address is on the screen at once** after a rotation. For a few seconds **Copy** could still give the old one.
+- Checked in Chrome on testnet and, with a small test wallet, on mainnet: one click, an empty field, **Cancel** and a wrong password all left the courier as it was.
+
 ## 24 December: extension 0.5.34 and a new vault directory
 
 The way from new words to a vault, after a key change, now rests on the new key alone.

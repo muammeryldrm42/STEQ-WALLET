@@ -80,6 +80,57 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
+/** Asked before the courier is rotated: what changes, what stays behind, and the wallet password, so that a stray click changes nothing. */
+function ConfirmRotate({ onDone, onCancel }: { onDone: (courier: string, note: string) => void; onCancel: () => void }) {
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function rotate() {
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await call<{ courier: string; moved: string; tokens: string[]; left: string[] }>({ type: 'rotateCourier', password });
+      onDone(
+        r.courier,
+        `New courier ${short(r.courier)}, moved ${r.moved} XLM to it${r.tokens.length ? ` and ${r.tokens.join(', ')} to your vault` : ''}.${r.left.length ? ` Could not move ${r.left.join(', ')}: still on the old courier, which your words also open in another Stellar wallet.` : ''} Update the withdrawal address saved at your exchange.`,
+      );
+    } catch (e) {
+      const why = (e as Error).message;
+      setError(why === 'wrong password' ? 'Wrong password. Check it and try again.' : why);
+      setPassword('');
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form
+      className="flex flex-col gap-3 rounded-xl border border-line bg-bg p-4"
+      onSubmit={(e) => {
+        e.preventDefault();
+        void rotate();
+      }}
+    >
+      <h3 className="text-[15px] font-semibold">Rotate the courier?</h3>
+      <ul className="flex list-disc flex-col gap-1.5 pl-4 text-[12.5px] leading-relaxed text-soft">
+        <li>The courier gets a new address. An exchange or a friend who saved the old one needs the new one.</li>
+        <li>About 1.1 XLM stays on the old courier, because Stellar keeps at least 1 XLM on every account. It still belongs to your words, and a later vault key change brings it back.</li>
+        <li>Your vault, its address and your words stay the same.</li>
+      </ul>
+      <Field label="Wallet password">
+        <input type="password" className={inputClass} autoComplete="current-password" autoFocus value={password} onChange={(e) => setPassword(e.target.value)} />
+      </Field>
+      <ErrorNote error={error} />
+      <Button type="submit" busy={busy} disabled={!password}>
+        Rotate courier
+      </Button>
+      <Button type="button" variant="ghost" className="min-h-9 text-[13px]" disabled={busy} onClick={onCancel}>
+        Cancel
+      </Button>
+    </form>
+  );
+}
+
 /** All wallet settings, as a grid of icons like other wallets; each opens its own page. */
 export function Settings({
   state,
@@ -100,10 +151,15 @@ export function Settings({
   const [resetPw, setResetPw] = useState('');
   const [resetWord, setResetWord] = useState('');
   const [autoLock, setAutoLock] = useState(state.autoLockMin);
+  const [askRotate, setAskRotate] = useState(false);
+  // Where a rotation has just led, until the overview knows it too: Copy must not give the old address meanwhile.
+  const [rotated, setRotated] = useState<{ from: string; to: string } | null>(null);
+  const courier = rotated && rotated.from === overview?.courier ? rotated.to : (overview?.courier ?? '');
 
   const go = (p: Page) => {
     setError(null);
     setNote(null);
+    setAskRotate(false);
     setPage(p);
   };
 
@@ -231,36 +287,48 @@ export function Settings({
         <div className="flex flex-col gap-3">
           {messages}
           <div className="flex items-center justify-between gap-2 text-[13px]">
-            <span className="font-mono">{short(overview.courier, 6, 6)}</span>
+            <span className="font-mono">{short(courier, 6, 6)}</span>
             <span className="flex items-center gap-2">
               <span className="text-xs text-mute">#{state.courierIndex}</span>
-              <CopyButton text={overview.courier} />
+              <CopyButton text={courier} />
             </span>
           </div>
           <p className="text-xs leading-relaxed text-mute">The courier pays the network fees for your vault. If its key leaks, only its fee balance is at risk. Rotating moves any tokens and NFTs it holds into your vault and its XLM to the next courier; the vault address stays the same. Money that still reaches an earlier courier shows up on the home screen.</p>
-          <Button
-            variant="secondary"
-            busy={busy === 'rotate'}
-            onClick={() =>
-              run('rotate', async () => {
-                const r = await call<{ courier: string; moved: string; tokens: string[]; left: string[] }>({ type: 'rotateCourier' });
-                return `New courier ${short(r.courier)}, moved ${r.moved} XLM to it${r.tokens.length ? ` and ${r.tokens.join(', ')} to your vault` : ''}.${r.left.length ? ` Could not move ${r.left.join(', ')}: still on the old courier, which your words also open in another Stellar wallet.` : ''} Update the withdrawal address saved at your exchange.`;
-              })
-            }
-          >
-            Rotate courier
-          </Button>
-          {overview.courierLines.includes('USDC') ? (
-            <p className="text-center text-[13px] text-soft">This courier can receive USDC.</p>
+          {askRotate ? (
+            <ConfirmRotate
+              onCancel={() => setAskRotate(false)}
+              onDone={(to, text) => {
+                setRotated({ from: overview.courier, to });
+                setAskRotate(false);
+                setNote(text);
+                onChanged();
+              }}
+            />
           ) : (
-            <Button
-              variant="ghost"
-              className="min-h-9 text-[13px]"
-              busy={busy === 'trust'}
-              onClick={() => run('trust', async () => (await call({ type: 'addTrustline' }), 'The courier can now receive USDC from exchanges.'))}
-            >
-              Let the courier receive USDC (0.5 XLM reserve)
-            </Button>
+            <>
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setNote(null);
+                  setError(null);
+                  setAskRotate(true);
+                }}
+              >
+                Rotate courier
+              </Button>
+              {overview.courierLines.includes('USDC') ? (
+                <p className="text-center text-[13px] text-soft">This courier can receive USDC.</p>
+              ) : (
+                <Button
+                  variant="ghost"
+                  className="min-h-9 text-[13px]"
+                  busy={busy === 'trust'}
+                  onClick={() => run('trust', async () => (await call({ type: 'addTrustline' }), 'The courier can now receive USDC from exchanges.'))}
+                >
+                  Let the courier receive USDC (0.5 XLM reserve)
+                </Button>
+              )}
+            </>
           )}
         </div>
       )}

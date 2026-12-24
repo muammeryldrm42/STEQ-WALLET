@@ -3388,6 +3388,8 @@ async function handle(req: Request): Promise<unknown> {
     }
 
     case 'rotateCourier': {
+      const { keystore } = await chrome.storage.local.get<Keystores>('keystore');
+      await checkPassword(keystore, req.password); // a stray click changes nothing
       const meta = await getMeta();
       const network = meta.network;
       const acct = activeAccount(meta);

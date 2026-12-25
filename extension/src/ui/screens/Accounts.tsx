@@ -98,7 +98,7 @@ export function Accounts({ onClose, onChanged }: { onClose: () => void; onChange
           <button type="button" onClick={() => go('import')} className="flex items-center justify-between rounded-xl border border-line p-4 text-left hover:border-line2">
             <span className="flex flex-col gap-1">
               <span className="font-semibold">Import a seed phrase</span>
-              <span className="text-xs text-mute">Add another STEQ wallet, or bring in a Freighter (12 or 24 words) wallet.</span>
+              <span className="text-xs text-mute">Add another STEQ wallet, or bring in Freighter (now Varial) or any other Stellar wallet that has 12 or 24 words.</span>
             </span>
             <span aria-hidden="true" className="text-mute">
               ›

@@ -239,7 +239,7 @@ function Swaps() {
 
 function Features() {
   const items = [
-    ['Bring your Freighter wallet', 'Enter its 12 or 24 words: your old G address becomes the courier, and one tap moves its XLM and every token STEQ lists into a quantum-safe vault.'],
+    ['Bring your old wallet', 'Freighter (now Varial) or any other Stellar wallet that gave you 12 or 24 words. Enter them: your old G address becomes the courier, and one tap moves its XLM and every token STEQ lists into a quantum-safe vault.'],
     ['What you see is what you sign', 'The review screen is decoded from the transaction itself, not from the form you filled in.'],
     ['NFT marketplace', 'Buy and sell NFTs from your vault for XLM or USDC. Listings sit in an escrow contract with no fees and no admin.'],
     ['Liquidity from the vault', 'Put two tokens into an Aquarius pool, stable, volatile or concentrated, take them out again and claim fees and rewards. Every pool has price, volume and liquidity charts.'],

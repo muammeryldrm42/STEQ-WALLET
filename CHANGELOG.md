@@ -17,6 +17,12 @@ How the wallet protects keys and signatures, with the day each part landed. Deta
 - **18 Dec, session hardening:** auto-lock counts only what the user does, revealed recovery words sit behind the password, start blurred and hide by themselves after 60 seconds or when focus leaves, only the active account's seed is opened and kept encrypted in session memory under a non-exportable key, and seeds are overwritten on lock.
 - **19 Dec, launchpad safety:** launchpad actions are signed only when the authorization tree matches the review exactly, fee redirects are refused to accounts that cannot receive the asset, tickers of real assets are reserved and token info can never be changed after launch.
 
+## 25 December: extension 0.5.39
+
+- **Token cards on the launchpad use their full width.** Chrome had pushed what is inside them to the left: trades and volume stood in the middle of the card, and the bar to graduation was tiny. A long NFT name now ends in "..." instead of running out of its tile, for the same reason.
+- **Activity shows what a graduating buy really cost.** The buy that reaches the graduation line is cut there and the rest stays in the vault. The review said so, but the line in Activity showed the amount that was typed.
+- **Any Stellar wallet with a seed phrase can come in.** That worked before (12 or 24 words, SEP-0005); now the restore and import screens say so, and call Freighter by its new name too: Varial.
+
 ## 25 December: extension 0.5.38
 
 - **Testnet swaps use Aquarius too.** A quote on testnet now asks Soroswap and Aquarius and takes whichever pays more, as on mainnet. Aquarius has testnet pools for XLM and USDC; the test tokens EURC, XTAR and XRP trade on Soroswap.

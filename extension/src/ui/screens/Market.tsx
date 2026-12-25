@@ -257,7 +257,7 @@ function ListingGrid({ listings, onOpen, empty }: { listings: MarketListing[]; o
   return (
     <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
       {listings.map((l) => (
-        <button key={l.id} type="button" onClick={() => onOpen(l)} className="flex flex-col gap-2 rounded-2xl border border-line bg-card p-2 text-left hover:border-line2" aria-label={`${l.collection} #${l.tokenId}`}>
+        <button key={l.id} type="button" onClick={() => onOpen(l)} className="flex flex-col items-stretch gap-2 rounded-2xl border border-line bg-card p-2 text-left hover:border-line2" aria-label={`${l.collection} #${l.tokenId}`}>
           <TokenArt contract={l.nft} tokenId={l.tokenId} alt={`${l.collection} #${l.tokenId}`} />
           <div className="flex flex-col px-1 pb-1">
             <span className="truncate text-[13px] font-semibold">

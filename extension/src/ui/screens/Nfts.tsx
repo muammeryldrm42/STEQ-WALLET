@@ -69,7 +69,7 @@ export function NftImage({ src, alt }: { src: string | null; alt: string }) {
 function Tile({ col, id, uri, onOpen }: { col: NftCollection; id: number; uri: string | null; onOpen: () => void }) {
   const meta = useMeta(uri);
   return (
-    <button type="button" onClick={onOpen} className="flex flex-col gap-1.5 rounded-xl p-1 text-left hover:bg-card2/60" aria-label={`${col.name} #${id}`}
+    <button type="button" onClick={onOpen} className="flex flex-col items-stretch gap-1.5 rounded-xl p-1 text-left hover:bg-card2/60" aria-label={`${col.name} #${id}`}
       data-collection={col.contract}>
       <NftImage src={resolve(meta?.image)} alt={meta?.name ?? `${col.name} #${id}`} />
       <span className="truncate px-1 text-[12.5px] font-semibold">{meta?.name ?? `${col.name} #${id}`}</span>

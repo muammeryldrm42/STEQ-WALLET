@@ -4490,7 +4490,7 @@ async function handle(req: Request): Promise<unknown> {
           if (raw.graduated) details.push({ label: 'Where', value: `STEQ DEX ${raw.symbol}/${qc} pair (graduated)` });
           check = (calls) => matchesExpectedCalls(calls, expected);
           title = `Buy ${raw.symbol}`;
-          summary = `Bought ${raw.symbol} with ${fmt(units)} ${qc}`;
+          summary = `Bought ${raw.symbol} with ${fmt(used)} ${qc}`;
           details.push(
             { label: 'You pay', value: `${fmt(used)} ${qc}` },
             { label: 'You receive (expected)', value: `${fmt(q)} ${raw.symbol}` },

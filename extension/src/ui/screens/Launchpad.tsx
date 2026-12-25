@@ -493,7 +493,7 @@ export function Launchpad({ explorer, network }: { explorer: string; network: st
 
 function PoolCard({ pool, onOpen }: { pool: LaunchPool; onOpen: () => void }) {
   return (
-    <button type="button" onClick={onOpen} className="flex flex-col gap-3 rounded-2xl border border-line bg-card p-4 text-left transition hover:border-faint">
+    <button type="button" onClick={onOpen} className="flex flex-col items-stretch gap-3 rounded-2xl border border-line bg-card p-4 text-left transition hover:border-faint">
       <div className="flex items-center gap-3">
         <TokenAvatar pool={pool} />
         <div className="flex min-w-0 flex-col">

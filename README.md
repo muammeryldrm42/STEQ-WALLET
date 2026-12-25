@@ -8,7 +8,7 @@
 
 🏆 Built for Stellar Hacks: Full Orbit.
 
-🔐 ML-DSA-87 vault · 🔑 change the vault key without moving funds · 🔁 bring your Freighter wallet · 🔄 swaps on 4 AMMs · 🎨 NFTs with on-chain art · 🛒 NFT marketplace with no fees · 🪙 token launchpad and STEQ DEX · 🌊 liquidity in Aquarius pools · 🔌 SEP-43 dApp connection · 🚀 live on mainnet
+🔐 ML-DSA-87 vault · 🔑 change the vault key without moving funds · 🔁 bring your Freighter (now Varial) or any Stellar wallet with a seed phrase · 🔄 swaps on 4 AMMs · 🎨 NFTs with on-chain art · 🛒 NFT marketplace with no fees · 🪙 token launchpad and STEQ DEX · 🌊 liquidity in Aquarius pools · 🔌 SEP-43 dApp connection · 🚀 live on mainnet
 
 <a href="https://youtu.be/QlAfvT8e6Pg"><img src=".github/demo-video.jpg" width="720" alt="Watch the STEQ Wallet demo video on YouTube (5:31)"></a>
 
@@ -37,7 +37,7 @@ STEQ is a wallet for every day, not only for the day Ed25519 breaks. You send, r
 
 - 🛡️ **You use your wallet every day and want it safe.** The review shows exactly what you sign, read from the transaction itself. STEQ warns you about lookalike addresses and a forgotten exchange memo, checks swap prices against up to three oracles, and lets you take back what a site may still spend. Swaps, Aquarius pools, NFTs and the launchpad run straight from the vault.
 - 💰 **You keep XLM, USDC or EURC for years.** Your key has to hold for all of that time, and Ed25519 already has an end date: NIST's standards deprecate its signature family (EdDSA) after 2030 and no longer allow it after 2035 ([NIST IR 8547](https://csrc.nist.gov/pubs/ir/8547/final), October 2026).
-- 🔁 **You already have a Stellar wallet.** Enter the 12 or 24 words of Freighter (now called Varial), and **Move everything** brings the tokens STEQ lists and the spare XLM into the vault. A send from there costs about 0.002 XLM.
+- 🔁 **You already have a Stellar wallet.** Enter the 12 or 24 words of Freighter (now Varial), or of any other Stellar wallet that has them, and **Move everything** brings the tokens STEQ lists and the spare XLM into the vault. A send from there costs about 0.002 XLM.
 - 💻 **You build on Stellar.** Any contract that calls `require_auth()` works with the vault as it is, and a site connects through SEP-43. The vault contract, the JavaScript signing code and the test vectors are MIT licensed, so you can use them in your own app.
 
 **Not for you yet** if you want to store large amounts (the contracts are not audited), or if you need a phone app or a hardware wallet: STEQ runs in Chrome on a computer.
@@ -143,14 +143,14 @@ Proven on mainnet (see the smoke test table below): 0.5 XLM swapped to USDC and 
 
 </details>
 
-## 🔁 Bring your Freighter wallet
+## 🔁 Bring your Freighter (now Varial) wallet, or any other
 
-Enter the 12 or 24 words of Freighter or any other SEP-0005 wallet. Your old `G...` address becomes the courier, the same words also give you a new ML-DSA-87 vault key, and **Move everything** brings the tokens STEQ lists and the spare XLM into the vault.
+Any Stellar wallet that gave you 12 or 24 words works: Freighter (now Varial) and every other wallet that follows SEP-0005, the standard for them. Enter the words: your old `G...` address becomes the courier, the same words also give you a new ML-DSA-87 vault key, and **Move everything** brings the tokens STEQ lists and the spare XLM into the vault.
 
 <details>
 <summary><b>📖 FULL DETAILS</b>: step by step, what stays on the old address, the mainnet run</summary>
 
-Already on Stellar? You don't need to start over. Enter the 12 or 24 words of Freighter or any other SEP-0005 wallet when you restore, and:
+Already on Stellar? You don't need to start over. Enter the 12 or 24 words of Freighter (now Varial) or any other SEP-0005 wallet when you restore, and:
 
 1. 🔑 **Your old G address becomes the courier.** STEQ derives couriers at the SEP-0005 path `m/44'/148'/0'`, the same one those wallets use, so the same words give the same account (checked against the SEP-0005 test vector in `core/keys.test.mjs`).
 2. 🛡️ **The same words also give you a new ML-DSA-87 vault key**, through a separate HKDF derivation. Nothing quantum-weak is reused for the vault.
@@ -871,7 +871,7 @@ On testnet: [`a94cba14…bfe4`](https://stellar.expert/explorer/testnet/tx/a94cb
 
 ## 🛠 How to run
 
-**To use it:** install STEQ from the **[Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn)**. The store version is the same as this repository (0.5.38) and works on testnet and mainnet.
+**To use it:** install STEQ from the **[Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn)**. The store version is the same as this repository (0.5.39) and works on testnet and mainnet.
 
 **To build and check it** (Node.js 22.13+; Rust 1.97 and Stellar CLI 30.0.1 only for the contracts):
 
@@ -896,7 +896,7 @@ Short version for agents and reviewers: [AGENTS.md](AGENTS.md).
 
 ### 🧩 The wallet (Chrome extension)
 
-The quickest way is the **[Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn)**. The store version is the same as this repository (0.5.38) and works on both testnet and mainnet. To build it from source instead:
+The quickest way is the **[Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn)**. The store version is the same as this repository (0.5.39) and works on both testnet and mainnet. To build it from source instead:
 
 ```bash
 npm ci
@@ -1083,7 +1083,7 @@ Honest list of what exists today and what does not:
 - [x] Curve StableSwap as a fourth swap protocol for stablecoin pairs: pools read from the Curve factory, quoted with `get_dy`, ML-DSA-87 signed USDC ↔ USDT0 swaps from a vault on mainnet (`npm run smoke:curve`). On USDT0/USDC it beats the other venues by a few hundredths of a percent up to about 10,000 USD; larger trades still go to Aquarius.
 - [x] dApp connection (SEP-43 `window.steq`, Stellar Wallets Kit module, approval window, connected sites), tested on testnet from Node (`npm run e2e:dapp`), and in Chrome on testnet and mainnet: transfers and an NFT mint on the `/demo` page, a spending permission and `signAuthEntry` asked for by a script in a web page. Not yet tried against third-party dApps.
 - [x] Address book with lookalike protection.
-- [x] Bring your Freighter wallet: 12 or 24 SEP-0005 words restore with the old G address as courier, and **Move everything** sweeps its spare XLM and the tokens STEQ lists into the vault. Run on mainnet with `npm run smoke:migrate`.
+- [x] Bring your Freighter (now Varial) wallet, or any other Stellar wallet with a seed phrase: 12 or 24 SEP-0005 words restore with the old G address as courier, and **Move everything** sweeps its spare XLM and the tokens STEQ lists into the vault. Run on mainnet with `npm run smoke:migrate`.
 - [x] Token pages with price charts built from on-network trades (Horizon) and an NFT gallery with ML-DSA-87 signed NFT sends, tested on testnet (`npm run e2e:nft`). STEQ Genesis is live on mainnet and was minted from a vault there (`npm run smoke:nft`); no third-party SEP-50 collection on mainnet has been tried yet.
 - [x] Vault key change from Settings, keeping the vault address, with an on-chain vault directory (entries signed by the key itself) so the new words alone find the vault: run on testnet and mainnet (`npm run e2e:rotate`, `npm run smoke:rotate`) and driven in Chrome on both, including a restore from the new words only in another browser profile.
 - [x] NFT marketplace (no fees, escrow, listings read from contract storage) in the full page view, run end to end on testnet and mainnet with two vaults (`npm run e2e:market`, `npm run smoke:market`), driven in Chrome on testnet (buy and list), and run once more with the extension on mainnet (list, new price, cancel, buy). No third-party collection has been traded on it yet.

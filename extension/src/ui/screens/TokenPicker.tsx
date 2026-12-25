@@ -198,7 +198,7 @@ export function UnlistedNote({ assets }: { assets: UnlistedAsset[] }) {
   return (
     <p className="rounded-xl border border-line bg-card px-4 py-3 text-xs leading-relaxed text-mute [overflow-wrap:anywhere]">
       Also on the courier: <b className="font-medium text-soft">{shown.join(', ')}{more > 0 ? ` and ${more} more` : ''}</b>. STEQ does not list {assets.length === 1 ? 'this asset, so it stays' : 'these assets, so they stay'} on
-      the courier address, still yours. To move {assets.length === 1 ? 'it' : 'them'}, open the same words in another Stellar wallet such as Freighter.
+      the courier address, still yours. To move {assets.length === 1 ? 'it' : 'them'}, open the same words in another Stellar wallet such as Freighter (now Varial).
     </p>
   );
 }

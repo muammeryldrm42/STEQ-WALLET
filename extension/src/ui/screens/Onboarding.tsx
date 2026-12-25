@@ -243,7 +243,7 @@ function Restore({ onDone, onBack }: { onDone: () => void; onBack: () => void })
         Your vault address is derived from the phrase, so your funds appear as soon as you restore. If you changed your vault's key to these words, STEQ finds the vault through the on-chain vault directory.
       </StepHeader>
       <p className="text-xs leading-relaxed text-mute">
-        Coming from Freighter or another Stellar wallet? Enter its 12 or 24 words. Your old G address becomes the courier, and one tap moves its XLM and every token STEQ
+        Coming from Freighter (now Varial) or another wallet? Any Stellar wallet that gave you 12 or 24 words (SEP-0005) works: enter them here. Your old G address becomes the courier, and one tap moves its XLM and every token STEQ
         lists into your new quantum-safe vault.
       </p>
       <p className="text-xs leading-relaxed text-mute">Had more than one account? Create them again from the account menu: the same words bring back the same vaults.</p>

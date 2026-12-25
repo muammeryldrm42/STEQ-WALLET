@@ -834,9 +834,10 @@ async function amountOut(server, cfg, path, units) {
   }
 }
 
-// Aquarius AMM router (mainnet). From github.com/soroswap/aggregator public/mainnet.json:
-// its Aquarius adapter's get_protocol_address points at this router.
+// Aquarius AMM router. Mainnet from github.com/soroswap/aggregator public/mainnet.json:
+// its Aquarius adapter's get_protocol_address points at this router. Both are the ones the pools use (aquarius.mjs).
 export const AQUARIUS_ROUTER = {
+  testnet: 'CBCFTQSPDBAIZ6R6PJQKSQWKNKWH2QIV3I4J72SHWBIK3ADRRAM5A6GD',
   mainnet: 'CBQDHNBFBZYE4MKPWBSJOPIYLW4SFSXAXUTSXJN76GNKYVYPCKWC6QUK',
 };
 
@@ -1087,7 +1088,7 @@ export async function quoteSwap(server, cfg, { fromSac, toSac, units, venues = [
     const cv = crv[i];
     if (cv && cv.out > 0n && (!best || cv.out > best.out)) best = { out: cv.out, path, venue: 'curve', curve: cv.curve };
   });
-  if (!best) throw new Error(AQUARIUS_ROUTER[cfg.name] ? 'no liquidity for this pair on Soroswap, Aquarius, SushiSwap or Curve' : 'no liquidity for this pair on Soroswap');
+  if (!best) throw new Error(SUSHI_V3[cfg.name] ? 'no liquidity for this pair on Soroswap, Aquarius, SushiSwap or Curve' : 'no liquidity for this pair on Soroswap or Aquarius');
   const small = units / 1000n > 0n ? units / 1000n : 1n;
   const smallOut =
     best.venue === 'aquarius'

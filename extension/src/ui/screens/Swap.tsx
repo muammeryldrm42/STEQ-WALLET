@@ -461,7 +461,7 @@ export function Swap({
           Get quote
         </Button>
         <p className="text-center text-xs text-mute">
-          {lpPool ? 'Priced by the STEQ launchpad contract.' : `${network === 'mainnet' ? 'Best quote from Soroswap, Aquarius, SushiSwap v3 and Curve.' : 'Quotes from the Soroswap router.'} A quote is valid for 30 seconds.`}
+          {lpPool ? 'Priced by the STEQ launchpad contract.' : `${network === 'mainnet' ? 'Best quote from Soroswap, Aquarius, SushiSwap v3 and Curve.' : 'Best quote from Soroswap and Aquarius.'} A quote is valid for 30 seconds.`}
         </p>
       </form>
     </Modal>

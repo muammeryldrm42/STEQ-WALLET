@@ -3608,7 +3608,7 @@ async function handle(req: Request): Promise<unknown> {
       const { out, impactBps, path, venue, chain, fees, curve } = await w.quoteSwap(server, cfg, { fromSac: from.sac, toSac: to.sac, units });
       const routerAddr =
         venue === 'aquarius'
-          ? (w.AQUARIUS_ROUTER as Record<string, string>)[network]
+          ? w.AQUARIUS_ROUTER[network]
           : venue === 'sushi'
             ? (w.SUSHI_V3 as Record<string, { router: string }>)[network].router
             : venue === 'curve'

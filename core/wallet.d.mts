@@ -188,7 +188,7 @@ export interface SwapQuote extends SwapRoute {
   impactBps: number;
 }
 export declare const SOROSWAP_ROUTER: PerNetwork;
-export declare const AQUARIUS_ROUTER: Partial<PerNetwork>;
+export declare const AQUARIUS_ROUTER: PerNetwork;
 export declare const SUSHI_V3: Partial<PerNetwork<{ router: Contract; factory: Contract }>>;
 export declare const CURVE_STABLESWAP: Partial<PerNetwork<{ factory: Contract }>>;
 export declare function curvePools(server: Server, cfg: NetworkConfig): Promise<{ pool: Contract; coins: Contract[] }[]>;

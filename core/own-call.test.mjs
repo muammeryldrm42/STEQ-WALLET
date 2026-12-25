@@ -65,9 +65,11 @@ it('for a payment or a swap, anything but that very call is not signed', async (
     'the same for another vault': [entry(at(3), ...pay)],
   };
   const swap = (...auth) => prepareVaultSwap(node(auth), cfg, { courierPub: G, vault, fromSac: token, toSac: at(5), units: 5n, minOut: 1n, deadlineSec: 1 });
+  const onAquarius = (...auth) => prepareVaultSwap(node(auth), cfg, { courierPub: G, vault, fromSac: token, toSac: at(5), units: 5n, minOut: 1n, deadlineSec: 1, venue: 'aquarius', chain: [{ tokens: [token, at(5)], pool: '07'.repeat(32), tokenOut: at(5) }] });
   for (const [what, auth] of Object.entries(wrong)) {
     await expect(send(...auth), what).rejects.toThrow('Nothing was signed');
     await expect(swap(...auth), what).rejects.toThrow('Nothing was signed');
+    await expect(onAquarius(...auth), what).rejects.toThrow('Nothing was signed');
   }
 });
 

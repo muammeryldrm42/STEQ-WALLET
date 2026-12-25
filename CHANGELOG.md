@@ -17,6 +17,12 @@ How the wallet protects keys and signatures, with the day each part landed. Deta
 - **18 Dec, session hardening:** auto-lock counts only what the user does, revealed recovery words sit behind the password, start blurred and hide by themselves after 60 seconds or when focus leaves, only the active account's seed is opened and kept encrypted in session memory under a non-exportable key, and seeds are overwritten on lock.
 - **19 Dec, launchpad safety:** launchpad actions are signed only when the authorization tree matches the review exactly, fee redirects are refused to accounts that cannot receive the asset, tickers of real assets are reserved and token info can never be changed after launch.
 
+## 25 December: extension 0.5.38
+
+- **Testnet swaps use Aquarius too.** A quote on testnet now asks Soroswap and Aquarius and takes whichever pays more, as on mainnet. Aquarius has testnet pools for XLM and USDC; the test tokens EURC, XTAR and XRP trade on Soroswap.
+- Tried in Chrome on testnet with a new wallet: 20 XLM to USDC went through Soroswap, 3 USDC back to XLM through Aquarius, and what arrived was what the review said. A node that answered wrongly on an Aquarius swap was refused.
+- Nothing changed on mainnet or in the contracts.
+
 ## 25 December: extension 0.5.37
 
 - **A network node cannot slip anything into a signature.** What the vault's key signs comes back from a node's simulation. For NFTs, the marketplace, the launchpad and pools STEQ already compared it with what it had asked for. Now it does so for everything the wallet does itself, a key change, a send and a swap included: it has to be the very call STEQ built, once. Anything else is refused before the review, and again right before the signature.

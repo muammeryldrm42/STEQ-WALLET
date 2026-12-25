@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { Address, Keypair, Networks, StrKey, nativeToScVal, scValToNative, xdr } from '@stellar/stellar-sdk';
 import * as aq from './aquarius.mjs';
-import { prepareDappCall } from './wallet.mjs';
+import { AQUARIUS_ROUTER, prepareDappCall } from './wallet.mjs';
 
 const cfg = { name: 'testnet', passphrase: Networks.TESTNET };
 const contract = (n) => StrKey.encodeContract(Buffer.alloc(32, n));
@@ -276,6 +276,7 @@ describe('what the vault authorizes', () => {
   });
 
   it('builds the calls the pages describe', () => {
+    for (const n of ['testnet', 'mainnet']) expect(AQUARIUS_ROUTER[n]).toBe(aq.AQUARIUS[n].router); // swaps and pools go to the same router
     const args = (func) => {
       const { contractAddress, functionName, args: list } = func.value;
       return [Address.fromScAddress(contractAddress).toString(), String(functionName), ...list.map(scValToNative)];

@@ -125,7 +125,7 @@ async function main() {
   // 7. swap from the vault through Soroswap, signed with ML-DSA-87
   console.log('Swapping 5 XLM to USDC on Soroswap from the vault (0.5% slippage)...');
   const usdc = knownAssets(cfg).find((a) => a.code === 'USDC');
-  const { out } = await quoteSwap(server, cfg, { fromSac: xlmSac, toSac: usdc.sac, units: XLM(5) });
+  const { out } = await quoteSwap(server, cfg, { fromSac: xlmSac, toSac: usdc.sac, units: XLM(5), venues: ['soroswap'] });
   const minOut = (out * 9950n) / 10000n;
   const swap = await prepareVaultSwap(server, cfg, {
     courierPub: courier.publicKey(),

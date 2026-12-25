@@ -16,7 +16,7 @@ import { randomBytes } from 'node:crypto';
 import { Asset, Keypair, scValToNative } from '@stellar/stellar-sdk';
 import { connect, friendbot } from '../core/network.mjs';
 import { deriveVaultKeys } from '../core/steq-core.mjs';
-import { AQUARIUS_ROUTER, courierTokenTransfer, deployVault, knownAssets, launchBalances, prepareDappCall, prepareVaultSwap, quoteSwap, sendPreparedVaultTx } from '../core/wallet.mjs';
+import { courierTokenTransfer, deployVault, knownAssets, launchBalances, prepareDappCall, prepareVaultSwap, quoteSwap, sendPreparedVaultTx } from '../core/wallet.mjs';
 import {
   AQUARIUS,
   AQUARIUS_ERRORS,
@@ -54,7 +54,6 @@ function must(ok, what) {
 
 const { server, cfg } = await connect('testnet', process.env.STELLAR_RPC_URL);
 const { router, aqua } = AQUARIUS.testnet;
-AQUARIUS_ROUTER.testnet = router; // the wallet swaps on Aquarius on mainnet only; here it gets the test tokens
 const link = (h) => `${cfg.explorer}/tx/${h}`;
 const XLM = Asset.native().contractId(cfg.passphrase);
 const USDC = knownAssets(cfg).find((a) => a.code === 'USDC').sac;

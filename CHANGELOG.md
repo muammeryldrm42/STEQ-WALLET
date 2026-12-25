@@ -17,6 +17,14 @@ How the wallet protects keys and signatures, with the day each part landed. Deta
 - **18 Dec, session hardening:** auto-lock counts only what the user does, revealed recovery words sit behind the password, start blurred and hide by themselves after 60 seconds or when focus leaves, only the active account's seed is opened and kept encrypted in session memory under a non-exportable key, and seeds are overwritten on lock.
 - **19 Dec, launchpad safety:** launchpad actions are signed only when the authorization tree matches the review exactly, fee redirects are refused to accounts that cannot receive the asset, tickers of real assets are reserved and token info can never be changed after launch.
 
+## 25 December: extension 0.5.37
+
+- **A network node cannot slip anything into a signature.** What the vault's key signs comes back from a node's simulation. For NFTs, the marketplace, the launchpad and pools STEQ already compared it with what it had asked for. Now it does so for everything the wallet does itself, a key change, a send and a swap included: it has to be the very call STEQ built, once. Anything else is refused before the review, and again right before the signature.
+- **A token cannot ask the courier for money unseen.** The contract of a token that a stranger dropped into the vault could ask for a payment by the courier next to its own transfer, and the review did not show it. Sending such a token is now refused.
+- **A key change says what went wrong** on the "Check your backup" step, and shows that it is working. Before, that step stayed silent when a node did not answer.
+- 5 new JavaScript tests (227 in total). In Chrome on testnet a node was made to answer wrongly, before the review and at the signature: nothing was signed but what the review showed. All `e2e` scripts pass on testnet. On mainnet a small test wallet changed its key, and a send of each of the 26 listed tokens and 198 swap routes on all four exchanges were simulated: the check refused none of them.
+- `npm run e2e:aquarius` waits for slower nodes, and copes with testnet pools that hold little of a token.
+
 ## 25 December: extension 0.5.36
 
 - **A vault key change takes spending permissions back.** A permission given with the old key still worked after the change: tokens could leave the vault without the new words. Now the review lists the open ones, and right after the change STEQ takes them back, signed with the new key. It looks again after the change, so one given at the last moment is found too. If the browser is closed in the middle, it goes on at the next start.

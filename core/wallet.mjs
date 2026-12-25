@@ -407,11 +407,16 @@ export async function prepareVaultRotate(server, cfg, { courierPub, vault, newPu
   const draft = newTx(account, cfg).addOperation(op).build();
   const sim = await server.simulateTransaction(draft);
   if (!sim.result) throw new Error(simulationError(sim));
-  const vaultEntries = sim.result.auth.filter((e) => e.credentials.type !== 'sorobanCredentialsSourceAccount');
+  const entries = sim.result.auth ?? [];
+  const calls = entries.map((e) => decodeInvocation(e.rootInvocation));
+  // What the vault's key signs comes back from a network node, so it has to be this key change and nothing else.
+  if (!entries.every((e) => entryAddress(e) === vault) || !matchesExpectedCalls(calls, [{ contract: vault, fn: 'rotate_key', args: [newPublicKey] }])) {
+    throw new Error('a network node answered with something other than this key change. Nothing was signed, try again');
+  }
   return {
     hostFnXdr: draft.operations[0].func.toXdr('base64'),
-    authXdr: sim.result.auth.map((e) => e.toXdr('base64')),
-    calls: vaultEntries.map((e) => decodeInvocation(e.rootInvocation)),
+    authXdr: entries.map((e) => e.toXdr('base64')),
+    calls,
     feeStroops: maxNetworkFee(sim.minResourceFee),
   };
 }
@@ -436,11 +441,11 @@ export async function prepareVaultTransfer(server, cfg, { courierPub, vault, sac
   const draft = newTx(account, cfg).addOperation(op).build();
   const sim = await server.simulateTransaction(draft);
   if (!sim.result) throw new Error(simulationError(sim));
-  const vaultEntries = sim.result.auth.filter((e) => e.credentials.type !== 'sorobanCredentialsSourceAccount');
+  assertOwnCall(sim.result.auth ?? [], draft.operations[0].func, vault);
   return {
     hostFnXdr: draft.operations[0].func.toXdr('base64'),
-    authXdr: sim.result.auth.map((e) => e.toXdr('base64')),
-    calls: vaultEntries.map((e) => decodeInvocation(e.rootInvocation)),
+    authXdr: (sim.result.auth ?? []).map((e) => e.toXdr('base64')),
+    calls: (sim.result.auth ?? []).map((e) => decodeInvocation(e.rootInvocation)),
     feeStroops: maxNetworkFee(sim.minResourceFee),
   };
 }
@@ -480,13 +485,31 @@ async function refreshMinuteBoundAuth(server, cfg, courierPub, hostFnXdr, entrie
   return fresh;
 }
 
+/**
+ * What gets signed comes back from the simulation on a network node. STEQ built the call itself, so the only thing that
+ * may be asked for is that very call, once, by the vault: same contract, function and arguments. Refused is a call a
+ * node made up, the same one twice, and anything asked of the courier, whose signature would cover it unseen. What goes
+ * on inside the call is checked where a stranger's contract is involved (matchesExpectedCalls).
+ */
+export function assertOwnCall(entries, func, vault) {
+  const own = func.invokeContract.toXdr('base64');
+  const isOwn = (e) => {
+    const root = e.rootInvocation.function;
+    return entryAddress(e) === vault && root.type === 'sorobanAuthorizedFunctionTypeContractFn' && root.contractFn.toXdr('base64') === own;
+  };
+  if (entries.length > 1 || !entries.every(isOwn)) {
+    throw new Error('something other than this transaction came back to be signed, for example another payment. Nothing was signed. Try again, and if it happens again with the same token, do not use it: it may be a scam');
+  }
+}
+
 /** Signs the vault's authorization with ML-DSA-87 and submits through the courier. */
 export async function sendPreparedVaultTx(server, cfg, { courier, vault, mlDsaSecret, hostFnXdr, authXdr, maxFee, onSend }) {
+  const func = xdr.HostFunction.fromXdr(hostFnXdr, 'base64');
   let entries = authXdr.map((b) => xdr.SorobanAuthorizationEntry.fromXdr(b, 'base64'));
   entries = await refreshMinuteBoundAuth(server, cfg, courier.publicKey(), hostFnXdr, entries);
+  assertOwnCall(entries, func, vault);
   const latest = await server.getLatestLedger();
   const signed = await signVaultEntries(entries, vault, mlDsaSecret, latest.sequence + SIGNATURE_TTL_LEDGERS, cfg.passphrase);
-  const func = xdr.HostFunction.fromXdr(hostFnXdr, 'base64');
   return courierSubmit(server, cfg, courier, Operation.invokeHostFunction({ func, auth: signed }), { maxFee, onSend, check: (ready) => assertAuthUnchanged(ready, signed) });
 }
 
@@ -1132,11 +1155,11 @@ export async function prepareVaultSwap(server, cfg, { courierPub, vault, fromSac
   const draft = newTx(account, cfg).addOperation(op).build();
   const sim = await server.simulateTransaction(draft);
   if (!sim.result) throw new Error(simulationError(sim));
-  const vaultEntries = sim.result.auth.filter((e) => e.credentials.type !== 'sorobanCredentialsSourceAccount');
+  assertOwnCall(sim.result.auth ?? [], draft.operations[0].func, vault);
   return {
     hostFnXdr: draft.operations[0].func.toXdr('base64'),
-    authXdr: sim.result.auth.map((e) => e.toXdr('base64')),
-    calls: vaultEntries.map((e) => decodeInvocation(e.rootInvocation)),
+    authXdr: (sim.result.auth ?? []).map((e) => e.toXdr('base64')),
+    calls: (sim.result.auth ?? []).map((e) => decodeInvocation(e.rootInvocation)),
     feeStroops: maxNetworkFee(sim.minResourceFee),
   };
 }

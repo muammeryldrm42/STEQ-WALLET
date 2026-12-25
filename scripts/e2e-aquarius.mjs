@@ -78,24 +78,26 @@ const held = async (...tokens) => {
   const all = await launchBalances(server, tokens, vault);
   return tokens.map((t) => all[t] ?? 0n);
 };
-const keys = { courier, vault, mlDsaSecret: owner.secretKey };
+/** Signs and sends, then waits until a slower node has the result too: the next step reads balances and pools. */
+async function send(prep) {
+  const done = await sendPreparedVaultTx(server, cfg, { courier, vault, mlDsaSecret: owner.secretKey, hostFnXdr: prep.hostFnXdr, authXdr: prep.authXdr });
+  await pastLedger(server, done.result.ledger);
+  return done;
+}
 
 async function buy(token, units) {
   const q = await quoteSwap(server, cfg, { fromSac: XLM, toSac: token, units, venues: ['aquarius'] });
   const prep = await prepareVaultSwap(server, cfg, { courierPub: courier.publicKey(), vault, fromSac: XLM, toSac: token, units, minOut: atLeast(q.out, 200), deadlineSec: Math.floor(Date.now() / 1000) + 300, ...q });
-  const { hash } = await sendPreparedVaultTx(server, cfg, { ...keys, ...prep });
+  const { hash } = await send(prep);
   console.log(`  swapped ${text(units)} XLM for ${code(token)}: ${link(hash)}`);
 }
 
 /** Simulates, checks that the vault is asked for exactly this, signs, sends. */
-let last = 0;
 async function run(label, action, params) {
-  await pastLedger(server, last);
   const func = aquariusCalls[action](router, { vault, ...params });
   const prep = await prepareDappCall(server, cfg, { courierPub: courier.publicKey(), vault, func, errors: AQUARIUS_ERRORS });
   if (!isExactly(action, router, { vault, ...params }, prep.calls)) throw new Error(`${action} asks the vault for something else: ${JSON.stringify(prep.calls, (_, v) => (typeof v === 'bigint' ? String(v) : v))}`);
-  const { hash, result } = await sendPreparedVaultTx(server, cfg, { ...keys, hostFnXdr: prep.hostFnXdr, authXdr: prep.authXdr });
-  last = result.ledger;
+  const { hash, result } = await send(prep);
   report.tx[label] = hash;
   console.log(`  ${label}: ${link(hash)}`);
   return scValToNative(result.returnValue);
@@ -162,7 +164,9 @@ await buy(T_USDT, xlm(300));
 const stable = await poolOf([T_USDC, T_USDT], 'stable');
 console.log(`  pool ${stable.pool}: ${stable.reserves.map((r, i) => `${text(r)} ${code(stable.tokens[i])}`).join(' + ')}, fee ${stable.feeBps / 100}%`);
 const have = await held(...stable.tokens);
-await add('stable_add', stable, matchingAmounts(stable, 0, have[0] / 4n));
+let part = matchingAmounts(stable, 0, have[0] / 4n);
+if (part[1] > have[1]) part = matchingAmounts(stable, 1, have[1] / 2n); // the test pools are small: 300 XLM may buy little of the second token
+await add('stable_add', stable, part);
 await takeOut('stable_take_out', stable, (await mine(stable)).shares);
 
 console.log('\n3. A pool that pays AQUA');
@@ -232,15 +236,13 @@ async function trade(from, units) {
   const to = narrow.tokens[1 - narrow.tokens.indexOf(from)];
   const chain = [{ tokens: narrow.tokens, pool: narrow.id, tokenOut: to }];
   const prep = await prepareVaultSwap(server, cfg, { courierPub: courier.publicKey(), vault, fromSac: from, toSac: to, units, minOut: 1n, deadlineSec: Math.floor(Date.now() / 1000) + 300, venue: 'aquarius', chain });
-  const { hash, result } = await sendPreparedVaultTx(server, cfg, { ...keys, ...prep });
-  last = result.ledger;
+  const { hash } = await send(prep);
   console.log(`  swapped ${text(units)} ${code(from)} in this pool: ${link(hash)}`);
   return hash;
 }
 
 await addRange('range_add', range, at, xlm(100));
 report.tx.range_trade = await trade(XLM, xlm(50));
-await pastLedger(server, last);
 const earned = await rangeFees(server, cfg, narrow, vault, range);
 must(earned.some((f) => f > 0n), `the range earned ${earned.map((f, i) => `${text(f)} ${code(narrow.tokens[i])}`).join(' + ')} from that trade`);
 const beforeFees = await held(...narrow.tokens);

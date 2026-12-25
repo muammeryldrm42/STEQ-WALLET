@@ -91,6 +91,65 @@
           "hash": "222ad4da410c80fdab0ef851b7e9b83cf832fcb91f4e8bffaeaeb48693c7e244"
         }
       ]
+    },
+    {
+      "extension": "0.5.37",
+      "what": "A vault key change is signed only when the network node sends back exactly that change.",
+      "vault": "CB7CICD2REBCSZDERXPL7N2TOV447XHQLBQ3Y3QJGL2JT7XYAKJKW7UP",
+      "transactions": [
+        {
+          "ledger": 66173492,
+          "at": "2026-12-25T00:34:53Z",
+          "fee": "0.0006624",
+          "summary": "Moved 0.5 XLM from courier to vault",
+          "hash": "d5fd97f2eab5f46edfcfca10f568cfa2a519e3ddbc8cea89fd58991a9ca6f0b1"
+        },
+        {
+          "ledger": 66173497,
+          "at": "2026-12-25T00:35:18Z",
+          "fee": "0.0038054",
+          "summary": "Vault key changed to new words (same vault address)",
+          "hash": "b93f366b2e5e8ebd2c156d57d98c841d3ad798b3dd43258b0dad4114d0d96aee"
+        },
+        {
+          "ledger": 66173498,
+          "at": "2026-12-25T00:35:23Z",
+          "fee": "0.0310794",
+          "summary": "Vault recorded in the vault directory under the new key",
+          "hash": "2571b51060e09eb00d7f9c0e4d7aadd580946571aa119a7f30f5fd1ac02e3b04"
+        },
+        {
+          "ledger": 66173500,
+          "at": "2026-12-25T00:35:33Z",
+          "fee": "0.00001",
+          "summary": "Moved 2.4644428 XLM from the old courier to the new one",
+          "hash": "416237e5ea9cbd82d7f12d70ce70a3ae2f1fe5151a5dea836ce603ec94ce455c"
+        },
+        {
+          "ledger": 66173501,
+          "at": "2026-12-25T00:35:38Z",
+          "fee": "0.00001",
+          "summary": "Closed the old courier, its last 1.09999 XLM moved to the new one",
+          "hash": "6f2893a4e30ec6fc75e5472b7cceaf81b4e4296fd05262da477029aa53e5ad26"
+        },
+        {
+          "ledger": 66173505,
+          "at": "2026-12-25T00:35:58Z",
+          "fee": "0.0021997",
+          "summary": "Sent 0.5 XLM to GC5XA5QNKKZ5NTGNCDGKQD46HV2NXRYLIBWP6XBAX3L5MQDLRUBA6FJO",
+          "hash": "e6d29da53b9242491ae698d98976b0de20565266caa55f7e4b91ff87a6182706"
+        }
+      ],
+      "simulated": {
+        "about": "Sends and swaps got the same check after this run. On mainnet they were simulated only, nothing signed: none was refused. On testnet they ran for real.",
+        "sends": "one of each of the 26 listed tokens",
+        "swapRoutes": {
+          "soroswap": 66,
+          "aquarius": 86,
+          "sushi": 40,
+          "curve": 6
+        }
+      }
     }
   ]
 }

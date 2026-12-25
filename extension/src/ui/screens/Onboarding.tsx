@@ -102,7 +102,21 @@ export function ShowPhrase({ phrase, onBack, onNext, onReveal }: { phrase: strin
   );
 }
 
-export function VerifyPhrase({ phrase, onBack, onNext }: { phrase: string; onBack: () => void; onNext: () => void }) {
+export function VerifyPhrase({
+  phrase,
+  busy = false,
+  failed = null,
+  onBack,
+  onNext,
+}: {
+  phrase: string;
+  /** the next step is being prepared */
+  busy?: boolean;
+  /** why it could not be prepared */
+  failed?: string | null;
+  onBack: () => void;
+  onNext: () => void;
+}) {
   const words = phrase.split(' ');
   const picks = useMemo(() => {
     const idx = new Set<number>();
@@ -119,8 +133,8 @@ export function VerifyPhrase({ phrase, onBack, onNext }: { phrase: string; onBac
 
   function check() {
     const ok = picks.every((p, i) => answers[i].trim().toLowerCase() === words[p]);
+    setError(ok ? null : 'One or more words do not match. Check your paper and try again.');
     if (ok) onNext();
-    else setError('One or more words do not match. Check your paper and try again.');
   }
 
   return (
@@ -141,8 +155,8 @@ export function VerifyPhrase({ phrase, onBack, onNext }: { phrase: string; onBac
           </Field>
         ))}
       </div>
-      <ErrorNote error={error} />
-      <Button className="mt-auto" onClick={check} disabled={answers.some((a) => !a.trim())}>
+      <ErrorNote error={error ?? failed} />
+      <Button className="mt-auto" busy={busy} onClick={check} disabled={answers.some((a) => !a.trim())}>
         Continue
       </Button>
     </>

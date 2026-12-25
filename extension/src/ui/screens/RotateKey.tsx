@@ -140,7 +140,12 @@ export function RotateKey({ explorer, onBack, onClose, onDone }: { explorer: str
         {step === 'verify' && (
           <VerifyPhrase
             phrase={phrase}
-            onBack={() => setStep('show')}
+            busy={busy}
+            failed={error}
+            onBack={() => {
+              setError(null);
+              setStep('show');
+            }}
             onNext={() =>
               void run(async () => {
                 setPreview(await call<RotationPreview>({ type: 'rotationPreview', id: id! }));

@@ -117,6 +117,7 @@ export type SignPrepared = Pick<Prepared, 'hostFnXdr' | 'authXdr'> & {
 export declare function sendPreparedVaultTx(server: Server, cfg: NetworkConfig, call: SignPrepared & SendOptions): Promise<TxDone>;
 /** The signed transaction as XDR, not sent. */
 export declare function signVaultTxXdr(server: Server, cfg: NetworkConfig, call: SignPrepared & Pick<SendOptions, 'maxFee'>): Promise<string>;
+export declare function assertOwnCall(entries: xdr.SorobanAuthorizationEntry[], func: xdr.HostFunction, vault: Contract): void;
 export declare function assertAuthUnchanged(ready: Transaction | FeeBumpTransaction, shown: xdr.SorobanAuthorizationEntry[]): void;
 
 /** @returns warnings, none when all is well; throws when the recipient cannot get it */

@@ -10,7 +10,9 @@
 
 🔐 ML-DSA-87 vault · 🔑 change the vault key without moving funds · 🔁 bring your Freighter wallet · 🔄 swaps on 4 AMMs · 🎨 NFTs with on-chain art · 🛒 NFT marketplace with no fees · 🪙 token launchpad and STEQ DEX · 🌊 liquidity in Aquarius pools · 🔌 SEP-43 dApp connection · 🚀 live on mainnet
 
-🎬 **Demo video:** [youtu.be/QlAfvT8e6Pg](https://youtu.be/QlAfvT8e6Pg) · 🧩 **Install:** [Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn) · 🌐 **Website:** [steqwallet.vercel.app](https://steqwallet.vercel.app) · 🧪 **dApp demo:** [steqwallet.vercel.app/demo](https://steqwallet.vercel.app/demo) · 📜 **What was built when:** [CHANGELOG.md](CHANGELOG.md) · 🛡️ **Security:** [SECURITY.md](SECURITY.md)
+<a href="https://youtu.be/QlAfvT8e6Pg"><img src=".github/demo-video.jpg" width="720" alt="Watch the STEQ Wallet demo video on YouTube (5:31)"></a>
+
+🎬 **Demo video:** [youtu.be/QlAfvT8e6Pg](https://youtu.be/QlAfvT8e6Pg) · 🧩 **Install:** [Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn) · 🌐 **Website:** [steqwallet.vercel.app](https://steqwallet.vercel.app) · 🧪 **dApp demo:** [steqwallet.vercel.app/demo](https://steqwallet.vercel.app/demo) · 🛠 **Build it yourself:** [How to run](#-how-to-run) · 📜 **What was built when:** [CHANGELOG.md](CHANGELOG.md) · 🛡️ **Security:** [SECURITY.md](SECURITY.md)
 
 > 📖 **Short on purpose.** Every section says its main points first. Open **FULL DETAILS** under it for the design, the tests and the transactions.
 
@@ -28,6 +30,17 @@ The signature is **ML-DSA-87**, the largest of the three sizes NIST standardized
 ML-DSA comes in three sizes. STEQ uses the largest, **ML-DSA-87**: NIST security category 5, the same target as AES-256, while ML-DSA-65 is category 3. A wallet key guards money for years and its public key sits on chain the whole time, so we take the strongest parameter set Protocol 30 offers. The price is size and more work per check: a 2,592-byte public key and a 4,627-byte signature (against 1,952 and 3,309 for ML-DSA-65), and about 1.5 times the CPU instructions ([5.03 million](https://stellar.expert/explorer/testnet/tx/2c0c12356cebac3c2847b856d3a3009e47f28703ab93cd705b48cc9476b4b4b4) against [3.37 million](https://stellar.expert/explorer/testnet/tx/91e27fb8e7844a81b5492b12f1befa775e258bc674814640fccb62e54fb7efdb) for the same transfer on testnet). On mainnet that made a vault transfer cost 0.0021 XLM instead of 0.0018 (see [What post-quantum costs](#-what-post-quantum-costs)).
 
 </details>
+
+## 👥 Who it is for
+
+For people who hold money on Stellar and do not want to move it in a hurry on the day Ed25519 breaks.
+
+- 💰 **You keep XLM, USDC or EURC for years.** Your key has to hold for all of that time, and Ed25519 already has an end date: NIST's standards deprecate its signature family (EdDSA) after 2030 and no longer allow it after 2035 ([NIST IR 8547](https://csrc.nist.gov/pubs/ir/8547/final), October 2026).
+- 🔁 **You already have a Stellar wallet.** Enter the 12 or 24 words of Freighter (now called Varial), and **Move everything** brings the tokens STEQ lists and the spare XLM into the vault. A send from there costs about 0.002 XLM.
+- 🔄 **You use your money, not only store it.** Swaps, Aquarius pools, NFTs and the launchpad run straight from the vault, so nothing has to go back behind an Ed25519 key first.
+- 💻 **You build on Stellar.** Any contract that calls `require_auth()` works with the vault as it is, and a site connects through SEP-43. The vault contract, the JavaScript signing code and the test vectors are MIT licensed, so you can use them in your own app.
+
+**Not for you yet** if you want to store large amounts (the contracts are not audited), or if you need a phone app or a hardware wallet: STEQ runs in Chrome on a computer.
 
 ## 🔧 How it works
 

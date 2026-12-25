@@ -141,7 +141,7 @@ export function Accounts({ onClose, onChanged }: { onClose: () => void; onChange
           <WarnNote>This seed phrase is not covered by your main 24 words. Keep its own backup.</WarnNote>
           <ErrorNote error={error} />
           <div className="flex gap-2">
-            <Button variant="secondary" className="flex-1" onClick={() => go('add')} disabled={busy !== null}>
+            <Button type="button" variant="secondary" className="flex-1" onClick={() => go('add')} disabled={busy !== null}>
               Back
             </Button>
             <Button type="submit" className="flex-1" busy={busy === 'import'} disabled={!mnemonic || !password}>
@@ -168,7 +168,7 @@ export function Accounts({ onClose, onChanged }: { onClose: () => void; onChange
           </Field>
           <ErrorNote error={error} />
           <div className="flex gap-2">
-            <Button variant="secondary" className="flex-1" onClick={() => go('list')}>
+            <Button type="button" variant="secondary" className="flex-1" onClick={() => go('list')}>
               Back
             </Button>
             <Button type="submit" className="flex-1" busy={busy === 'rename'} disabled={!name.trim()}>

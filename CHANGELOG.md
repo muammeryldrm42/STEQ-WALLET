@@ -17,6 +17,11 @@ How the wallet protects keys and signatures, with the day each part landed. Deta
 - **18 Dec, session hardening:** auto-lock counts only what the user does, revealed recovery words sit behind the password, start blurred and hide by themselves after 60 seconds or when focus leaves, only the active account's seed is opened and kept encrypted in session memory under a non-exportable key, and seeds are overwritten on lock.
 - **19 Dec, launchpad safety:** launchpad actions are signed only when the authorization tree matches the review exactly, fee redirects are refused to accounts that cannot receive the asset, tickers of real assets are reserved and token info can never be changed after launch.
 
+## 26 December: extension 0.5.40
+
+- **Enter imports or saves an account.** In "Import a seed phrase" and "Rename account" the Enter key pressed Back: the words or the name you had typed were gone and nothing was saved. It now does the same as the button on the right.
+- **The password meter sees through easy passwords.** It counted length and kinds of characters, so "Password123!" came out as Strong. It now estimates how soon a guessing tool gets there: known words, names, years and keyboard rows count for little, random characters and several random words for much. It only tells, no password is refused.
+
 ## 25 December: extension 0.5.39
 
 - **Token cards on the launchpad use their full width.** Chrome had pushed what is inside them to the left: trades and volume stood in the middle of the card, and the bar to graduation was tiny. A long NFT name now ends in "..." instead of running out of its tile, for the same reason.

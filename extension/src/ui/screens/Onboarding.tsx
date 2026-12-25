@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { passwordStrength } from '../../../../core/password-strength.mjs';
 import { call } from '../../lib/messages';
 import { Button, CopySeed, ErrorNote, Field, inputClass, Logo, WarnNote } from '../components';
 
@@ -163,22 +164,19 @@ export function VerifyPhrase({
   );
 }
 
-function strength(pw: string) {
-  let score = 0;
-  if (pw.length >= 10) score++;
-  if (pw.length >= 14) score++;
-  if (/[a-z]/.test(pw) && /[A-Z]/.test(pw)) score++;
-  if (/\d/.test(pw)) score++;
-  if (/[^A-Za-z0-9]/.test(pw)) score++;
-  return Math.min(score, 4);
-}
+const STRENGTH = {
+  1: 'Weak. Known words, names, years and 123 are tried first. Four or five random words are much harder to guess.',
+  2: 'Fair. One or two more random words make it much harder to guess.',
+  3: 'Good',
+  4: 'Strong',
+};
 
 export function PasswordForm({ busy, onSubmit, cta, label = 'Password' }: { busy: boolean; onSubmit: (pw: string) => void; cta: string; label?: string }) {
   const [pw, setPw] = useState('');
   const [pw2, setPw2] = useState('');
-  const s = strength(pw);
-  const labels = ['Too short', 'Weak', 'Fair', 'Good', 'Strong'];
-  const valid = pw.length >= 10 && pw === pw2;
+  const long = pw.length >= 10;
+  const strength = passwordStrength(pw);
+  const valid = long && pw === pw2;
   return (
     <form
       className="flex flex-1 flex-col gap-4"
@@ -187,7 +185,7 @@ export function PasswordForm({ busy, onSubmit, cta, label = 'Password' }: { busy
         if (valid) onSubmit(pw);
       }}
     >
-      <Field label={`${label} (at least 10 characters)`} hint={pw ? `Strength: ${labels[pw.length < 10 ? 0 : s]}` : undefined}>
+      <Field label={`${label} (at least 10 characters)`} hint={pw && <span className={strength === 1 ? 'text-warn' : ''}>Strength: {long ? STRENGTH[strength] : 'Too short'}</span>}>
         <input type="password" className={inputClass} autoComplete="new-password" value={pw} onChange={(e) => setPw(e.target.value)} />
       </Field>
       <Field label="Repeat password" hint={pw2 && pw !== pw2 ? 'Passwords do not match' : undefined}>

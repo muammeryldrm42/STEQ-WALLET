@@ -3,6 +3,7 @@ import { wordlist } from '@scure/bip39/wordlists/english.js';
 import { ml_dsa87 } from '@noble/post-quantum/ml-dsa.js';
 import { generateMnemonic, isValidMnemonic, seedFromMnemonic, courierKeypair, vaultKeys, normalizeMnemonic } from './keys.mjs';
 import { seal, open } from './crypto-box.mjs';
+import { passwordStrength } from './password-strength.mjs';
 import { SIGNING_CONTEXT } from './steq-core.mjs';
 
 // SEP-0005 test vector 1 (https://github.com/stellar/stellar-protocol/blob/master/ecosystem/sep-0005.md)
@@ -66,8 +67,11 @@ describe('encrypted key store', () => {
     await expect(open(box, 'wrong horse battery')).rejects.toThrow('wrong password');
   });
 
-  it('refuses short passwords', async () => {
+  it('refuses short passwords, and the meter sees through easy ones', async () => {
     await expect(seal('x', 'short')).rejects.toThrow();
+    const easy = 'Password123! P@ssw0rd2026 1234567890 qwerty12345 q1w2e3r4t5 muhammet1990 Istanbul34 Beşiktaş1903! AliCan1990! ali_can_99 01011990Ali Elizabeth1984? abcabcabcabc aaaaaaaaaaaa';
+    for (const pw of easy.split(' ')) expect([pw, passwordStrength(pw)]).toEqual([pw, 1]);
+    expect(['three random words', 'kalem masa bulut nehir', 'kalem masa bulut nehir deniz', 'x7k2-9qpz4!mw', 'k7Gq!2vXp9'].map(passwordStrength)).toEqual([2, 3, 4, 4, 4]);
   });
 
   it('detects tampering', async () => {

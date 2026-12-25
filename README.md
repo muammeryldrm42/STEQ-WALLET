@@ -33,11 +33,11 @@ ML-DSA comes in three sizes. STEQ uses the largest, **ML-DSA-87**: NIST security
 
 ## 👥 Who it is for
 
-For people who hold money on Stellar and do not want to move it in a hurry on the day Ed25519 breaks.
+STEQ is a wallet for every day, not only for the day Ed25519 breaks. You send, receive, swap and use DeFi the way you know, and a post-quantum signature guards your money from the first transaction. When that day comes, nothing in your vault has to move.
 
+- 🛡️ **You use your wallet every day and want it safe.** The review shows exactly what you sign, read from the transaction itself. STEQ warns you about lookalike addresses and a forgotten exchange memo, checks swap prices against up to three oracles, and lets you take back what a site may still spend. Swaps, Aquarius pools, NFTs and the launchpad run straight from the vault.
 - 💰 **You keep XLM, USDC or EURC for years.** Your key has to hold for all of that time, and Ed25519 already has an end date: NIST's standards deprecate its signature family (EdDSA) after 2030 and no longer allow it after 2035 ([NIST IR 8547](https://csrc.nist.gov/pubs/ir/8547/final), October 2026).
 - 🔁 **You already have a Stellar wallet.** Enter the 12 or 24 words of Freighter (now called Varial), and **Move everything** brings the tokens STEQ lists and the spare XLM into the vault. A send from there costs about 0.002 XLM.
-- 🔄 **You use your money, not only store it.** Swaps, Aquarius pools, NFTs and the launchpad run straight from the vault, so nothing has to go back behind an Ed25519 key first.
 - 💻 **You build on Stellar.** Any contract that calls `require_auth()` works with the vault as it is, and a site connects through SEP-43. The vault contract, the JavaScript signing code and the test vectors are MIT licensed, so you can use them in your own app.
 
 **Not for you yet** if you want to store large amounts (the contracts are not audited), or if you need a phone app or a hardware wallet: STEQ runs in Chrome on a computer.

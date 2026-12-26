@@ -23,13 +23,28 @@ impl Fake {
 struct K(ExpandedSigningKey<MlDsa87>);
 impl K {
     fn new(b: u8) -> Self {
-        K(SigningKey::<MlDsa87>::from_seed(&[b; 32].into()).expanded_key().clone())
+        K(SigningKey::<MlDsa87>::from_seed(&[b; 32].into())
+            .expanded_key()
+            .clone())
     }
     fn pk(&self, env: &Env) -> BytesN<2592> {
-        BytesN::from_array(env, &self.0.verifying_key().encode().as_slice().try_into().unwrap())
+        BytesN::from_array(
+            env,
+            &self
+                .0
+                .verifying_key()
+                .encode()
+                .as_slice()
+                .try_into()
+                .unwrap(),
+        )
     }
     fn sign(&self, env: &Env, msg: &BytesN<32>, ctx: &[u8]) -> BytesN<4627> {
-        let sig = self.0.sign_deterministic(&msg.to_array(), ctx).unwrap().encode();
+        let sig = self
+            .0
+            .sign_deterministic(&msg.to_array(), ctx)
+            .unwrap()
+            .encode();
         BytesN::from_array(env, &sig.as_slice().try_into().unwrap())
     }
 }
@@ -46,7 +61,11 @@ fn setup() -> T {
     env.cost_estimate().budget().reset_unlimited();
     let wasm = env.deployer().upload_contract_wasm(vault::WASM);
     let d = env.register(Directory, (wasm.clone(),));
-    T { d: DirectoryClient::new(&env, &d), wasm, env }
+    T {
+        d: DirectoryClient::new(&env, &d),
+        wasm,
+        env,
+    }
 }
 
 impl T {
@@ -57,7 +76,10 @@ impl T {
         k.sign(&self.env, &self.d.message_to_sign(v), REGISTER_CONTEXT)
     }
     fn hash(&self, k: &K) -> BytesN<32> {
-        self.env.crypto().sha256(&Bytes::from(k.pk(&self.env))).into()
+        self.env
+            .crypto()
+            .sha256(&Bytes::from(k.pk(&self.env)))
+            .into()
     }
     fn listed(&self, k: &K) -> Vec<Address> {
         self.d.vaults_of(&self.hash(k))
@@ -86,7 +108,10 @@ fn the_vaults_authorization_does_not_replace_the_keys_signature() {
     let v = t.vault(&other);
     vault::Client::new(&t.env, &v).rotate_key(&owner.pk(&t.env));
     assert!(t.d.try_register(&v, &t.sig(&other, &v)).is_err());
-    assert!(t.d.try_register(&v, &BytesN::from_array(&t.env, &[0; 4627])).is_err());
+    assert!(t
+        .d
+        .try_register(&v, &BytesN::from_array(&t.env, &[0; 4627]))
+        .is_err());
     assert_eq!(t.listed(&owner).len(), 0);
     assert_eq!(t.listed(&other).len(), 0);
 }
@@ -113,7 +138,10 @@ fn a_look_alike_contract_is_refused() {
     let t = setup();
     let k = K::new(5);
     let fake = t.env.register(Fake, (k.pk(&t.env),));
-    assert_eq!(t.d.try_register(&fake, &t.sig(&k, &fake)), Err(Ok(ce(Error::NotAVault))));
+    assert_eq!(
+        t.d.try_register(&fake, &t.sig(&k, &fake)),
+        Err(Ok(ce(Error::NotAVault)))
+    );
     assert_eq!(t.listed(&k).len(), 0);
 }
 
@@ -123,7 +151,10 @@ fn accounts_and_token_contracts_are_refused() {
     let k = K::new(6);
     let g = Address::generate(&t.env);
     assert!(t.d.try_register(&g, &t.sig(&k, &g)).is_err());
-    let sac = t.env.register_stellar_asset_contract_v2(Address::generate(&t.env)).address();
+    let sac = t
+        .env
+        .register_stellar_asset_contract_v2(Address::generate(&t.env))
+        .address();
     assert!(t.d.try_register(&sac, &t.sig(&k, &sac)).is_err());
 }
 
@@ -152,7 +183,10 @@ fn registering_twice_keeps_one_entry_and_the_list_is_capped() {
     }
     assert_eq!(t.listed(&k).len(), MAX_PER_KEY);
     let extra = t.vault(&k);
-    assert_eq!(t.d.try_register(&extra, &t.sig(&k, &extra)), Err(Ok(ce(Error::Full))));
+    assert_eq!(
+        t.d.try_register(&extra, &t.sig(&k, &extra)),
+        Err(Ok(ce(Error::Full)))
+    );
 }
 
 #[test]

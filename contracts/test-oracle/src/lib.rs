@@ -39,7 +39,13 @@ impl TestOracle {
     pub fn set_price(env: Env, symbol: Symbol, price: i128) {
         let admin: Address = env.storage().instance().get(&Key::Admin).unwrap();
         admin.require_auth();
-        env.storage().persistent().set(&Key::Price(symbol), &PriceData { price, timestamp: env.ledger().timestamp() });
+        env.storage().persistent().set(
+            &Key::Price(symbol),
+            &PriceData {
+                price,
+                timestamp: env.ledger().timestamp(),
+            },
+        );
         env.storage().instance().extend_ttl(17_280, 535_680);
     }
     pub fn decimals(_env: Env) -> u32 {
@@ -52,7 +58,16 @@ impl TestOracle {
                 .storage()
                 .persistent()
                 .get::<_, PriceData>(&Key::Price(s))
-                .map(|p| if live { PriceData { price: p.price, timestamp: env.ledger().timestamp() } } else { p }),
+                .map(|p| {
+                    if live {
+                        PriceData {
+                            price: p.price,
+                            timestamp: env.ledger().timestamp(),
+                        }
+                    } else {
+                        p
+                    }
+                }),
             OracleAsset::Stellar(_) => None,
         }
     }

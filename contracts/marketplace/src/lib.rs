@@ -19,7 +19,8 @@
 #![no_std]
 
 use soroban_sdk::{
-    contract, contractclient, contracterror, contractevent, contractimpl, contracttype, panic_with_error, token, Address, Env, Map, Vec,
+    contract, contractclient, contracterror, contractevent, contractimpl, contracttype,
+    panic_with_error, token, Address, Env, Map, Vec,
 };
 
 const TTL_THRESHOLD: u32 = 17_280; // about a day
@@ -134,20 +135,30 @@ pub trait Nft {
 pub struct Marketplace;
 
 fn bump_instance(env: &Env) {
-    env.storage().instance().extend_ttl(TTL_THRESHOLD, TTL_EXTEND);
+    env.storage()
+        .instance()
+        .extend_ttl(TTL_THRESHOLD, TTL_EXTEND);
 }
 
 fn persist<V: soroban_sdk::IntoVal<Env, soroban_sdk::Val>>(env: &Env, key: &Key, v: &V) {
     env.storage().persistent().set(key, v);
-    env.storage().persistent().extend_ttl(key, TTL_THRESHOLD, TTL_EXTEND);
+    env.storage()
+        .persistent()
+        .extend_ttl(key, TTL_THRESHOLD, TTL_EXTEND);
 }
 
 fn pages(env: &Env, scope: &Scope) -> u32 {
-    env.storage().persistent().get(&Key::Pages(scope.clone())).unwrap_or(0)
+    env.storage()
+        .persistent()
+        .get(&Key::Pages(scope.clone()))
+        .unwrap_or(0)
 }
 
 fn page(env: &Env, scope: &Scope, n: u32) -> Vec<u64> {
-    env.storage().persistent().get(&Key::Page(scope.clone(), n)).unwrap_or(Vec::new(env))
+    env.storage()
+        .persistent()
+        .get(&Key::Page(scope.clone(), n))
+        .unwrap_or(Vec::new(env))
 }
 
 /// Active listings in a scope: full pages plus the last one.
@@ -163,7 +174,11 @@ fn scope_count(env: &Env, scope: &Scope) -> u32 {
 /// Appends `id` to the last page of the scope, opening a new page when it is full.
 fn index_add(env: &Env, scope: &Scope, id: u64) {
     let mut n = pages(env, scope);
-    let mut last = if n == 0 { Vec::new(env) } else { page(env, scope, n - 1) };
+    let mut last = if n == 0 {
+        Vec::new(env)
+    } else {
+        page(env, scope, n - 1)
+    };
     if n == 0 || last.len() >= PAGE_SIZE {
         n += 1;
         persist(env, &Key::Pages(scope.clone()), &n);
@@ -186,7 +201,11 @@ fn index_remove(env: &Env, scope: &Scope, id: u64) {
     let mut last = page(env, scope, n - 1);
     let tail = last.pop_back().unwrap();
     if tail != id {
-        let mut target = if p == n - 1 { last.clone() } else { page(env, scope, p) };
+        let mut target = if p == n - 1 {
+            last.clone()
+        } else {
+            page(env, scope, p)
+        };
         let i = target.first_index_of(id).unwrap();
         target.set(i, tail);
         if p == n - 1 {
@@ -197,9 +216,13 @@ fn index_remove(env: &Env, scope: &Scope, id: u64) {
         persist(env, &Key::Where(scope.clone(), tail), &p);
     }
     if last.is_empty() {
-        env.storage().persistent().remove(&Key::Page(scope.clone(), n - 1));
+        env.storage()
+            .persistent()
+            .remove(&Key::Page(scope.clone(), n - 1));
         if n == 1 {
-            env.storage().persistent().remove(&Key::Pages(scope.clone()));
+            env.storage()
+                .persistent()
+                .remove(&Key::Pages(scope.clone()));
         } else {
             persist(env, &Key::Pages(scope.clone()), &(n - 1));
         }
@@ -211,7 +234,10 @@ fn index_remove(env: &Env, scope: &Scope, id: u64) {
 /// Listings of a scope from position `start` (at most `MAX_PAGE`).
 fn scope_listings(env: &Env, scope: &Scope, start: u32, limit: u32) -> Vec<Listing> {
     let mut out = Vec::new(env);
-    let end = core::cmp::min(scope_count(env, scope), start.saturating_add(core::cmp::min(limit, MAX_PAGE)));
+    let end = core::cmp::min(
+        scope_count(env, scope),
+        start.saturating_add(core::cmp::min(limit, MAX_PAGE)),
+    );
     let mut i = start;
     let mut cached: Option<(u32, Vec<u64>)> = None;
     while i < end {
@@ -220,7 +246,11 @@ fn scope_listings(env: &Env, scope: &Scope, start: u32, limit: u32) -> Vec<Listi
             cached = Some((pn, page(env, scope, pn)));
         }
         let id = cached.as_ref().unwrap().1.get_unchecked(i % PAGE_SIZE);
-        if let Some(l) = env.storage().persistent().get::<Key, Listing>(&Key::Listing(id)) {
+        if let Some(l) = env
+            .storage()
+            .persistent()
+            .get::<Key, Listing>(&Key::Listing(id))
+        {
             out.push_back(l);
         }
         i += 1;
@@ -238,7 +268,9 @@ fn load(env: &Env, id: u64) -> Listing {
 fn save(env: &Env, l: &Listing) {
     let key = Key::Listing(l.id);
     env.storage().persistent().set(&key, l);
-    env.storage().persistent().extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND);
+    env.storage()
+        .persistent()
+        .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND);
 }
 
 fn remove(env: &Env, l: &Listing) {
@@ -251,7 +283,14 @@ fn remove(env: &Env, l: &Listing) {
 impl Marketplace {
     /// Lists `token_id` of `nft` for `price` units of `pay_token`. The NFT moves into
     /// this contract until it is sold or the listing is cancelled. Returns the listing id.
-    pub fn list(env: Env, seller: Address, nft: Address, token_id: u32, pay_token: Address, price: i128) -> u64 {
+    pub fn list(
+        env: Env,
+        seller: Address,
+        nft: Address,
+        token_id: u32,
+        pay_token: Address,
+        price: i128,
+    ) -> u64 {
         seller.require_auth();
         if price <= 0 {
             panic_with_error!(&env, Error::BadPrice);
@@ -265,11 +304,24 @@ impl Marketplace {
         let id: u64 = env.storage().instance().get(&Key::NextId).unwrap_or(0);
         env.storage().instance().set(&Key::NextId, &(id + 1));
         bump_instance(&env);
-        let l = Listing { id, seller: seller.clone(), nft: nft.clone(), token_id, pay_token, price, listed_at: env.ledger().timestamp() };
+        let l = Listing {
+            id,
+            seller: seller.clone(),
+            nft: nft.clone(),
+            token_id,
+            pay_token,
+            price,
+            listed_at: env.ledger().timestamp(),
+        };
         save(&env, &l);
         index_add(&env, &Scope::All, id);
         index_add(&env, &Scope::Nft(nft.clone()), id);
-        Listed { nft, seller, listing: l }.publish(&env);
+        Listed {
+            nft,
+            seller,
+            listing: l,
+        }
+        .publish(&env);
         id
     }
 
@@ -292,14 +344,24 @@ impl Marketplace {
             panic_with_error!(&env, Error::NotDelivered);
         }
         let key = Key::Stats(l.nft.clone());
-        let mut s: Stats = env.storage().persistent().get(&key).unwrap_or(Stats { sales: 0, volume: Map::new(&env) });
+        let mut s: Stats = env.storage().persistent().get(&key).unwrap_or(Stats {
+            sales: 0,
+            volume: Map::new(&env),
+        });
         s.sales += 1;
         let v = s.volume.get(l.pay_token.clone()).unwrap_or(0);
         s.volume.set(l.pay_token.clone(), v + l.price);
         env.storage().persistent().set(&key, &s);
-        env.storage().persistent().extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND);
+        env.storage()
+            .persistent()
+            .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND);
         bump_instance(&env);
-        Sale { nft: l.nft.clone(), buyer, listing: l }.publish(&env);
+        Sale {
+            nft: l.nft.clone(),
+            buyer,
+            listing: l,
+        }
+        .publish(&env);
     }
 
     /// Cancels listing `id` and returns the NFT to its seller.
@@ -307,9 +369,18 @@ impl Marketplace {
         let l = load(&env, id);
         l.seller.require_auth();
         remove(&env, &l);
-        NftClient::new(&env, &l.nft).transfer(&env.current_contract_address(), &l.seller, &l.token_id);
+        NftClient::new(&env, &l.nft).transfer(
+            &env.current_contract_address(),
+            &l.seller,
+            &l.token_id,
+        );
         bump_instance(&env);
-        Cancelled { nft: l.nft, seller: l.seller, id }.publish(&env);
+        Cancelled {
+            nft: l.nft,
+            seller: l.seller,
+            id,
+        }
+        .publish(&env);
     }
 
     /// Changes the price of listing `id` (seller only).
@@ -322,7 +393,12 @@ impl Marketplace {
         l.price = price;
         save(&env, &l);
         bump_instance(&env);
-        PriceSet { nft: l.nft.clone(), seller: l.seller.clone(), listing: l }.publish(&env);
+        PriceSet {
+            nft: l.nft.clone(),
+            seller: l.seller.clone(),
+            listing: l,
+        }
+        .publish(&env);
     }
 
     pub fn get_listing(env: Env, id: u64) -> Option<Listing> {
@@ -352,7 +428,13 @@ impl Marketplace {
 
     /// Sales count and volume per payment token for one collection.
     pub fn stats(env: Env, nft: Address) -> Stats {
-        env.storage().persistent().get(&Key::Stats(nft)).unwrap_or(Stats { sales: 0, volume: Map::new(&env) })
+        env.storage()
+            .persistent()
+            .get(&Key::Stats(nft))
+            .unwrap_or(Stats {
+                sales: 0,
+                volume: Map::new(&env),
+            })
     }
 }
 

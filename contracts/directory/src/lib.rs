@@ -18,7 +18,8 @@
 #![no_std]
 
 use soroban_sdk::{
-    contract, contractclient, contracterror, contractevent, contractimpl, contracttype, panic_with_error, xdr::ToXdr, Address, Bytes, BytesN, Env, Executable, Vec,
+    contract, contractclient, contracterror, contractevent, contractimpl, contracttype,
+    panic_with_error, xdr::ToXdr, Address, Bytes, BytesN, Env, Executable, Vec,
 };
 
 const TTL_THRESHOLD: u32 = 518_400; // about 30 days
@@ -74,8 +75,12 @@ fn message(env: &Env, vault: &Address) -> BytesN<32> {
 }
 
 fn bump(env: &Env, k: &Key) {
-    env.storage().persistent().extend_ttl(k, TTL_THRESHOLD, TTL_EXTEND);
-    env.storage().instance().extend_ttl(TTL_THRESHOLD, TTL_EXTEND);
+    env.storage()
+        .persistent()
+        .extend_ttl(k, TTL_THRESHOLD, TTL_EXTEND);
+    env.storage()
+        .instance()
+        .extend_ttl(TTL_THRESHOLD, TTL_EXTEND);
 }
 
 #[contractimpl]
@@ -83,7 +88,9 @@ impl Directory {
     /// `vault_wasm`: the Wasm hash of the official STEQ vault code.
     pub fn __constructor(env: Env, vault_wasm: BytesN<32>) {
         env.storage().instance().set(&Key::VaultWasm, &vault_wasm);
-        env.storage().instance().extend_ttl(TTL_THRESHOLD, TTL_EXTEND);
+        env.storage()
+            .instance()
+            .extend_ttl(TTL_THRESHOLD, TTL_EXTEND);
     }
 
     pub fn vault_wasm(env: Env) -> BytesN<32> {
@@ -123,14 +130,21 @@ impl Directory {
             env.storage().persistent().set(&k, &list);
         }
         bump(&env, &k);
-        Registered { vault, key_hash: kh.clone() }.publish(&env);
+        Registered {
+            vault,
+            key_hash: kh.clone(),
+        }
+        .publish(&env);
         kh
     }
 
     /// Vaults recorded for the key whose sha256 is `key_hash`. An entry is a hint:
     /// check the vault's `public_key()` before using it.
     pub fn vaults_of(env: Env, key_hash: BytesN<32>) -> Vec<Address> {
-        env.storage().persistent().get(&Key::Vaults(key_hash)).unwrap_or(Vec::new(&env))
+        env.storage()
+            .persistent()
+            .get(&Key::Vaults(key_hash))
+            .unwrap_or(Vec::new(&env))
     }
 
     /// Keeps an entry from being archived. Anyone can call it; it changes nothing else.

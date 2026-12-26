@@ -14,7 +14,10 @@
 //! (base64 JSON with a base64 SVG image). No server or website is involved.
 #![no_std]
 
-use soroban_sdk::{contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error, Address, Env, String, Vec};
+use soroban_sdk::{
+    contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error, Address,
+    Env, String, Vec,
+};
 
 const TTL_THRESHOLD: u32 = 17_280; // about a day
 const TTL_EXTEND: u32 = 535_680; // about 31 days
@@ -114,8 +117,16 @@ impl<const N: usize> Buf<N> {
             let n = (b0 << 16) | (b1 << 8) | b2;
             self.byte(T[(n >> 18) as usize & 63]);
             self.byte(T[(n >> 12) as usize & 63]);
-            self.byte(if chunk.len() > 1 { T[(n >> 6) as usize & 63] } else { b'=' });
-            self.byte(if chunk.len() > 2 { T[n as usize & 63] } else { b'=' });
+            self.byte(if chunk.len() > 1 {
+                T[(n >> 6) as usize & 63]
+            } else {
+                b'='
+            });
+            self.byte(if chunk.len() > 2 {
+                T[n as usize & 63]
+            } else {
+                b'='
+            });
         }
     }
 }
@@ -141,7 +152,10 @@ mod art {
     }
 
     fn rng(id: u32) -> impl FnMut(i32) -> i32 {
-        let mut s: u64 = 0x9E37_79B9_7F4A_7C15 ^ (id as u64).wrapping_add(1).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        let mut s: u64 = 0x9E37_79B9_7F4A_7C15
+            ^ (id as u64)
+                .wrapping_add(1)
+                .wrapping_mul(0xBF58_476D_1CE4_E5B9);
         move |m: i32| {
             s ^= s << 13;
             s ^= s >> 7;
@@ -234,7 +248,13 @@ mod art {
                         continue;
                     }
                     let d = dist(x, y);
-                    let bnd = if d < 120 { 0 } else if d < 200 { 1 } else { 2 };
+                    let bnd = if d < 120 {
+                        0
+                    } else if d < 200 {
+                        1
+                    } else {
+                        2
+                    };
                     if bnd != band {
                         continue;
                     }
@@ -271,7 +291,13 @@ mod art {
                         continue;
                     }
                     let d = dist(x, y);
-                    let bnd = if d < 120 { 0 } else if d < 200 { 1 } else { 2 };
+                    let bnd = if d < 120 {
+                        0
+                    } else if d < 200 {
+                        1
+                    } else {
+                        2
+                    };
                     if bnd == band {
                         o.str("<circle cx='");
                         o.num(x);
@@ -309,23 +335,32 @@ mod art {
 }
 
 fn tokens_of(env: &Env, owner: &Address) -> Vec<u32> {
-    env.storage().persistent().get(&Key::Tokens(owner.clone())).unwrap_or(Vec::new(env))
+    env.storage()
+        .persistent()
+        .get(&Key::Tokens(owner.clone()))
+        .unwrap_or(Vec::new(env))
 }
 
 fn set_tokens(env: &Env, owner: &Address, list: &Vec<u32>) {
     let key = Key::Tokens(owner.clone());
     env.storage().persistent().set(&key, list);
-    env.storage().persistent().extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND);
+    env.storage()
+        .persistent()
+        .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND);
 }
 
 fn set_owner(env: &Env, id: u32, owner: &Address) {
     let key = Key::Owner(id);
     env.storage().persistent().set(&key, owner);
-    env.storage().persistent().extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND);
+    env.storage()
+        .persistent()
+        .extend_ttl(&key, TTL_THRESHOLD, TTL_EXTEND);
 }
 
 fn bump_instance(env: &Env) {
-    env.storage().instance().extend_ttl(TTL_THRESHOLD, TTL_EXTEND);
+    env.storage()
+        .instance()
+        .extend_ttl(TTL_THRESHOLD, TTL_EXTEND);
 }
 
 #[contractimpl]
@@ -335,7 +370,9 @@ impl DemoNft {
         env.storage().instance().set(&Key::Name, &name);
         env.storage().instance().set(&Key::Symbol, &symbol);
         env.storage().instance().set(&Key::Style, &style);
-        env.storage().instance().set(&Key::MaxPerOwner, &max_per_owner);
+        env.storage()
+            .instance()
+            .set(&Key::MaxPerOwner, &max_per_owner);
         env.storage().instance().set(&Key::Supply, &0u32);
         bump_instance(&env);
     }
@@ -349,7 +386,10 @@ impl DemoNft {
     }
 
     pub fn max_per_owner(env: Env) -> u32 {
-        env.storage().instance().get(&Key::MaxPerOwner).unwrap_or(10)
+        env.storage()
+            .instance()
+            .get(&Key::MaxPerOwner)
+            .unwrap_or(10)
     }
 
     pub fn total_supply(env: Env) -> u32 {
@@ -453,7 +493,12 @@ mod test {
         env.mock_all_auths();
         let id = env.register(
             DemoNft,
-            (String::from_str(&env, "STEQ Lattice"), String::from_str(&env, "LATTICE"), 0u32, 10u32),
+            (
+                String::from_str(&env, "STEQ Lattice"),
+                String::from_str(&env, "LATTICE"),
+                0u32,
+                10u32,
+            ),
         );
         let client = DemoNftClient::new(&env, &id);
         (env, client)
@@ -509,13 +554,26 @@ mod test {
     fn logo_style_and_limit() {
         let env = Env::default();
         env.mock_all_auths();
-        let id = env.register(DemoNft, (String::from_str(&env, "STEQ Genesis"), String::from_str(&env, "STEQ"), 1u32, 3u32));
+        let id = env.register(
+            DemoNft,
+            (
+                String::from_str(&env, "STEQ Genesis"),
+                String::from_str(&env, "STEQ"),
+                1u32,
+                3u32,
+            ),
+        );
         let c = DemoNftClient::new(&env, &id);
         let a = Address::generate(&env);
         for _ in 0..3 {
             c.mint(&a);
         }
-        assert_eq!(c.try_mint(&a), Err(Ok(soroban_sdk::Error::from_contract_error(Error::MintLimit as u32))));
+        assert_eq!(
+            c.try_mint(&a),
+            Err(Ok(soroban_sdk::Error::from_contract_error(
+                Error::MintLimit as u32
+            )))
+        );
         let mut svg = Buf::<12288>::new();
         art::logo(&mut svg, 2);
         assert!(svg.bytes().ends_with(b"</svg>"));
@@ -530,7 +588,12 @@ mod test {
         let a = Address::generate(&env);
         let b = Address::generate(&env);
         c.mint(&a);
-        assert_eq!(c.try_transfer(&b, &a, &0), Err(Ok(soroban_sdk::Error::from_contract_error(Error::IncorrectOwner as u32))));
+        assert_eq!(
+            c.try_transfer(&b, &a, &0),
+            Err(Ok(soroban_sdk::Error::from_contract_error(
+                Error::IncorrectOwner as u32
+            )))
+        );
     }
 
     #[test]
@@ -540,6 +603,11 @@ mod test {
         for _ in 0..10 {
             c.mint(&a);
         }
-        assert_eq!(c.try_mint(&a), Err(Ok(soroban_sdk::Error::from_contract_error(Error::MintLimit as u32))));
+        assert_eq!(
+            c.try_mint(&a),
+            Err(Ok(soroban_sdk::Error::from_contract_error(
+                Error::MintLimit as u32
+            )))
+        );
     }
 }

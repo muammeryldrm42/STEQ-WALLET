@@ -25,7 +25,8 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="en">
+    // Stellar Wallets Kit puts its colors on <html> before React starts. `npm run dev` would report that as an issue.
+    <html lang="en" suppressHydrationWarning>
       <body>{children}</body>
     </html>
   );

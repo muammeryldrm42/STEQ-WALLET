@@ -40,7 +40,9 @@
 #![no_std]
 
 use soroban_sdk::{
-    contract, contractclient, contracterror, ContractExecutable, contractevent, contractimpl, contracttype, panic_with_error, token, xdr::ToXdr, Address, Bytes, BytesN, Env, IntoVal, Map, String, Symbol, Vec,
+    contract, contractclient, contracterror, contractevent, contractimpl, contracttype,
+    panic_with_error, token, xdr::ToXdr, Address, Bytes, BytesN, ContractExecutable, Env, IntoVal,
+    Map, String, Symbol, Vec,
 };
 
 const DAY: u32 = 17_280;
@@ -199,7 +201,10 @@ pub const MAX_FIRST_BUY_BPS: i128 = 500;
 /// Most characters in a symbol.
 pub const MAX_SYMBOL: u32 = 12;
 /// Symbols of real assets nobody may launch here, so no launch can pose as them.
-const RESERVED: [&str; 13] = ["XLM", "USDC", "EURC", "USDT", "USDT0", "BTC", "ETH", "SOL", "AQUA", "YXLM", "PYUSD", "USD", "EUR"];
+const RESERVED: [&str; 13] = [
+    "XLM", "USDC", "EURC", "USDT", "USDT0", "BTC", "ETH", "SOL", "AQUA", "YXLM", "PYUSD", "USD",
+    "EUR",
+];
 
 /// 1 to MAX_SYMBOL characters, each A-Z or 0-9, and not a reserved symbol.
 fn check_symbol(env: &Env, symbol: &String) {
@@ -210,7 +215,10 @@ fn check_symbol(env: &Env, symbol: &String) {
     let mut buf = [0u8; MAX_SYMBOL as usize];
     symbol.copy_into_slice(&mut buf[..n as usize]);
     let b = &buf[..n as usize];
-    if !b.iter().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit()) {
+    if !b
+        .iter()
+        .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+    {
         panic_with_error!(env, Error::BadSymbol);
     }
     if RESERVED.iter().any(|r| r.as_bytes() == b) {
@@ -233,7 +241,11 @@ pub const MAX_DESCRIPTION: u32 = 280;
 pub const MAX_LINK: u32 = 120;
 
 fn info_is_empty(i: &Info) -> bool {
-    i.description.len() == 0 && i.website.len() == 0 && i.x.len() == 0 && i.telegram.len() == 0 && i.other.len() == 0
+    i.description.len() == 0
+        && i.website.len() == 0
+        && i.x.len() == 0
+        && i.telegram.len() == 0
+        && i.other.len() == 0
 }
 
 /// Largest logo, in bytes (a 96 x 96 WebP is 2 to 4 KB).
@@ -247,7 +259,14 @@ fn is_image(data: &Bytes) -> bool {
     let png = b(0) == 0x89 && b(1) == b'P' && b(2) == b'N' && b(3) == b'G';
     let jpg = b(0) == 0xFF && b(1) == 0xD8 && b(2) == 0xFF;
     let gif = b(0) == b'G' && b(1) == b'I' && b(2) == b'F';
-    let webp = b(0) == b'R' && b(1) == b'I' && b(2) == b'F' && b(3) == b'F' && b(8) == b'W' && b(9) == b'E' && b(10) == b'B' && b(11) == b'P';
+    let webp = b(0) == b'R'
+        && b(1) == b'I'
+        && b(2) == b'F'
+        && b(3) == b'F'
+        && b(8) == b'W'
+        && b(9) == b'E'
+        && b(10) == b'B'
+        && b(11) == b'P';
     png || jpg || gif || webp
 }
 
@@ -263,8 +282,14 @@ fn store_logo(env: &Env, token: &Address, data: &Bytes) {
         panic_with_error!(env, Error::LogoAlreadySet);
     }
     env.storage().persistent().set(&key, data);
-    env.storage().persistent().extend_ttl(&key, LOGO_LIVE, LOGO_LIVE);
-    LogoSet { token: token.clone(), size: data.len() }.publish(env);
+    env.storage()
+        .persistent()
+        .extend_ttl(&key, LOGO_LIVE, LOGO_LIVE);
+    LogoSet {
+        token: token.clone(),
+        size: data.len(),
+    }
+    .publish(env);
 }
 
 /// `launch` event: topics ("launch", token, dev), data the new pool.
@@ -386,19 +411,25 @@ pub struct PairClaimed {
 pub struct Launchpad;
 
 fn bump(env: &Env) {
-    env.storage().instance().extend_ttl(TTL_THRESHOLD, TTL_EXTEND);
+    env.storage()
+        .instance()
+        .extend_ttl(TTL_THRESHOLD, TTL_EXTEND);
 }
 
 fn persist<V: IntoVal<Env, soroban_sdk::Val>>(env: &Env, key: &Key, v: &V) {
     env.storage().persistent().set(key, v);
-    env.storage().persistent().extend_ttl(key, TTL_THRESHOLD, TTL_EXTEND);
+    env.storage()
+        .persistent()
+        .extend_ttl(key, TTL_THRESHOLD, TTL_EXTEND);
 }
 
 fn load(env: &Env, token: &Address) -> Pool {
     let k = Key::Pool(token.clone());
     match env.storage().persistent().get::<_, Pool>(&k) {
         Some(p) => {
-            env.storage().persistent().extend_ttl(&k, TTL_THRESHOLD, TTL_EXTEND);
+            env.storage()
+                .persistent()
+                .extend_ttl(&k, TTL_THRESHOLD, TTL_EXTEND);
             p
         }
         None => panic_with_error!(env, Error::NotFound),
@@ -416,7 +447,13 @@ fn virtual_reserve(env: &Env, asset: &Address) -> i128 {
         Some(s) => s,
         None => panic_with_error!(env, Error::QuoteNotAllowed),
     };
-    let oracle = OracleClient::new(env, &env.storage().instance().get::<_, Address>(&Key::Oracle).unwrap());
+    let oracle = OracleClient::new(
+        env,
+        &env.storage()
+            .instance()
+            .get::<_, Address>(&Key::Oracle)
+            .unwrap(),
+    );
     let odec = oracle.decimals();
     let pd = match oracle.lastprice(&OracleAsset::Other(sym)) {
         Some(p) => p,
@@ -578,14 +615,23 @@ fn graduate(env: &Env, p: &mut Pool) {
     p.graduated = true;
     p.quote_reserve = 0;
     p.token_reserve = 0;
-    Graduated { token: p.token.clone(), quote: p.quote.clone(), quote_amount: real, token_amount: to_pair, burned }.publish(env);
+    Graduated {
+        token: p.token.clone(),
+        quote: p.quote.clone(),
+        quote_amount: real,
+        token_amount: to_pair,
+        burned,
+    }
+    .publish(env);
 }
 
 fn load_pair(env: &Env, token: &Address, quote: &Address) -> Pair {
     let k = Key::Pair(token.clone(), quote.clone());
     match env.storage().persistent().get::<_, Pair>(&k) {
         Some(p) => {
-            env.storage().persistent().extend_ttl(&k, TTL_THRESHOLD, TTL_EXTEND);
+            env.storage()
+                .persistent()
+                .extend_ttl(&k, TTL_THRESHOLD, TTL_EXTEND);
             p
         }
         None => panic_with_error!(env, Error::NoPair),
@@ -682,7 +728,10 @@ fn pair_sell(env: &Env, trader: &Address, pr: &mut Pair, tokens_in: i128, min_ou
 }
 
 fn share_of(env: &Env, token: &Address, quote: &Address, owner: &Address) -> i128 {
-    env.storage().persistent().get(&Key::Share(token.clone(), quote.clone(), owner.clone())).unwrap_or(0)
+    env.storage()
+        .persistent()
+        .get(&Key::Share(token.clone(), quote.clone(), owner.clone()))
+        .unwrap_or(0)
 }
 
 fn set_share(env: &Env, token: &Address, quote: &Address, owner: &Address, shares: i128) {
@@ -704,7 +753,12 @@ impl Launchpad {
     /// `token_wasm`: hash of the uploaded launch token wasm. `oracle`: a SEP-40 price oracle
     /// (Reflector). `quotes`: the assets a pool may trade against, each with its oracle symbol.
     /// Fixed for good: there is no admin to change them.
-    pub fn __constructor(env: Env, token_wasm: BytesN<32>, oracle: Address, quotes: Map<Address, Symbol>) {
+    pub fn __constructor(
+        env: Env,
+        token_wasm: BytesN<32>,
+        oracle: Address,
+        quotes: Map<Address, Symbol>,
+    ) {
         env.storage().instance().set(&Key::TokenWasm, &token_wasm);
         env.storage().instance().set(&Key::Oracle, &oracle);
         env.storage().instance().set(&Key::Quotes, &quotes);
@@ -756,10 +810,16 @@ impl Launchpad {
         let salt: BytesN<32> = env.crypto().sha256(&seed).into();
         let wasm: BytesN<32> = env.storage().instance().get(&Key::TokenWasm).unwrap();
         let me = env.current_contract_address();
-        let token = env
-            .deployer()
-            .with_current_contract(salt)
-            .deploy_contract(ContractExecutable::Wasm(wasm), (me, name.clone(), symbol.clone(), String::from_str(&env, ""), SUPPLY));
+        let token = env.deployer().with_current_contract(salt).deploy_contract(
+            ContractExecutable::Wasm(wasm),
+            (
+                me,
+                name.clone(),
+                symbol.clone(),
+                String::from_str(&env, ""),
+                SUPPLY,
+            ),
+        );
         let index: u32 = env.storage().instance().get(&Key::Count).unwrap_or(0);
         env.storage().instance().set(&Key::Count, &(index + 1));
         let mut pool = Pool {
@@ -784,7 +844,12 @@ impl Launchpad {
         persist(&env, &Key::Pool(token.clone()), &pool);
         persist(&env, &Key::ByIndex(index), &token);
         persist(&env, &sym_key, &token);
-        Launched { token: token.clone(), dev: dev.clone(), pool: pool.clone() }.publish(&env);
+        Launched {
+            token: token.clone(),
+            dev: dev.clone(),
+            pool: pool.clone(),
+        }
+        .publish(&env);
         if logo.len() > 0 {
             store_logo(&env, &token, &logo);
         }
@@ -884,7 +949,13 @@ impl Launchpad {
         p.dev_fees = 0;
         persist(&env, &Key::Pool(token.clone()), &p);
         quote(&env, &p).transfer(&env.current_contract_address(), &to, &amount);
-        Claimed { token, dev: p.dev, to, amount }.publish(&env);
+        Claimed {
+            token,
+            dev: p.dev,
+            to,
+            amount,
+        }
+        .publish(&env);
         amount
     }
 
@@ -903,7 +974,12 @@ impl Launchpad {
         }
         p.fee_to = Some(to.clone());
         persist(&env, &Key::Pool(token.clone()), &p);
-        FeesRedirected { token, dev: p.dev, to }.publish(&env);
+        FeesRedirected {
+            token,
+            dev: p.dev,
+            to,
+        }
+        .publish(&env);
     }
 
     /// Writes the logo of a token launched without one. Only its dev, and only once.
@@ -933,7 +1009,9 @@ impl Launchpad {
     pub fn bump_logo(env: Env, token: Address) {
         for key in [Key::Logo(token.clone()), Key::Info(token)] {
             if env.storage().persistent().has(&key) {
-                env.storage().persistent().extend_ttl(&key, LOGO_LIVE, LOGO_LIVE);
+                env.storage()
+                    .persistent()
+                    .extend_ttl(&key, LOGO_LIVE, LOGO_LIVE);
             }
         }
     }
@@ -996,7 +1074,9 @@ impl Launchpad {
         while i < end {
             let k = Key::ByIndex(i);
             if let Some(t) = env.storage().persistent().get::<_, Address>(&k) {
-                env.storage().persistent().extend_ttl(&k, TTL_THRESHOLD, TTL_EXTEND);
+                env.storage()
+                    .persistent()
+                    .extend_ttl(&k, TTL_THRESHOLD, TTL_EXTEND);
                 out.push_back(load(&env, &t));
             }
             i += 1;
@@ -1009,7 +1089,15 @@ impl Launchpad {
     /// Trades on the STEQ DEX pair of `token` against `quote`. `buy`: pays `amount_in` of the
     /// quote asset (fees included) for tokens; otherwise sells `amount_in` tokens for quote.
     /// Fails if less than `min_out` would arrive.
-    pub fn swap(env: Env, trader: Address, token: Address, quote: Address, buy: bool, amount_in: i128, min_out: i128) -> i128 {
+    pub fn swap(
+        env: Env,
+        trader: Address,
+        token: Address,
+        quote: Address,
+        buy: bool,
+        amount_in: i128,
+        min_out: i128,
+    ) -> i128 {
         trader.require_auth();
         bump(&env);
         let mut pr = load_pair(&env, &token, &quote);
@@ -1022,7 +1110,14 @@ impl Launchpad {
 
     /// Opens a new pair for a graduated token against another allowed quote asset, with the
     /// owner's own tokens and quote. MIN_LIQUIDITY shares are locked forever; the owner gets the rest.
-    pub fn create_pair(env: Env, owner: Address, token: Address, quote: Address, token_amount: i128, quote_amount: i128) -> i128 {
+    pub fn create_pair(
+        env: Env,
+        owner: Address,
+        token: Address,
+        quote: Address,
+        token_amount: i128,
+        quote_amount: i128,
+    ) -> i128 {
         owner.require_auth();
         bump(&env);
         let p = load(&env, &token);
@@ -1032,7 +1127,11 @@ impl Launchpad {
         if !is_quote(&env, &quote) {
             panic_with_error!(&env, Error::QuoteNotAllowed);
         }
-        if env.storage().persistent().has(&Key::Pair(token.clone(), quote.clone())) {
+        if env
+            .storage()
+            .persistent()
+            .has(&Key::Pair(token.clone(), quote.clone()))
+        {
             panic_with_error!(&env, Error::PairExists);
         }
         if token_amount <= 0 || quote_amount <= 0 {
@@ -1061,18 +1160,39 @@ impl Launchpad {
             created_at: env.ledger().timestamp(),
         };
         save_pair(&env, &pr);
-        let mut list: Vec<Address> = env.storage().persistent().get(&Key::Pairs(token.clone())).unwrap_or(Vec::new(&env));
+        let mut list: Vec<Address> = env
+            .storage()
+            .persistent()
+            .get(&Key::Pairs(token.clone()))
+            .unwrap_or(Vec::new(&env));
         list.push_back(quote.clone());
         persist(&env, &Key::Pairs(token.clone()), &list);
         let mine = shares - MIN_LIQUIDITY;
         set_share(&env, &token, &quote, &owner, mine);
-        Liquidity { token, owner, quote, add: true, quote_amount, token_amount, shares: mine }.publish(&env);
+        Liquidity {
+            token,
+            owner,
+            quote,
+            add: true,
+            quote_amount,
+            token_amount,
+            shares: mine,
+        }
+        .publish(&env);
         mine
     }
 
     /// Adds liquidity to a pair at its current ratio, using at most `max_token` tokens and
     /// `max_quote` quote. Fails if fewer than `min_shares` shares would be made.
-    pub fn add_liquidity(env: Env, owner: Address, token: Address, quote: Address, max_token: i128, max_quote: i128, min_shares: i128) -> i128 {
+    pub fn add_liquidity(
+        env: Env,
+        owner: Address,
+        token: Address,
+        quote: Address,
+        max_token: i128,
+        max_quote: i128,
+        min_shares: i128,
+    ) -> i128 {
         owner.require_auth();
         bump(&env);
         if max_token <= 0 || max_quote <= 0 || min_shares < 0 {
@@ -1087,7 +1207,10 @@ impl Launchpad {
             let t_need = (max_quote * pr.token_reserve + pr.quote_reserve - 1) / pr.quote_reserve;
             (core::cmp::min(t_need, max_token), max_quote)
         };
-        let shares = core::cmp::min(t * pr.shares / pr.token_reserve, q * pr.shares / pr.quote_reserve);
+        let shares = core::cmp::min(
+            t * pr.shares / pr.token_reserve,
+            q * pr.shares / pr.quote_reserve,
+        );
         if shares <= 0 || t <= 0 || q <= 0 {
             panic_with_error!(&env, Error::TooLittleLiquidity);
         }
@@ -1103,13 +1226,30 @@ impl Launchpad {
         save_pair(&env, &pr);
         let total = share_of(&env, &token, &quote, &owner) + shares;
         set_share(&env, &token, &quote, &owner, total);
-        Liquidity { token, owner, quote, add: true, quote_amount: q, token_amount: t, shares }.publish(&env);
+        Liquidity {
+            token,
+            owner,
+            quote,
+            add: true,
+            quote_amount: q,
+            token_amount: t,
+            shares,
+        }
+        .publish(&env);
         shares
     }
 
     /// Takes `shares` of the owner's own liquidity out of a pair, paying their part of both
     /// reserves (fees earned included). Locked shares belong to nobody and never come out.
-    pub fn remove_liquidity(env: Env, owner: Address, token: Address, quote: Address, shares: i128, min_token: i128, min_quote: i128) -> (i128, i128) {
+    pub fn remove_liquidity(
+        env: Env,
+        owner: Address,
+        token: Address,
+        quote: Address,
+        shares: i128,
+        min_token: i128,
+        min_quote: i128,
+    ) -> (i128, i128) {
         owner.require_auth();
         bump(&env);
         if shares <= 0 || min_token < 0 || min_quote < 0 {
@@ -1137,7 +1277,16 @@ impl Launchpad {
         if q > 0 {
             token::Client::new(&env, &quote).transfer(&me, &owner, &q);
         }
-        Liquidity { token, owner, quote, add: false, quote_amount: q, token_amount: t, shares }.publish(&env);
+        Liquidity {
+            token,
+            owner,
+            quote,
+            add: false,
+            quote_amount: q,
+            token_amount: t,
+            shares,
+        }
+        .publish(&env);
         (t, q)
     }
 
@@ -1161,7 +1310,14 @@ impl Launchpad {
         pr.dev_fees_claimed += amount;
         save_pair(&env, &pr);
         token::Client::new(&env, &quote).transfer(&env.current_contract_address(), &to, &amount);
-        PairClaimed { token, dev: pr.dev, to, quote, amount }.publish(&env);
+        PairClaimed {
+            token,
+            dev: pr.dev,
+            to,
+            quote,
+            amount,
+        }
+        .publish(&env);
         amount
     }
 
@@ -1173,7 +1329,11 @@ impl Launchpad {
     /// Every pair of a token, the graduation pair first. Empty before graduation.
     pub fn pairs_of(env: Env, token: Address) -> Vec<Pair> {
         bump(&env);
-        let list: Vec<Address> = env.storage().persistent().get(&Key::Pairs(token.clone())).unwrap_or(Vec::new(&env));
+        let list: Vec<Address> = env
+            .storage()
+            .persistent()
+            .get(&Key::Pairs(token.clone()))
+            .unwrap_or(Vec::new(&env));
         let mut out = Vec::new(&env);
         for q in list.iter() {
             out.push_back(load_pair(&env, &token, &q));
@@ -1188,7 +1348,13 @@ impl Launchpad {
     }
 
     /// What a swap on a pair would pay right now, after fees.
-    pub fn quote_swap(env: Env, token: Address, quote: Address, buy: bool, amount_in: i128) -> i128 {
+    pub fn quote_swap(
+        env: Env,
+        token: Address,
+        quote: Address,
+        buy: bool,
+        amount_in: i128,
+    ) -> i128 {
         bump(&env);
         if amount_in <= 0 {
             return 0;

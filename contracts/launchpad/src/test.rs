@@ -1,9 +1,10 @@
 extern crate std;
 use super::*;
 use soroban_sdk::{
+    testutils::Ledger,
     testutils::{Address as _, MockAuth, MockAuthInvoke},
     token::{StellarAssetClient, TokenClient},
-    testutils::Ledger, Address, Bytes, BytesN, Env, IntoVal, Map, String, Symbol,
+    Address, Bytes, BytesN, Env, IntoVal, Map, String, Symbol,
 };
 
 mod launch_token {
@@ -75,7 +76,13 @@ fn setup() -> T {
 
 fn no_info(env: &Env) -> Info {
     let e = String::from_str(env, "");
-    Info { description: e.clone(), website: e.clone(), x: e.clone(), telegram: e.clone(), other: e }
+    Info {
+        description: e.clone(),
+        website: e.clone(),
+        x: e.clone(),
+        telegram: e.clone(),
+        other: e,
+    }
 }
 
 fn salt(env: &Env, n: u8) -> BytesN<32> {
@@ -133,7 +140,10 @@ fn books_match(t: &T) {
             assert!(p.token_reserve > 0 && p.token_reserve <= SUPPLY);
             assert!(t.lp.pairs_of(&p.token).is_empty());
         }
-        assert_eq!(TokenClient::new(&t.env, &p.token).balance(&t.lp.address), tokens);
+        assert_eq!(
+            TokenClient::new(&t.env, &p.token).balance(&t.lp.address),
+            tokens
+        );
         add(&p.quote, p.quote_reserve + p.dev_fees);
     }
     for (a, v) in sums.iter() {
@@ -181,7 +191,10 @@ fn buy_follows_the_curve_and_pays_the_creator() {
     assert_eq!(t.xlm.balance(&t.dev), 0);
     assert_eq!(t.lp.claim(&token), 10 * XLM);
     assert_eq!(t.xlm.balance(&t.dev), 10 * XLM);
-    assert_eq!(t.lp.try_claim(&token).unwrap_err().unwrap(), ce(Error::NothingToClaim));
+    assert_eq!(
+        t.lp.try_claim(&token).unwrap_err().unwrap(),
+        ce(Error::NothingToClaim)
+    );
     assert_eq!(TokenClient::new(&t.env, &token).balance(&alice), got);
     let p = t.lp.pool(&token);
     assert_eq!(p.quote_reserve, 990 * XLM);
@@ -195,10 +208,20 @@ fn slippage_is_enforced_both_ways() {
     let token = launch(&t, 0, 1);
     let alice = funded(&t, 100);
     let q = t.lp.quote_buy(&token, &(50 * XLM));
-    assert_eq!(t.lp.try_buy(&alice, &token, &(50 * XLM), &(q + 1)).unwrap_err().unwrap(), ce(Error::Slippage));
+    assert_eq!(
+        t.lp.try_buy(&alice, &token, &(50 * XLM), &(q + 1))
+            .unwrap_err()
+            .unwrap(),
+        ce(Error::Slippage)
+    );
     let got = t.lp.buy(&alice, &token, &(50 * XLM), &q);
     let qs = t.lp.quote_sell(&token, &got);
-    assert_eq!(t.lp.try_sell(&alice, &token, &got, &(qs + 1)).unwrap_err().unwrap(), ce(Error::Slippage));
+    assert_eq!(
+        t.lp.try_sell(&alice, &token, &got, &(qs + 1))
+            .unwrap_err()
+            .unwrap(),
+        ce(Error::Slippage)
+    );
 }
 
 #[test]
@@ -224,7 +247,9 @@ fn many_traders_can_always_all_sell_out() {
     let b = launch(&t, 0, 2);
     let mut seed: u64 = 7;
     let mut rnd = |m: i128| {
-        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         ((seed >> 33) as i128) % m
     };
     let traders: std::vec::Vec<Address> = (0..6).map(|_| funded(&t, 50_000)).collect();
@@ -244,7 +269,9 @@ fn many_traders_can_always_all_sell_out() {
             let k_before = (before.virtual_reserve + before.quote_reserve) * before.token_reserve;
             t.lp.sell(tr, &token, &amt, &0);
             let after = t.lp.pool(&token);
-            assert!((after.virtual_reserve + after.quote_reserve) * after.token_reserve >= k_before);
+            assert!(
+                (after.virtual_reserve + after.quote_reserve) * after.token_reserve >= k_before
+            );
         }
         books_match(&t);
     }
@@ -360,10 +387,21 @@ fn bad_amounts_and_unknown_tokens_are_refused() {
     let t = setup();
     let token = launch(&t, 0, 1);
     let alice = funded(&t, 100);
-    assert_eq!(t.lp.try_buy(&alice, &token, &0, &0).unwrap_err().unwrap(), ce(Error::BadAmount));
-    assert_eq!(t.lp.try_sell(&alice, &token, &-5, &0).unwrap_err().unwrap(), ce(Error::BadAmount));
+    assert_eq!(
+        t.lp.try_buy(&alice, &token, &0, &0).unwrap_err().unwrap(),
+        ce(Error::BadAmount)
+    );
+    assert_eq!(
+        t.lp.try_sell(&alice, &token, &-5, &0).unwrap_err().unwrap(),
+        ce(Error::BadAmount)
+    );
     let stranger = Address::generate(&t.env);
-    assert_eq!(t.lp.try_buy(&alice, &stranger, &XLM, &0).unwrap_err().unwrap(), ce(Error::NotFound));
+    assert_eq!(
+        t.lp.try_buy(&alice, &stranger, &XLM, &0)
+            .unwrap_err()
+            .unwrap(),
+        ce(Error::NotFound)
+    );
     // selling tokens you do not have fails in the token
     assert!(t.lp.try_sell(&alice, &token, &1_000, &0).is_err());
 }
@@ -375,13 +413,33 @@ fn salts_are_per_dev() {
     // same creator, same salt: refused (address taken)
     assert!(t
         .lp
-        .try_launch(&t.dev, &String::from_str(&t.env, "X"), &String::from_str(&t.env, "X"), &t.xlm.address, &0, &Bytes::new(&t.env), &no_info(&t.env), &salt(&t.env, 9), &0, &0)
+        .try_launch(
+            &t.dev,
+            &String::from_str(&t.env, "X"),
+            &String::from_str(&t.env, "X"),
+            &t.xlm.address,
+            &0,
+            &Bytes::new(&t.env),
+            &no_info(&t.env),
+            &salt(&t.env, 9),
+            &0,
+            &0
+        )
         .is_err());
     // another creator with the same salt gets another address
     let other = Address::generate(&t.env);
-    let b = t
-        .lp
-        .launch(&other, &String::from_str(&t.env, "X"), &String::from_str(&t.env, "X"), &t.xlm.address, &0, &Bytes::new(&t.env), &no_info(&t.env), &salt(&t.env, 9), &0, &0);
+    let b = t.lp.launch(
+        &other,
+        &String::from_str(&t.env, "X"),
+        &String::from_str(&t.env, "X"),
+        &t.xlm.address,
+        &0,
+        &Bytes::new(&t.env),
+        &no_info(&t.env),
+        &salt(&t.env, 9),
+        &0,
+        &0,
+    );
     assert_ne!(a, b);
     let page = t.lp.pools(&0, &10);
     assert_eq!(page.len(), 2);
@@ -397,21 +455,64 @@ fn a_logo_is_written_once_by_the_dev_only() {
     let img = webp(&t.env, 4000);
     let mallory = Address::generate(&t.env);
     t.env.set_auths(&[]);
-    let inv = MockAuthInvoke { contract: &t.lp.address, fn_name: "set_logo", args: (token.clone(), img.clone()).into_val(&t.env), sub_invokes: &[] };
-    assert!(t.lp.mock_auths(&[MockAuth { address: &mallory, invoke: &inv }]).try_set_logo(&token, &img).is_err());
-    t.lp.mock_auths(&[MockAuth { address: &t.dev, invoke: &inv }]).set_logo(&token, &img);
+    let inv = MockAuthInvoke {
+        contract: &t.lp.address,
+        fn_name: "set_logo",
+        args: (token.clone(), img.clone()).into_val(&t.env),
+        sub_invokes: &[],
+    };
+    assert!(t
+        .lp
+        .mock_auths(&[MockAuth {
+            address: &mallory,
+            invoke: &inv
+        }])
+        .try_set_logo(&token, &img)
+        .is_err());
+    t.lp.mock_auths(&[MockAuth {
+        address: &t.dev,
+        invoke: &inv,
+    }])
+    .set_logo(&token, &img);
     assert_eq!(t.lp.logo(&token), Some(img.clone()));
     t.env.mock_all_auths();
-    assert_eq!(t.lp.try_set_logo(&token, &webp(&t.env, 100)).unwrap_err().unwrap(), ce(Error::LogoAlreadySet));
+    assert_eq!(
+        t.lp.try_set_logo(&token, &webp(&t.env, 100))
+            .unwrap_err()
+            .unwrap(),
+        ce(Error::LogoAlreadySet)
+    );
     t.lp.bump_logo(&token);
 }
 
 #[test]
 fn logos_are_checked_at_launch() {
     let t = setup();
-    let big = t.lp.try_launch(&t.dev, &String::from_str(&t.env, "Big"), &String::from_str(&t.env, "BIG"), &t.xlm.address, &0, &webp(&t.env, MAX_LOGO_BYTES as usize + 1), &no_info(&t.env), &salt(&t.env, 5), &0, &0);
+    let big = t.lp.try_launch(
+        &t.dev,
+        &String::from_str(&t.env, "Big"),
+        &String::from_str(&t.env, "BIG"),
+        &t.xlm.address,
+        &0,
+        &webp(&t.env, MAX_LOGO_BYTES as usize + 1),
+        &no_info(&t.env),
+        &salt(&t.env, 5),
+        &0,
+        &0,
+    );
     assert_eq!(big.unwrap_err().unwrap(), ce(Error::LogoTooLarge));
-    let svg = t.lp.try_launch(&t.dev, &String::from_str(&t.env, "Svg"), &String::from_str(&t.env, "SVG"), &t.xlm.address, &0, &Bytes::from_slice(&t.env, b"<svg onload=alert(1)>"), &no_info(&t.env), &salt(&t.env, 6), &0, &0);
+    let svg = t.lp.try_launch(
+        &t.dev,
+        &String::from_str(&t.env, "Svg"),
+        &String::from_str(&t.env, "SVG"),
+        &t.xlm.address,
+        &0,
+        &Bytes::from_slice(&t.env, b"<svg onload=alert(1)>"),
+        &no_info(&t.env),
+        &salt(&t.env, 6),
+        &0,
+        &0,
+    );
     assert_eq!(svg.unwrap_err().unwrap(), ce(Error::NotImage));
     // a failed launch leaves nothing behind
     assert_eq!(t.lp.count(), 0);
@@ -427,13 +528,35 @@ fn info_is_stored_once_at_launch() {
         telegram: String::from_str(&t.env, "https://t.me/example"),
         other: String::from_str(&t.env, ""),
     };
-    let token = t.lp.launch(&t.dev, &String::from_str(&t.env, "Info Cat"), &String::from_str(&t.env, "INFO"), &t.xlm.address, &0, &Bytes::new(&t.env), &info, &salt(&t.env, 7), &0, &0);
+    let token = t.lp.launch(
+        &t.dev,
+        &String::from_str(&t.env, "Info Cat"),
+        &String::from_str(&t.env, "INFO"),
+        &t.xlm.address,
+        &0,
+        &Bytes::new(&t.env),
+        &info,
+        &salt(&t.env, 7),
+        &0,
+        &0,
+    );
     assert_eq!(t.lp.info(&token), Some(info));
     let plain = launch(&t, 0, 8);
     assert_eq!(t.lp.info(&plain), None);
     let mut long = no_info(&t.env);
     long.description = String::from_str(&t.env, &"x".repeat(281));
-    let r = t.lp.try_launch(&t.dev, &String::from_str(&t.env, "Long"), &String::from_str(&t.env, "LONG"), &t.xlm.address, &0, &Bytes::new(&t.env), &long, &salt(&t.env, 9), &0, &0);
+    let r = t.lp.try_launch(
+        &t.dev,
+        &String::from_str(&t.env, "Long"),
+        &String::from_str(&t.env, "LONG"),
+        &t.xlm.address,
+        &0,
+        &Bytes::new(&t.env),
+        &long,
+        &salt(&t.env, 9),
+        &0,
+        &0,
+    );
     assert_eq!(r.unwrap_err().unwrap(), ce(Error::InfoTooLong));
 }
 
@@ -447,11 +570,28 @@ fn only_the_dev_can_claim_and_books_stay_whole() {
     books_match(&t);
     let mallory = Address::generate(&t.env);
     t.env.set_auths(&[]);
-    let inv = MockAuthInvoke { contract: &t.lp.address, fn_name: "claim", args: (token.clone(),).into_val(&t.env), sub_invokes: &[] };
-    assert!(t.lp.mock_auths(&[MockAuth { address: &mallory, invoke: &inv }]).try_claim(&token).is_err());
+    let inv = MockAuthInvoke {
+        contract: &t.lp.address,
+        fn_name: "claim",
+        args: (token.clone(),).into_val(&t.env),
+        sub_invokes: &[],
+    };
+    assert!(t
+        .lp
+        .mock_auths(&[MockAuth {
+            address: &mallory,
+            invoke: &inv
+        }])
+        .try_claim(&token)
+        .is_err());
     let fees = t.lp.pool(&token).dev_fees;
     assert!(fees > 0);
-    let paid = t.lp.mock_auths(&[MockAuth { address: &t.dev, invoke: &inv }]).claim(&token);
+    let paid =
+        t.lp.mock_auths(&[MockAuth {
+            address: &t.dev,
+            invoke: &inv,
+        }])
+        .claim(&token);
     assert_eq!(paid, fees);
     assert_eq!(t.xlm.balance(&t.dev), fees);
     let p = t.lp.pool(&token);
@@ -465,25 +605,67 @@ fn only_the_dev_can_claim_and_books_stay_whole() {
 }
 
 fn try_symbol(t: &T, sym: &str, n: u8) -> Result<Address, soroban_sdk::Error> {
-    t.lp
-        .try_launch(&t.dev, &String::from_str(&t.env, "Name"), &String::from_str(&t.env, sym), &t.xlm.address, &0, &Bytes::new(&t.env), &no_info(&t.env), &salt(&t.env, n), &0, &0)
-        .map(|r| r.unwrap())
-        .map_err(|e| e.unwrap())
+    t.lp.try_launch(
+        &t.dev,
+        &String::from_str(&t.env, "Name"),
+        &String::from_str(&t.env, sym),
+        &t.xlm.address,
+        &0,
+        &Bytes::new(&t.env),
+        &no_info(&t.env),
+        &salt(&t.env, n),
+        &0,
+        &0,
+    )
+    .map(|r| r.unwrap())
+    .map_err(|e| e.unwrap())
 }
 
 #[test]
 fn symbols_are_plain_unique_and_never_a_real_asset() {
     let t = setup();
-    for (i, bad) in ["", "cat", "CAT ", " CAT", "C-AT", "ХLM", "TOOLONGSYMBOL", "USDC", "XLM", "BTC"].iter().enumerate() {
-        assert_eq!(try_symbol(&t, bad, 40 + i as u8).unwrap_err(), ce(Error::BadSymbol), "{bad:?}");
+    for (i, bad) in [
+        "",
+        "cat",
+        "CAT ",
+        " CAT",
+        "C-AT",
+        "ХLM",
+        "TOOLONGSYMBOL",
+        "USDC",
+        "XLM",
+        "BTC",
+    ]
+    .iter()
+    .enumerate()
+    {
+        assert_eq!(
+            try_symbol(&t, bad, 40 + i as u8).unwrap_err(),
+            ce(Error::BadSymbol),
+            "{bad:?}"
+        );
     }
     let cat = try_symbol(&t, "CAT", 60).unwrap();
     assert_eq!(t.lp.token_of(&String::from_str(&t.env, "CAT")), Some(cat));
     assert_eq!(t.lp.token_of(&String::from_str(&t.env, "DOG")), None);
     // a second CAT, from anyone, is refused
-    assert_eq!(try_symbol(&t, "CAT", 61).unwrap_err(), ce(Error::SymbolTaken));
+    assert_eq!(
+        try_symbol(&t, "CAT", 61).unwrap_err(),
+        ce(Error::SymbolTaken)
+    );
     let other = Address::generate(&t.env);
-    let r = t.lp.try_launch(&other, &String::from_str(&t.env, "Cat 2"), &String::from_str(&t.env, "CAT"), &t.xlm.address, &0, &Bytes::new(&t.env), &no_info(&t.env), &salt(&t.env, 62), &0, &0);
+    let r = t.lp.try_launch(
+        &other,
+        &String::from_str(&t.env, "Cat 2"),
+        &String::from_str(&t.env, "CAT"),
+        &t.xlm.address,
+        &0,
+        &Bytes::new(&t.env),
+        &no_info(&t.env),
+        &salt(&t.env, 62),
+        &0,
+        &0,
+    );
     assert_eq!(r.unwrap_err().unwrap(), ce(Error::SymbolTaken));
     assert!(try_symbol(&t, "CAT2", 63).is_ok());
 }
@@ -493,10 +675,24 @@ fn first_buy_takes_at_most_five_percent() {
     let t = setup();
     t.sac.mint(&t.dev, &(5_000 * XLM));
     let go = |amount: i128, sym: &str, n: u8| {
-        t.lp.try_launch(&t.dev, &String::from_str(&t.env, "Big Dev"), &String::from_str(&t.env, sym), &t.xlm.address, &0, &Bytes::new(&t.env), &no_info(&t.env), &salt(&t.env, n), &amount, &0)
+        t.lp.try_launch(
+            &t.dev,
+            &String::from_str(&t.env, "Big Dev"),
+            &String::from_str(&t.env, sym),
+            &t.xlm.address,
+            &0,
+            &Bytes::new(&t.env),
+            &no_info(&t.env),
+            &salt(&t.env, n),
+            &amount,
+            &0,
+        )
     };
     // ~1,400 XLM buys about 5%: 2,000 XLM is over the cap, and nothing is left behind
-    assert_eq!(go(2_000 * XLM, "BIG", 70).unwrap_err().unwrap(), ce(Error::FirstBuyTooLarge));
+    assert_eq!(
+        go(2_000 * XLM, "BIG", 70).unwrap_err().unwrap(),
+        ce(Error::FirstBuyTooLarge)
+    );
     assert_eq!(t.lp.count(), 0);
     assert_eq!(t.lp.token_of(&String::from_str(&t.env, "BIG")), None);
     let token = go(1_300 * XLM, "BIG", 71).unwrap().unwrap();
@@ -508,37 +704,97 @@ fn first_buy_takes_at_most_five_percent() {
 fn every_quote_asset_starts_at_3200_dollars() {
     let t = setup();
     let mk = |q: &Address, sym: &str, n: u8| {
-        t.lp.launch(&t.dev, &String::from_str(&t.env, "Q"), &String::from_str(&t.env, sym), q, &0, &Bytes::new(&t.env), &no_info(&t.env), &salt(&t.env, n), &0, &0)
+        t.lp.launch(
+            &t.dev,
+            &String::from_str(&t.env, "Q"),
+            &String::from_str(&t.env, sym),
+            q,
+            &0,
+            &Bytes::new(&t.env),
+            &no_info(&t.env),
+            &salt(&t.env, n),
+            &0,
+            &0,
+        )
     };
     let a = mk(&t.usdc.address, "QUSD", 80);
     let b = mk(&t.btc.address, "QBTC", 81);
     // 3,200 USDC, and 3,200 / 95,000 BTC = 0.0336842 BTC
     assert_eq!(t.lp.pool(&a).virtual_reserve, 3_200 * XLM);
-    assert_eq!(t.lp.pool(&b).virtual_reserve, 3_200 * XLM * 100_000_000_000_000 / P_BTC);
+    assert_eq!(
+        t.lp.pool(&b).virtual_reserve,
+        3_200 * XLM * 100_000_000_000_000 / P_BTC
+    );
     assert_eq!(t.lp.pool(&a).quote, t.usdc.address);
     // trades and dev fees in the pool's own asset
     let alice = Address::generate(&t.env);
     t.usdc.mint(&alice, &(100 * XLM));
     let got = t.lp.buy(&alice, &a, &(100 * XLM), &0);
     assert!(got > 0);
-    assert_eq!(TokenClient::new(&t.env, &t.usdc.address).balance(&t.lp.address), 100 * XLM);
+    assert_eq!(
+        TokenClient::new(&t.env, &t.usdc.address).balance(&t.lp.address),
+        100 * XLM
+    );
     let back = t.lp.sell(&alice, &a, &got, &0);
-    assert_eq!(TokenClient::new(&t.env, &t.usdc.address).balance(&alice), back);
+    assert_eq!(
+        TokenClient::new(&t.env, &t.usdc.address).balance(&alice),
+        back
+    );
     // an asset that is not on the list is refused
-    let other = t.env.register_stellar_asset_contract_v2(Address::generate(&t.env));
-    let r = t.lp.try_launch(&t.dev, &String::from_str(&t.env, "Q"), &String::from_str(&t.env, "QOTH"), &other.address(), &0, &Bytes::new(&t.env), &no_info(&t.env), &salt(&t.env, 82), &0, &0);
+    let other = t
+        .env
+        .register_stellar_asset_contract_v2(Address::generate(&t.env));
+    let r = t.lp.try_launch(
+        &t.dev,
+        &String::from_str(&t.env, "Q"),
+        &String::from_str(&t.env, "QOTH"),
+        &other.address(),
+        &0,
+        &Bytes::new(&t.env),
+        &no_info(&t.env),
+        &salt(&t.env, 82),
+        &0,
+        &0,
+    );
     assert_eq!(r.unwrap_err().unwrap(), ce(Error::QuoteNotAllowed));
 }
 
 #[test]
 fn a_stale_oracle_stops_the_launch() {
     let t = setup();
-    t.env.ledger().with_mut(|l| l.timestamp += ORACLE_MAX_AGE + 1);
-    let r = t.lp.try_launch(&t.dev, &String::from_str(&t.env, "Q"), &String::from_str(&t.env, "STALE"), &t.xlm.address, &0, &Bytes::new(&t.env), &no_info(&t.env), &salt(&t.env, 90), &0, &0);
+    t.env
+        .ledger()
+        .with_mut(|l| l.timestamp += ORACLE_MAX_AGE + 1);
+    let r = t.lp.try_launch(
+        &t.dev,
+        &String::from_str(&t.env, "Q"),
+        &String::from_str(&t.env, "STALE"),
+        &t.xlm.address,
+        &0,
+        &Bytes::new(&t.env),
+        &no_info(&t.env),
+        &salt(&t.env, 90),
+        &0,
+        &0,
+    );
     assert_eq!(r.unwrap_err().unwrap(), ce(Error::OracleUnavailable));
     // a fresh price lets it through
     t.oracle.set_price(&Symbol::new(&t.env, "XLM"), &P_XLM);
-    assert!(t.lp.try_launch(&t.dev, &String::from_str(&t.env, "Q"), &String::from_str(&t.env, "STALE"), &t.xlm.address, &0, &Bytes::new(&t.env), &no_info(&t.env), &salt(&t.env, 90), &0, &0).is_ok());
+    assert!(t
+        .lp
+        .try_launch(
+            &t.dev,
+            &String::from_str(&t.env, "Q"),
+            &String::from_str(&t.env, "STALE"),
+            &t.xlm.address,
+            &0,
+            &Bytes::new(&t.env),
+            &no_info(&t.env),
+            &salt(&t.env, 90),
+            &0,
+            &0
+        )
+        .is_ok());
 }
 
 // ---------------- graduation and the STEQ DEX ----------------
@@ -571,7 +827,12 @@ fn graduation_keeps_the_price_and_burns_the_rest() {
     let before = t.lp.pool(&token);
     assert!(!before.graduated);
     assert!(t.lp.pairs_of(&token).is_empty());
-    assert_eq!(t.lp.try_create_pair(&a, &token, &t.usdc.address, &1_000_000, &1_000_000).unwrap_err().unwrap(), ce(Error::NotGraduated));
+    assert_eq!(
+        t.lp.try_create_pair(&a, &token, &t.usdc.address, &1_000_000, &1_000_000)
+            .unwrap_err()
+            .unwrap(),
+        ce(Error::NotGraduated)
+    );
     // the buy that crosses the line
     t.lp.buy(&a, &token, &(room / 10), &0);
     let p = t.lp.pool(&token);
@@ -584,18 +845,32 @@ fn graduation_keeps_the_price_and_burns_the_rest() {
     let curve_tokens = pr.token_reserve + burned;
     let curve_price = ((p.virtual_reserve + pr.quote_reserve) as f64) / (curve_tokens as f64);
     let pair_price = (pr.quote_reserve as f64) / (pr.token_reserve as f64);
-    assert!((pair_price / curve_price - 1.0).abs() < 1e-9, "{} {}", pair_price, curve_price);
+    assert!(
+        (pair_price / curve_price - 1.0).abs() < 1e-9,
+        "{} {}",
+        pair_price,
+        curve_price
+    );
     // about 16 times the starting price, so about $51,200
     let x = pair_price / start_price;
     assert!(x > 15.8 && x < 16.01, "{}", x);
     // a quarter of the supply was left on the curve: 18.75% to the pair, 6.25% burned
     let pct = |n: i128| (n as f64) * 100.0 / (SUPPLY as f64);
-    assert!((pct(pr.token_reserve) - 18.75).abs() < 0.1, "{}", pct(pr.token_reserve));
+    assert!(
+        (pct(pr.token_reserve) - 18.75).abs() < 0.1,
+        "{}",
+        pct(pr.token_reserve)
+    );
     assert!((pct(burned) - 6.25).abs() < 0.1, "{}", pct(burned));
     // nobody owns the base: it can never be taken out
     assert_eq!(pr.locked, pr.shares);
     assert_eq!(t.lp.share(&token, &t.xlm.address, &t.dev), 0);
-    assert_eq!(t.lp.try_remove_liquidity(&t.dev, &token, &t.xlm.address, &1, &0, &0).unwrap_err().unwrap(), ce(Error::NotEnoughShares));
+    assert_eq!(
+        t.lp.try_remove_liquidity(&t.dev, &token, &t.xlm.address, &1, &0, &0)
+            .unwrap_err()
+            .unwrap(),
+        ce(Error::NotEnoughShares)
+    );
     books_match(&t);
 }
 
@@ -610,7 +885,12 @@ fn the_cut_buy_keeps_the_slippage_limit() {
     let q = t.lp.quote_buy(&token, &want);
     assert!(t.lp.quote_used(&token, &want) < want);
     // asking for one token more than the cut buy gives fails: the limit is not scaled down
-    assert_eq!(t.lp.try_buy(&a, &token, &want, &(q + 1)).unwrap_err().unwrap(), ce(Error::Slippage));
+    assert_eq!(
+        t.lp.try_buy(&a, &token, &want, &(q + 1))
+            .unwrap_err()
+            .unwrap(),
+        ce(Error::Slippage)
+    );
     let got = t.lp.buy(&a, &token, &want, &q);
     assert_eq!(got, q);
     assert!(t.lp.pool(&token).graduated);
@@ -627,7 +907,10 @@ fn after_graduation_trades_run_on_the_pair_and_everyone_can_sell() {
     // buy and sell through the same entry points, and through swap
     let c = funded(&t, 5_000);
     let q = t.lp.quote_buy(&token, &(1_000 * XLM));
-    assert_eq!(q, t.lp.quote_swap(&token, &t.xlm.address, &true, &(1_000 * XLM)));
+    assert_eq!(
+        q,
+        t.lp.quote_swap(&token, &t.xlm.address, &true, &(1_000 * XLM))
+    );
     let got = t.lp.buy(&c, &token, &(1_000 * XLM), &q);
     assert_eq!(got, q);
     let k = |p: &Pair| p.quote_reserve * p.token_reserve;
@@ -637,7 +920,12 @@ fn after_graduation_trades_run_on_the_pair_and_everyone_can_sell() {
     assert_eq!(pr1.dev_fees, 10 * XLM);
     let half = got / 2;
     let qs = t.lp.quote_sell(&token, &half);
-    assert_eq!(t.lp.try_sell(&c, &token, &half, &(qs + 1)).unwrap_err().unwrap(), ce(Error::Slippage));
+    assert_eq!(
+        t.lp.try_sell(&c, &token, &half, &(qs + 1))
+            .unwrap_err()
+            .unwrap(),
+        ce(Error::Slippage)
+    );
     assert_eq!(t.lp.sell(&c, &token, &half, &qs), qs);
     t.lp.swap(&c, &token, &t.xlm.address, &false, &(got - half), &0);
     // everyone who bought on the curve sells everything on the pair
@@ -658,7 +946,10 @@ fn after_graduation_trades_run_on_the_pair_and_everyone_can_sell() {
     assert_eq!(t.lp.claim(&token), curve_fees + pair_fees);
     assert_eq!(t.xlm.balance(&t.dev), curve_fees + pair_fees);
     assert_eq!(t.lp.pair(&token, &t.xlm.address).dev_fees, 0);
-    assert_eq!(t.lp.try_claim(&token).unwrap_err().unwrap(), ce(Error::NothingToClaim));
+    assert_eq!(
+        t.lp.try_claim(&token).unwrap_err().unwrap(),
+        ce(Error::NothingToClaim)
+    );
     books_match(&t);
 }
 
@@ -675,7 +966,8 @@ fn anyone_can_add_liquidity_and_take_out_only_their_own() {
     let tokens = tk.balance(&alice) / 2;
     let x0 = t.xlm.balance(&alice);
     let pr0 = t.lp.pair(&token, &xlm);
-    let shares = t.lp.add_liquidity(&alice, &token, &xlm, &tokens, &(50_000 * XLM), &0);
+    let shares =
+        t.lp.add_liquidity(&alice, &token, &xlm, &tokens, &(50_000 * XLM), &0);
     assert!(shares > 0);
     assert_eq!(t.lp.share(&token, &xlm, &alice), shares);
     let pr1 = t.lp.pair(&token, &xlm);
@@ -687,7 +979,9 @@ fn anyone_can_add_liquidity_and_take_out_only_their_own() {
     let put_xlm = x0 - t.xlm.balance(&alice);
     // min_shares is enforced
     assert_eq!(
-        t.lp.try_add_liquidity(&alice, &token, &xlm, &1_000_000, &(1_000 * XLM), &i128::MAX).unwrap_err().unwrap(),
+        t.lp.try_add_liquidity(&alice, &token, &xlm, &1_000_000, &(1_000 * XLM), &i128::MAX)
+            .unwrap_err()
+            .unwrap(),
         ce(Error::Slippage)
     );
     // trading makes fees for the liquidity
@@ -698,8 +992,18 @@ fn anyone_can_add_liquidity_and_take_out_only_their_own() {
     }
     // bob cannot take alice's shares, alice cannot take more than hers
     let bob = funded(&t, 1);
-    assert_eq!(t.lp.try_remove_liquidity(&bob, &token, &xlm, &1, &0, &0).unwrap_err().unwrap(), ce(Error::NotEnoughShares));
-    assert_eq!(t.lp.try_remove_liquidity(&alice, &token, &xlm, &(shares + 1), &0, &0).unwrap_err().unwrap(), ce(Error::NotEnoughShares));
+    assert_eq!(
+        t.lp.try_remove_liquidity(&bob, &token, &xlm, &1, &0, &0)
+            .unwrap_err()
+            .unwrap(),
+        ce(Error::NotEnoughShares)
+    );
+    assert_eq!(
+        t.lp.try_remove_liquidity(&alice, &token, &xlm, &(shares + 1), &0, &0)
+            .unwrap_err()
+            .unwrap(),
+        ce(Error::NotEnoughShares)
+    );
     let x_before = t.xlm.balance(&alice);
     let tk_before = tk.balance(&alice);
     let (got_t, got_q) = t.lp.remove_liquidity(&alice, &token, &xlm, &shares, &0, &0);
@@ -728,15 +1032,39 @@ fn more_pairs_can_be_opened_after_graduation() {
     t.usdc.mint(&carol, &(10_000 * XLM));
     let tokens = tk.balance(&carol) / 2;
     // not an allowed quote asset, and not the graduation pair again
-    let other = t.env.register_stellar_asset_contract_v2(Address::generate(&t.env)).address();
-    assert_eq!(t.lp.try_create_pair(&carol, &token, &other, &tokens, &XLM).unwrap_err().unwrap(), ce(Error::QuoteNotAllowed));
-    assert_eq!(t.lp.try_create_pair(&carol, &token, &t.xlm.address, &tokens, &XLM).unwrap_err().unwrap(), ce(Error::PairExists));
-    assert_eq!(t.lp.try_create_pair(&carol, &token, &usdc, &1, &1).unwrap_err().unwrap(), ce(Error::TooLittleLiquidity));
-    let mine = t.lp.create_pair(&carol, &token, &usdc, &tokens, &(2_000 * XLM));
+    let other = t
+        .env
+        .register_stellar_asset_contract_v2(Address::generate(&t.env))
+        .address();
+    assert_eq!(
+        t.lp.try_create_pair(&carol, &token, &other, &tokens, &XLM)
+            .unwrap_err()
+            .unwrap(),
+        ce(Error::QuoteNotAllowed)
+    );
+    assert_eq!(
+        t.lp.try_create_pair(&carol, &token, &t.xlm.address, &tokens, &XLM)
+            .unwrap_err()
+            .unwrap(),
+        ce(Error::PairExists)
+    );
+    assert_eq!(
+        t.lp.try_create_pair(&carol, &token, &usdc, &1, &1)
+            .unwrap_err()
+            .unwrap(),
+        ce(Error::TooLittleLiquidity)
+    );
+    let mine =
+        t.lp.create_pair(&carol, &token, &usdc, &tokens, &(2_000 * XLM));
     let pr = t.lp.pair(&token, &usdc);
     assert_eq!(pr.locked, MIN_LIQUIDITY);
     assert_eq!(mine, pr.shares - MIN_LIQUIDITY);
-    assert_eq!(t.lp.try_create_pair(&carol, &token, &usdc, &tokens, &(2_000 * XLM)).unwrap_err().unwrap(), ce(Error::PairExists));
+    assert_eq!(
+        t.lp.try_create_pair(&carol, &token, &usdc, &tokens, &(2_000 * XLM))
+            .unwrap_err()
+            .unwrap(),
+        ce(Error::PairExists)
+    );
     let pairs = t.lp.pairs_of(&token);
     assert_eq!(pairs.len(), 2);
     assert_eq!(pairs.get(0).unwrap().quote, t.xlm.address);
@@ -750,14 +1078,20 @@ fn more_pairs_can_be_opened_after_graduation() {
     let ub = TokenClient::new(&t.env, &usdc);
     assert_eq!(t.lp.claim_pair(&token, &usdc), XLM);
     assert_eq!(ub.balance(&t.dev), XLM);
-    assert_eq!(t.lp.try_claim_pair(&token, &usdc).unwrap_err().unwrap(), ce(Error::NothingToClaim));
+    assert_eq!(
+        t.lp.try_claim_pair(&token, &usdc).unwrap_err().unwrap(),
+        ce(Error::NothingToClaim)
+    );
     // the opener takes out everything they own; MIN_LIQUIDITY stays locked
     t.lp.remove_liquidity(&carol, &token, &usdc, &mine, &0, &0);
     let pr = t.lp.pair(&token, &usdc);
     assert_eq!(pr.shares, MIN_LIQUIDITY);
     assert!(pr.quote_reserve > 0 && pr.token_reserve > 0);
     // the graduation pair did not change
-    assert_eq!(t.lp.pair(&token, &t.xlm.address).locked, t.lp.pair(&token, &t.xlm.address).shares);
+    assert_eq!(
+        t.lp.pair(&token, &t.xlm.address).locked,
+        t.lp.pair(&token, &t.xlm.address).shares
+    );
     books_match(&t);
 }
 
@@ -769,7 +1103,14 @@ fn liquidity_and_claims_need_the_right_signature() {
     let xlm = t.xlm.address.clone();
     let alice = buyers[0].clone();
     t.sac.mint(&alice, &(1_000 * XLM));
-    let shares = t.lp.add_liquidity(&alice, &token, &xlm, &(TokenClient::new(&t.env, &token).balance(&alice) / 4), &(1_000 * XLM), &0);
+    let shares = t.lp.add_liquidity(
+        &alice,
+        &token,
+        &xlm,
+        &(TokenClient::new(&t.env, &token).balance(&alice) / 4),
+        &(1_000 * XLM),
+        &0,
+    );
     let env = &t.env;
     let mallory = Address::generate(env);
     env.set_auths(&[]);
@@ -779,14 +1120,30 @@ fn liquidity_and_claims_need_the_right_signature() {
         invoke: &MockAuthInvoke {
             contract: &t.lp.address,
             fn_name: "remove_liquidity",
-            args: (alice.clone(), token.clone(), xlm.clone(), shares, 0i128, 0i128).into_val(env),
+            args: (
+                alice.clone(),
+                token.clone(),
+                xlm.clone(),
+                shares,
+                0i128,
+                0i128,
+            )
+                .into_val(env),
             sub_invokes: &[],
         },
     }]);
-    assert!(t.lp.try_remove_liquidity(&alice, &token, &xlm, &shares, &0, &0).is_err());
+    assert!(t
+        .lp
+        .try_remove_liquidity(&alice, &token, &xlm, &shares, &0, &0)
+        .is_err());
     env.mock_auths(&[MockAuth {
         address: &mallory,
-        invoke: &MockAuthInvoke { contract: &t.lp.address, fn_name: "claim_pair", args: (token.clone(), xlm.clone()).into_val(env), sub_invokes: &[] },
+        invoke: &MockAuthInvoke {
+            contract: &t.lp.address,
+            fn_name: "claim_pair",
+            args: (token.clone(), xlm.clone()).into_val(env),
+            sub_invokes: &[],
+        },
     }]);
     assert!(t.lp.try_claim_pair(&token, &xlm).is_err());
     env.mock_all_auths();
@@ -818,7 +1175,10 @@ fn every_quote_asset_graduates_the_same_way() {
     let pr = t.lp.pair(&token, &t.usdc.address);
     // $9,600 of real USDC in the pair, locked
     assert!(pr.quote_reserve >= 9_600 * XLM && pr.quote_reserve <= 9_600 * XLM + 2);
-    assert_eq!(TokenClient::new(&t.env, &t.usdc.address).balance(&a), 20_000 * XLM - pr.quote_reserve);
+    assert_eq!(
+        TokenClient::new(&t.env, &t.usdc.address).balance(&a),
+        20_000 * XLM - pr.quote_reserve
+    );
     books_match(&t);
 }
 
@@ -830,7 +1190,9 @@ fn random_trading_and_liquidity_through_graduation_keeps_the_books_whole() {
     let xlm = t.xlm.address.clone();
     let mut seed: u64 = 99;
     let mut rnd = |m: i128| {
-        seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        seed = seed
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         ((seed >> 1) as i128) % m
     };
     let traders: std::vec::Vec<Address> = (0..6).map(|_| funded(&t, 100_000)).collect();
@@ -841,7 +1203,14 @@ fn random_trading_and_liquidity_through_graduation_keeps_the_books_whole() {
         let p = t.lp.pool(&token);
         let action = rnd(10);
         if p.graduated && action == 0 && bal > 0 {
-            let _ = t.lp.try_add_liquidity(tr, &token, &xlm, &(1 + rnd(bal)), &(1 + rnd(t.xlm.balance(tr) + 1)), &0);
+            let _ = t.lp.try_add_liquidity(
+                tr,
+                &token,
+                &xlm,
+                &(1 + rnd(bal)),
+                &(1 + rnd(t.xlm.balance(tr) + 1)),
+                &0,
+            );
         } else if p.graduated && action == 1 {
             let s = t.lp.share(&token, &xlm, tr);
             if s > 0 {
@@ -889,7 +1258,10 @@ fn the_dev_can_redirect_the_fees_once_for_good() {
     let other = Address::generate(&t.env);
     // not to the launchpad, the dev itself or the token
     for bad in [t.lp.address.clone(), t.dev.clone(), token.clone()] {
-        assert_eq!(t.lp.try_redirect_fees(&token, &bad).unwrap_err().unwrap(), ce(Error::BadRecipient));
+        assert_eq!(
+            t.lp.try_redirect_fees(&token, &bad).unwrap_err().unwrap(),
+            ce(Error::BadRecipient)
+        );
     }
     // only the dev can redirect
     let env = &t.env;
@@ -897,7 +1269,12 @@ fn the_dev_can_redirect_the_fees_once_for_good() {
     env.set_auths(&[]);
     env.mock_auths(&[MockAuth {
         address: &mallory,
-        invoke: &MockAuthInvoke { contract: &t.lp.address, fn_name: "redirect_fees", args: (token.clone(), mallory.clone()).into_val(env), sub_invokes: &[] },
+        invoke: &MockAuthInvoke {
+            contract: &t.lp.address,
+            fn_name: "redirect_fees",
+            args: (token.clone(), mallory.clone()).into_val(env),
+            sub_invokes: &[],
+        },
     }]);
     assert!(t.lp.try_redirect_fees(&token, &mallory).is_err());
     env.mock_all_auths();
@@ -905,7 +1282,12 @@ fn the_dev_can_redirect_the_fees_once_for_good() {
     assert_eq!(t.lp.pool(&token).fee_to, Some(other.clone()));
     assert_eq!(t.lp.pool(&token).dev, t.dev);
     // once only: it can never be changed again, not even back to the dev
-    assert_eq!(t.lp.try_redirect_fees(&token, &mallory).unwrap_err().unwrap(), ce(Error::FeesAlreadyRedirected));
+    assert_eq!(
+        t.lp.try_redirect_fees(&token, &mallory)
+            .unwrap_err()
+            .unwrap(),
+        ce(Error::FeesAlreadyRedirected)
+    );
     // fees earned before and after the redirect go to the new wallet, whoever presses claim
     t.lp.buy(&b, &token, &(1_000 * XLM), &0);
     let owed = t.lp.pool(&token).dev_fees;
@@ -916,7 +1298,10 @@ fn the_dev_can_redirect_the_fees_once_for_good() {
     env.mock_all_auths();
     assert_eq!(t.xlm.balance(&other), owed);
     assert_eq!(t.xlm.balance(&t.dev), dev_before);
-    assert_eq!(t.lp.try_claim(&token).unwrap_err().unwrap(), ce(Error::NothingToClaim));
+    assert_eq!(
+        t.lp.try_claim(&token).unwrap_err().unwrap(),
+        ce(Error::NothingToClaim)
+    );
     // after graduation the pair's fees go there too, and so do other pairs' fees
     let buyers = graduate_it(&t, &token);
     let c = funded(&t, 5_000);

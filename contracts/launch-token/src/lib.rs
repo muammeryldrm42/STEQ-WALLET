@@ -8,7 +8,10 @@
 //! - name, symbol and an image link are set once and never change.
 #![no_std]
 
-use soroban_sdk::{contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error, token, Address, Env, MuxedAddress, String};
+use soroban_sdk::{
+    contract, contracterror, contractevent, contractimpl, contracttype, panic_with_error, token,
+    Address, Env, MuxedAddress, String,
+};
 
 const DAY: u32 = 17_280;
 const TTL_THRESHOLD: u32 = DAY;
@@ -80,7 +83,9 @@ pub struct Burn {
 pub struct LaunchToken;
 
 fn bump(env: &Env) {
-    env.storage().instance().extend_ttl(TTL_THRESHOLD, TTL_EXTEND);
+    env.storage()
+        .instance()
+        .extend_ttl(TTL_THRESHOLD, TTL_EXTEND);
 }
 
 fn nonneg(env: &Env, amount: i128) {
@@ -93,7 +98,9 @@ fn balance_of(env: &Env, id: &Address) -> i128 {
     let k = Key::Balance(id.clone());
     match env.storage().persistent().get::<_, i128>(&k) {
         Some(b) => {
-            env.storage().persistent().extend_ttl(&k, TTL_THRESHOLD, TTL_EXTEND);
+            env.storage()
+                .persistent()
+                .extend_ttl(&k, TTL_THRESHOLD, TTL_EXTEND);
             b
         }
         None => 0,
@@ -103,7 +110,9 @@ fn balance_of(env: &Env, id: &Address) -> i128 {
 fn set_balance(env: &Env, id: &Address, amount: i128) {
     let k = Key::Balance(id.clone());
     env.storage().persistent().set(&k, &amount);
-    env.storage().persistent().extend_ttl(&k, TTL_THRESHOLD, TTL_EXTEND);
+    env.storage()
+        .persistent()
+        .extend_ttl(&k, TTL_THRESHOLD, TTL_EXTEND);
 }
 
 fn spend(env: &Env, from: &Address, amount: i128) {
@@ -118,14 +127,25 @@ fn move_tokens(env: &Env, from: &Address, to: &Address, amount: i128) {
     nonneg(env, amount);
     spend(env, from, amount);
     set_balance(env, to, balance_of(env, to) + amount);
-    Transfer { from: from.clone(), to: to.clone(), amount }.publish(env);
+    Transfer {
+        from: from.clone(),
+        to: to.clone(),
+        amount,
+    }
+    .publish(env);
 }
 
 fn allowance_of(env: &Env, from: &Address, spender: &Address) -> Allowance {
-    let a: Option<Allowance> = env.storage().temporary().get(&Key::Allowance(from.clone(), spender.clone()));
+    let a: Option<Allowance> = env
+        .storage()
+        .temporary()
+        .get(&Key::Allowance(from.clone(), spender.clone()));
     match a {
         Some(a) if a.live_until >= env.ledger().sequence() => a,
-        _ => Allowance { amount: 0, live_until: 0 },
+        _ => Allowance {
+            amount: 0,
+            live_until: 0,
+        },
     }
 }
 
@@ -135,9 +155,13 @@ fn spend_allowance(env: &Env, from: &Address, spender: &Address, amount: i128) {
         panic_with_error!(env, Error::InsufficientAllowance);
     }
     if amount > 0 {
-        env.storage()
-            .temporary()
-            .set(&Key::Allowance(from.clone(), spender.clone()), &Allowance { amount: a.amount - amount, live_until: a.live_until });
+        env.storage().temporary().set(
+            &Key::Allowance(from.clone(), spender.clone()),
+            &Allowance {
+                amount: a.amount - amount,
+                live_until: a.live_until,
+            },
+        );
     }
 }
 
@@ -156,11 +180,32 @@ fn meta(env: &Env) -> Meta {
 #[contractimpl]
 impl LaunchToken {
     /// Mints the whole `supply` to `holder`, once. There is no way to mint again.
-    pub fn __constructor(env: Env, holder: Address, name: String, symbol: String, image: String, supply: i128) {
-        if supply <= 0 || name.len() == 0 || name.len() > 32 || symbol.len() == 0 || symbol.len() > 12 || image.len() > 200 {
+    pub fn __constructor(
+        env: Env,
+        holder: Address,
+        name: String,
+        symbol: String,
+        image: String,
+        supply: i128,
+    ) {
+        if supply <= 0
+            || name.len() == 0
+            || name.len() > 32
+            || symbol.len() == 0
+            || symbol.len() > 12
+            || image.len() > 200
+        {
             panic_with_error!(&env, Error::BadMetadata);
         }
-        env.storage().instance().set(&Key::Meta, &Meta { name, symbol, image, supply });
+        env.storage().instance().set(
+            &Key::Meta,
+            &Meta {
+                name,
+                symbol,
+                image,
+                supply,
+            },
+        );
         bump(&env);
         set_balance(&env, &holder, supply);
     }
@@ -191,12 +236,24 @@ impl token::TokenInterface for LaunchToken {
             panic_with_error!(&env, Error::BadExpiration);
         }
         let k = Key::Allowance(from.clone(), spender.clone());
-        env.storage().temporary().set(&k, &Allowance { amount, live_until: live_until_ledger });
+        env.storage().temporary().set(
+            &k,
+            &Allowance {
+                amount,
+                live_until: live_until_ledger,
+            },
+        );
         if amount > 0 {
             let live_for = live_until_ledger - env.ledger().sequence();
             env.storage().temporary().extend_ttl(&k, live_for, live_for);
         }
-        Approve { from, spender, amount, live_until_ledger }.publish(&env);
+        Approve {
+            from,
+            spender,
+            amount,
+            live_until_ledger,
+        }
+        .publish(&env);
     }
 
     fn balance(env: Env, id: Address) -> i128 {

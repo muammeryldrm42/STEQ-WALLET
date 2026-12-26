@@ -73,7 +73,9 @@ async function main() {
     courier = Keypair.random();
     await friendbot(cfg, courier.publicKey());
   } else {
-    courier = Keypair.fromSecret(process.env.SMOKE_COURIER_SECRET_MAINNET);
+    const secret = process.env.SMOKE_COURIER_SECRET_MAINNET;
+    if (!secret) throw new Error('no SMOKE_COURIER_SECRET_MAINNET in .env');
+    courier = Keypair.fromSecret(secret);
   }
   const seed = () => (network === 'mainnet' ? freshSmokeSeed('launchpad') : randomBytes(64));
   const c = { keys: deriveVaultKeys(seed(), 0) };

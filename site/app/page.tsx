@@ -390,7 +390,7 @@ function Faq() {
     ['Why can exchanges not send to my vault directly?', 'Most exchanges only withdraw to classic G addresses. Send to your courier, then use Move funds to put it in the vault.'],
     ['Can I send to an exchange?', 'Yes, with its memo. A contract payment cannot carry one, so your vault pays your courier with an ML-DSA-87 signature, and the courier pays it on with the memo a few seconds later. If that stops halfway, you can finish it or take it back.'],
     ['Is it audited?', 'Not yet. The contracts are small and heavily tested, but use small amounts on mainnet until an audit is done.'],
-    ['What if I do not use my vault for months?', 'Stellar archives unused contract state but never deletes it, and since Protocol 23 the next transaction restores archived entries automatically. We tested this with an archived vault balance; a vault contract left unused long enough to be archived itself (about six months) has not been tested yet.'],
+    ['What if I do not use my vault for months?', 'Stellar archives unused contract state but never deletes it, and since Protocol 23 the next transaction restores archived entries automatically. We tested this with an archived vault balance; a vault contract left unused long enough to be archived itself (three to six months) has not been tested yet.'],
   ];
   return (
     <section id="faq" className="mx-auto max-w-4xl px-6 py-28 sm:px-8">

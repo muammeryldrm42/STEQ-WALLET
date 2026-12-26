@@ -46,7 +46,7 @@ export class SteqModule implements ModuleInterface {
   moduleType = ModuleType.HOT_WALLET;
   productId = STEQ_ID;
   productName = 'STEQ (post-quantum)';
-  productUrl = 'https://github.com/muammeryldrm42/STEQ-WALLET';
+  productUrl = 'https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn';
   productIcon = ICON;
 
   private async wallet(): Promise<SteqProvider> {

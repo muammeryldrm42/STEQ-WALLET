@@ -102,6 +102,8 @@ export interface Overview {
   changingKey: boolean;
   /** the vault is not in the vault directory yet, so its words alone do not find it */
   unrecorded: boolean;
+  /** another vault that answered to these words before and has newer ones now */
+  replacedVault: string | null;
   /** how the last key change ended, until it was shown */
   rotated: RotationEnd | null;
 }

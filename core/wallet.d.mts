@@ -271,8 +271,14 @@ export declare const marketCalls: {
 
 export declare const DIRECTORY: PerNetwork;
 export declare function vaultKeyHash(publicKey: Uint8Array): Uint8Array;
-/** `restore`: the entry was archived, this simulation brings it back. */
-export declare function findVaultsByKey(server: Server, cfg: NetworkConfig, publicKey: Uint8Array): Promise<{ vaults: Contract[]; restore: rpc.Api.SimulateTransactionRestoreResponse | null }>;
+/** `replaced`: listed, but they answer to another key since. `restore`: the entry was archived, this simulation brings it back. */
+export declare function findVaultsByKey(server: Server, cfg: NetworkConfig, publicKey: Uint8Array): Promise<{ vaults: Contract[]; replaced: Contract[]; restore: rpc.Api.SimulateTransactionRestoreResponse | null }>;
+/** What the directory lists for a key: the vault that obeys it, and one that was changed to other words since. */
+export interface ListedVault {
+  vault: Contract | null;
+  replaced: Contract | null;
+}
+export declare function vaultToOpen(listed: ListedVault | null, created: { vault: Contract; replaced: boolean } | null): Contract | null;
 export declare function restoreDirectoryEntry(server: Server, cfg: NetworkConfig, courier: Keypair, sim: rpc.Api.SimulateTransactionRestoreResponse): Promise<TxDone>;
 export declare function registerVault(server: Server, cfg: NetworkConfig, entry: { courier: Keypair; vault: Contract; mlDsaSecret: Uint8Array; maxFee?: bigint; onSend?: OnSend }): Promise<TxDone>;
 

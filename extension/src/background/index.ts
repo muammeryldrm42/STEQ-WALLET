@@ -528,7 +528,7 @@ async function setCourierNumber(network: NetworkName, acct: Account, from: numbe
 }
 
 /** Records the vault of one account, even if another account was opened in the meantime, unless it has other words by now. */
-const setVault = (network: NetworkName, acct: Account, vault: string) =>
+const setVault = (network: NetworkName, acct: Account, vault: string | null) =>
   changeMeta((now) => accountPatch(now, acct.id, (a) => (a.seedId === acct.seedId ? { vault: { ...a.vault, [network]: vault } } : {})));
 
 /**
@@ -666,23 +666,20 @@ async function vaultAddress(network: NetworkName): Promise<string> {
   const factory = FACTORY[network];
   if (!factory) throw new Error(`STEQ is not deployed on ${network} yet`);
   const { server, cfg } = await net(network);
-  const addr = await w.vaultAddressOf(server, cfg, factory, vk.publicKey);
+  const [addr, listed] = await Promise.all([w.vaultAddressOf(server, cfg, factory, vk.publicKey), directoryVault(network, vk.publicKey).catch(() => null)]);
   if (!addr) throw new Error('could not compute the vault address');
-  if (!(await w.vaultExists(server, cfg, addr))) {
-    // no vault at the address these words create: maybe its key was changed to these words
-    const found = await directoryVault(network, vk.publicKey).catch(() => null);
-    if (found) {
-      await setVault(network, acct, found);
-      return found;
-    }
-    return addr; // not cached, so the directory is asked again until a vault exists
+  const key = await w.vaultPublicKey(server, cfg, addr);
+  const vault = w.vaultToOpen(listed, key && { vault: addr, replaced: bytesToHex(key) !== bytesToHex(vk.publicKey) });
+  // Remembered once it is certain: without an answer from the directory, or without a vault, it is asked again.
+  if (vault && listed) {
+    directoryLooks.set(directoryKey(network, vault, vk.publicKey), { found: true, replaced: listed.replaced, tries: 0, next: 0 });
+    await setVault(network, acct, vault);
   }
-  await setVault(network, acct, addr);
-  return addr;
+  return vault ?? addr;
 }
 
-/** A vault the directory lists for this key (checked on chain), restoring an archived entry if the courier can pay. */
-async function directoryVault(network: NetworkName, publicKey: Uint8Array): Promise<string | null> {
+/** What the directory lists for this key (checked on chain), restoring an archived entry if the courier can pay. */
+async function directoryVault(network: NetworkName, publicKey: Uint8Array): Promise<w.ListedVault> {
   const { server, cfg } = await net(network);
   let res = await w.findVaultsByKey(server, cfg, publicKey);
   if (res.restore) {
@@ -690,25 +687,29 @@ async function directoryVault(network: NetworkName, publicKey: Uint8Array): Prom
     await w.restoreDirectoryEntry(server, cfg, courier, res.restore);
     res = await w.findVaultsByKey(server, cfg, publicKey);
   }
-  if (!res.vaults.length) return null;
-  if (res.vaults.length === 1) return res.vaults[0];
+  const replaced = res.replaced.at(-1) ?? null;
+  if (res.vaults.length < 2) return { vault: res.vaults[0] ?? null, replaced };
   // several vaults moved to the same words: use the one holding the most XLM
   const xlm = w.knownAssets(cfg).find((a) => a.code === 'XLM')!.sac;
   const held = await Promise.all(res.vaults.map((v) => w.tokenBalance(server, cfg, xlm, v).catch(() => 0n)));
-  return res.vaults[held.indexOf(held.reduce((m, x) => (x > m ? x : m), 0n))];
+  return { vault: res.vaults[held.indexOf(held.reduce((m, x) => (x > m ? x : m), 0n))], replaced };
 }
 
 /** The most the courier pays for an entry nobody was asked about. It costs about 0.03 XLM. */
 const RECORD_FEE_CAP = 5_000_000n;
-/** Whether the words alone find a vault: false when it is not in the vault directory yet, null when that is not known. */
-const directoryLooks = new Map<string, { found: boolean | null; tries: number; next: number }>();
+/**
+ * Whether the words alone find a vault: false when it is not in the vault directory yet, null when that is not known.
+ * `replaced`: another vault answered to these words before and has newer ones now.
+ */
+const directoryLooks = new Map<string, { found: boolean | null; replaced?: string | null; tries: number; next: number }>();
 const directoryKey = (network: NetworkName, vault: string, key: Uint8Array) => `${network}:${vault}:${bytesToHex(key).slice(0, 32)}`;
 let recording = false;
 
 /**
  * Once its key was changed, only the vault directory leads from the words to the vault. So the home screen makes sure
  * that the vault is listed there, and lists it when it is not, for example because no node answered right after the
- * change. The key signs the entry, the courier pays for it.
+ * change. The key signs the entry, the courier pays for it. A vault at the address of the words themselves needs no
+ * entry, but it is not always the right one: see vaultToOpen.
  */
 async function keepRecorded(network: NetworkName): Promise<void> {
   const { meta, acct, courier, vk } = await keysFor(network);
@@ -719,14 +720,16 @@ async function keepRecorded(network: NetworkName): Promise<void> {
   if (last && (last.found || Date.now() < last.next)) return;
   recording = true;
   let found: boolean | null = null;
+  let replaced: string | null = null;
   try {
     const { server, cfg } = await net(network);
-    if (vault === w.vaultAddressFor(cfg, FACTORY[network], vk.publicKey)) found = true; // these words created it
-    else {
-      const { vaults, restore } = await w.findVaultsByKey(server, cfg, vk.publicKey);
-      // an archived entry is brought back by whoever restores the words
-      found = Boolean(restore) || vaults.includes(vault);
-    }
+    const listed = await w.findVaultsByKey(server, cfg, vk.publicKey);
+    const own = vault === w.vaultAddressFor(cfg, FACTORY[network], vk.publicKey);
+    replaced = listed.replaced.at(-1) ?? null;
+    // an older version could remember an empty vault that a stranger had opened: the right one is looked for again
+    if (own && !replaced && listed.vaults.some((v) => v !== vault)) await setVault(network, acct, null);
+    // an archived entry is brought back by whoever restores the words
+    found = own || Boolean(listed.restore) || listed.vaults.includes(vault);
     if (!found) {
       await nothingWaiting(network, courier.publicKey());
       await sendNoted({ network, accountId: acct.id, courier: courier.publicKey(), kind: 'send', summary: 'Vault recorded in the vault directory' }, (onSend) =>
@@ -738,7 +741,7 @@ async function keepRecorded(network: NetworkName): Promise<void> {
     /* tried again with a later refresh, less and less often */
   } finally {
     const tries = (last?.tries ?? 0) + 1;
-    directoryLooks.set(key, { found, tries, next: Date.now() + 60_000 * 2 ** Math.min(tries, 6) });
+    directoryLooks.set(key, { found, replaced, tries, next: Date.now() + 60_000 * 2 ** Math.min(tries, 6) });
     recording = false;
   }
 }
@@ -1988,7 +1991,7 @@ async function stillOnWords(seedId: string, moved: MovingAway): Promise<{ keep: 
         if (key && bytesToHex(key) === bytesToHex(keys[moved.index])) vaults.set(mine, moved.index);
       }
       vaults.delete(moved.vault);
-      for (const [vault, i] of vaults) if (!listed.has(i)) keep.push(i === moved.index ? `your ${network} vault (${short(vault)})` : `a ${network} vault that is not in your account list (${short(vault)})`);
+      for (const [vault, i] of vaults) if (!listed.has(i)) keep.push(i === moved.index && !here ? `your ${network} vault (${short(vault)})` : `a ${network} vault that is not in your account list (${short(vault)})`);
 
       if (!here && network === 'testnet') continue; // free test money is not worth a paper
       // a vault that was named stands for its courier too
@@ -3162,6 +3165,7 @@ async function handle(req: Request): Promise<unknown> {
       const courierCourierUnits = courierUnits === null ? 0n : courierUnits;
       const minUnits = BigInt(COURIER_MIN_XLM * 1e7);
       if (deployed && ours) void keepRecorded(network).catch(() => undefined); // the wallet may be locked by now
+      const look = deployed && ours ? directoryLooks.get(directoryKey(network, vault, vk.publicKey)) : undefined;
       // on an overfull testnet, what the vault costs there right now
       const crowdedVaultXlm = times > CROWDED && !deployed ? await w.vaultFee(server, cfg, FACTORY[network], vk.publicKey).then((f) => Number(f / 10_000_000n), () => null) : null;
       const overview: Overview = {
@@ -3185,7 +3189,8 @@ async function handle(req: Request): Promise<unknown> {
         crowdedVaultXlm,
         onItsWay: slow.map((x) => x.summary),
         changingKey: Boolean(meta.rotating),
-        unrecorded: Boolean(deployed && ours) && directoryLooks.get(directoryKey(network, vault, vk.publicKey))?.found === false,
+        unrecorded: look?.found === false,
+        replacedVault: look?.replaced ?? null,
         rotated: meta.rotated ?? (meta.newWordsShown && !rotations.has(meta.newWordsShown) ? { done: null, unfinished: true } : null),
       };
       // a courier without XLM may have been rotated in another browser
@@ -3211,7 +3216,7 @@ async function handle(req: Request): Promise<unknown> {
       const vault = await vaultAddress(network);
       if (await w.vaultExists(server, cfg, vault)) return vault;
       // Asked again, and this time an answer is needed: words a vault was changed to must not open a second, empty one.
-      const moved = await directoryVault(network, vk.publicKey);
+      const moved = w.vaultToOpen(await directoryVault(network, vk.publicKey), null);
       if (moved) {
         await setVault(network, acct, moved);
         return moved;

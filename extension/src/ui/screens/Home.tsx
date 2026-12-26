@@ -491,6 +491,12 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
           anything more to this vault.
         </WarnNote>
       )}
+      {overview.replacedVault && (
+        <WarnNote>
+          These words are out of date: the vault {short(overview.replacedVault)} answers to newer ones now. To open it, restore STEQ with the newest words. If someone may have seen these, keep nothing in the vault
+          shown here.
+        </WarnNote>
+      )}
       {overview.unrecorded && (
         <WarnNote>
           Your words alone do not find this vault yet, because it is not in the vault directory. STEQ records it by itself while it is open and the courier has XLM. Keep STEQ in this browser until this note is gone.

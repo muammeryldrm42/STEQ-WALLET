@@ -1677,23 +1677,39 @@ export function vaultKeyHash(publicKey) {
 /**
  * Vaults the directory lists for `publicKey` that are still controlled by it.
  * Throws when a node does not answer, so that a listed vault is never taken for a missing one.
- * Returns { vaults, restore }: when the directory entry was archived, `restore` holds
- * the simulation to restore it with (restoreDirectoryEntry), and vaults is empty.
+ * Returns { vaults, replaced, restore }: `replaced` are listed vaults that answer to another key
+ * since. When the directory entry was archived, `restore` holds the simulation to restore it with
+ * (restoreDirectoryEntry), and the lists are empty.
  */
 export async function findVaultsByKey(server, cfg, publicKey) {
   const dir = DIRECTORY[cfg.name];
   const sim = await simulateCall(server, cfg, dir, 'vaults_of', [nativeToScVal(vaultKeyHash(publicKey), { type: 'bytes' })]);
-  if (rpc.Api.isSimulationRestore(sim)) return { vaults: [], restore: sim };
+  if (rpc.Api.isSimulationRestore(sim)) return { vaults: [], replaced: [], restore: sim };
   if (!sim.result) throw new Error(simulationError(sim));
   const listed = (scValToNative(sim.result.retval) ?? []).map(String);
   const want = bytesToHex(publicKey);
   const vaults = [];
+  const replaced = [];
   for (const v of listed) {
     const pk = await vaultPublicKey(server, cfg, v);
     if (!pk) throw new Error('a vault that belongs to these words could not be read. Try again in a moment');
-    if (bytesToHex(pk) === want) vaults.push(v);
+    (bytesToHex(pk) === want ? vaults : replaced).push(v);
   }
-  return { vaults, restore: null };
+  return { vaults, replaced, restore: null };
+}
+
+/**
+ * Which vault a key opens. The directory comes before the vault at the key's own address: only the owner of a key can
+ * list a vault under it, while anyone can have the factory open an empty one for a key that is on the ledger, as every
+ * key is once a vault was changed to it. Words that were replaced are told apart first: they open the vault that
+ * answers to newer ones, so that the wallet says so, and no other listed one. Whoever has seen them could have put it there.
+ * @param {{ vault: string | null, replaced: string | null } | null} listed from the directory, null when it did not answer
+ * @param {{ vault: string, replaced: boolean } | null} created the vault at the address the factory gives this key
+ */
+export function vaultToOpen(listed, created) {
+  if (created?.replaced) return created.vault;
+  if (listed?.vault && !listed.replaced) return listed.vault;
+  return created?.vault ?? listed?.replaced ?? null;
 }
 
 /** Brings an archived directory entry back (RestoreFootprint, paid by the courier). */

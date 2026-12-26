@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { call, type CourierLaunchToken, type NetworkName, type Overview, type RotationEnd, type UnlistedAsset, type WalletState } from '../../lib/messages';
 import { amountText, Button, Logo, Card, CopyButton, ErrorNote, ShieldBadge, short, Spinner, usd, WarnNote, Wordmark } from '../components';
+import { openFullPage } from '../layout';
 import { Setup } from './Setup';
 import { Send } from './Send';
 import { Receive } from './Receive';
@@ -8,7 +9,7 @@ import { Swap } from './Swap';
 import { MoveFunds, SweepAll } from './MoveFunds';
 import { courierItem, plainItem, TokenAmounts, UnlistedNote } from './TokenPicker';
 import { AccountButton, Accounts } from './Accounts';
-import { Settings } from './Settings';
+import { Settings, type SettingsPage } from './Settings';
 import { Activity, Assets, Security } from './Tabs';
 import { TokenDetail } from './TokenDetail';
 import { Nfts } from './Nfts';
@@ -22,19 +23,6 @@ import { WaitingPayment } from './WaitingPayment';
 
 type Tab = 'assets' | 'nfts' | 'activity' | 'security';
 type Page = 'wallet' | 'market' | 'launchpad' | 'defi';
-
-async function openFullPage(hash = '') {
-  const url = chrome.runtime.getURL('desktop.html');
-  const contexts = await chrome.runtime.getContexts({ contextTypes: [chrome.runtime.ContextType.TAB], documentUrls: [url, `${url}#market`, `${url}#launchpad`, `${url}#defi`] });
-  const existing = contexts.find((c) => c.tabId !== undefined && c.tabId >= 0);
-  if (existing) {
-    await chrome.tabs.update(existing.tabId, hash ? { active: true, url: url + hash } : { active: true });
-    if (existing.windowId !== undefined && existing.windowId >= 0) await chrome.windows.update(existing.windowId, { focused: true });
-  } else {
-    await chrome.tabs.create({ url: url + hash });
-  }
-  window.close();
-}
 
 function IconButton({ label, onClick, children }: { label: string; onClick: () => void; children: React.ReactNode }) {
   return (
@@ -163,16 +151,28 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
   const [preset, setPreset] = useState<string | undefined>(undefined);
   const [refreshKey, setRefreshKey] = useState(0);
   const [keyChange, setKeyChange] = useState<RotationEnd | null>(null);
-  const [accountsOpen, setAccountsOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [accounts, setAccounts] = useState<'list' | 'import' | null>(null);
+  const [settings, setSettings] = useState<SettingsPage | null>(null);
   const pageOf = (h: string): Page => (h === '#market' ? 'market' : h === '#launchpad' ? 'launchpad' : h === '#defi' ? 'defi' : 'wallet');
   const [page, setPageState] = useState<Page>(() => (wide ? pageOf(location.hash) : 'wallet'));
   const setPage = (p: Page) => {
     setPageState(p);
     history.replaceState(null, '', p === 'wallet' ? location.pathname : `#${p}`);
   };
+  const now = useRef({ page, settings });
+  now.current = { page, settings };
   useEffect(() => {
-    const onHash = () => wide && setPageState(pageOf(location.hash));
+    if (!wide) return;
+    const onHash = () => {
+      const words = /^#(backups|vaultkey|import)$/.exec(location.hash)?.[1];
+      if (!words) return setPageState(pageOf(location.hash));
+      // asked for in the popup: it opens on top of the tab that is shown, whose address comes back
+      setPage(now.current.page);
+      if (now.current.settings === 'vaultkey') return; // new words may be on the screen: they stay there
+      setSettings(words === 'import' ? null : (words as SettingsPage));
+      setAccounts(words === 'import' ? 'import' : null);
+    };
+    onHash();
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, [wide]);
@@ -192,14 +192,12 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
     }
   };
 
-  const settingsRef = useRef(false);
-  settingsRef.current = settingsOpen;
   const load = useCallback(async (passive = false) => {
     try {
-      const now = await call<Overview>({ type: 'overview' }, { passive });
-      setOverview(now);
+      const next = await call<Overview>({ type: 'overview' }, { passive });
+      setOverview(next);
       // stays until it is closed; the window of a running key change, in Settings, says it itself
-      if (now.rotated && !settingsRef.current) setKeyChange(now.rotated);
+      if (next.rotated && !now.current.settings) setKeyChange(next.rotated);
       setError(null);
     } catch (e) {
       const msg = (e as Error).message;
@@ -251,16 +249,20 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
         await call({ type: 'lock' });
         onStateChange();
       }}
-      onAccounts={() => setAccountsOpen(true)}
-      onSettings={() => setSettingsOpen(true)}
+      onAccounts={() => setAccounts('list')}
+      onSettings={() => setSettings('home')}
     />
   );
-  const settingsModal = settingsOpen && (
+  // With their keys both dialogs live on when the screen under them changes, for example once the balances arrive.
+  const settingsModal = settings && (
     <Settings
+      key="settings"
+      page={settings}
+      onPage={setSettings}
       state={state}
       overview={overview}
       onClose={() => {
-        setSettingsOpen(false);
+        setSettings(null);
         void load(); // a key change may be running
       }}
       onChanged={() => {
@@ -269,9 +271,11 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
       }}
     />
   );
-  const accountsModal = accountsOpen && (
+  const accountsModal = accounts && (
     <Accounts
-      onClose={() => setAccountsOpen(false)}
+      key={`accounts-${accounts}`}
+      start={accounts}
+      onClose={() => setAccounts(null)}
       onChanged={() => {
         setOverview(null);
         onStateChange();
@@ -515,7 +519,7 @@ export function Home({ state, wide, onStateChange }: { state: WalletState; wide:
         />
       )}
       {deposits.length > 0 && (
-        <Card className="flex items-center justify-between gap-3 border-accent/40 px-4 py-3">
+        <Card className="flex flex-wrap items-center justify-between gap-3 border-accent/40 px-4 py-3">
           <span className="flex flex-col gap-1 text-[13px]">
             <TokenAmounts items={deposits} />
             <span className="text-xs text-mute">waiting on the courier</span>

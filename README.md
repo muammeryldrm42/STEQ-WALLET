@@ -871,7 +871,7 @@ On testnet: [`a94cba14…bfe4`](https://stellar.expert/explorer/testnet/tx/a94cb
 
 ## 🛠 How to run
 
-**To use it:** install STEQ from the **[Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn)**. The store version is the same as this repository (0.5.40) and works on testnet and mainnet.
+**To use it:** install STEQ from the **[Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn)**. The store version is the same as this repository (0.5.41) and works on testnet and mainnet.
 
 **To build and check it** (Node.js 22.13+; Rust 1.97 and Stellar CLI 30.0.1 only for the contracts):
 
@@ -896,7 +896,7 @@ Short version for agents and reviewers: [AGENTS.md](AGENTS.md).
 
 ### 🧩 The wallet (Chrome extension)
 
-The quickest way is the **[Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn)**. The store version is the same as this repository (0.5.40) and works on both testnet and mainnet. To build it from source instead:
+The quickest way is the **[Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn)**. The store version is the same as this repository (0.5.41) and works on both testnet and mainnet. To build it from source instead:
 
 ```bash
 npm ci
@@ -904,7 +904,7 @@ npm run ext:build
 ```
 
 1. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and pick the `extension/dist` folder.
-2. Click the STEQ icon in the toolbar: the wallet opens in the side panel. The arrow icon opens it as a full page.
+2. Click the STEQ icon in the toolbar: the wallet opens in the side panel. The arrow icon opens it as a full page, and **Switch to popup** in Settings makes it a small window under the icon instead.
 3. It starts on **testnet**: create a wallet, write down the 24 words, pass the 3-word check, set a password.
 4. **Fund with friendbot**, then **Create vault**. Friendbot's XLM lands on the courier, so a banner offers **Move to vault**. (If testnet is overfull its fees look high; see [Live on testnet](#-live-on-testnet).)
 5. **Send** some XLM anywhere (the list also shows the launchpad tokens you hold, with 25/50/75/100% buttons). The review screen shows exactly what the vault authorizes, decoded from the transaction it is about to sign.
@@ -978,12 +978,12 @@ On Vercel: import the repository, set **Root Directory** to `site`, keep the Nex
 - 🏦 **Payments to exchanges:** STEQ recognizes addresses that look like an exchange's and asks for the memo before anything is sent.
 - ⚖️ **Price guard:** on mainnet a swap's price is checked against the median of up to three oracles (Reflector, RedStone, Chainlink).
 - ⏳ **A slow network:** STEQ waits until a transaction is in or can never get in any more, so "sent" and "not sent" are both certain.
-- 🧭 **Side panel and full page**, several accounts, an address book, and warnings for lookalike addresses.
+- 🧭 **Side panel, popup or full page**, several accounts, an address book, and warnings for lookalike addresses.
 
 <details>
 <summary><b>📖 FULL DETAILS</b>: accounts, couriers, exchanges, spending permissions, swaps, tokens and routes, networks, prices</summary>
 
-- **Side panel and full page.** Manifest V3; one React app with a narrow and a wide layout.
+- **Side panel, popup and full page.** Manifest V3; one React app with a narrow and a wide layout. The toolbar icon opens the side panel, or a popup window if you choose that in Settings. Chrome closes a popup at the first click next to it, so from there every screen with recovery words opens in a tab.
 - **Keys never reach the UI.** Signing happens only in the background service worker. UI pages send requests ("prepare this transfer", "confirm it") and get results back. Web pages can only send the dApp methods (through the content script); every other message from anything but STEQ's own pages is refused.
 - **Seed phrase:** 24 BIP39 words. The vault key is ML-DSA-87 derived with HKDF-SHA256; courier keys follow SEP-0005 (`m/44'/148'/n'`), so a courier also opens in any SEP-0005 Stellar wallet.
 - **Accounts:** like Phantom or OKX, one wallet holds several accounts. **Create a new account** derives it from the same 24 words (after a change of vault key, from the new ones): ML-DSA-87 key `n` (HKDF info `steq/ml-dsa-87/n`), its own vault, and couriers starting at SEP-0005 index `n × 1000`, so accounts are not linked on chain through a shared fee payer. **Import a seed phrase** adds another wallet (24 STEQ words, or the 12 or 24 words of Freighter or another SEP-0005 wallet), encrypted with the same password. A new account's courier can be funded from another account in one step. Restoring the 24 words brings back Account 1; adding accounts again brings back the same vaults in order.
@@ -1077,7 +1077,7 @@ Honest list of what exists today and what does not:
 
 - [x] Vault and factory contracts, tested, deployed on testnet
 - [x] ML-DSA-87 authorization signing in JavaScript (`core/steq-core.mjs`), proven end to end on testnet
-- [x] Chrome extension: create or restore a wallet, lock and unlock, deploy the vault, receive, send, exchange deposits, courier rotation, seed reveal, side panel and full page. Driven end to end in Chrome against testnet.
+- [x] Chrome extension: create or restore a wallet, lock and unlock, deploy the vault, receive, send, exchange deposits, courier rotation, seed reveal, side panel, popup and full page. Driven end to end in Chrome against testnet.
 - [x] Swaps through Soroswap and Aquarius from the vault, with slippage control, price impact and quote expiry. Tested on testnet from the extension (including two-hop routes) and from `npm run e2e:testnet`, and on mainnet with `npm run smoke:mainnet` (XLM and USDC). The mainnet oracle reads and route quotes for EURC and AQUA were checked; a mainnet swap of those tokens has not been run yet. Aquarius quotes and `swap_chained` simulations (XLM to USDC, USDT0, AQUA, BTC and EURC) were checked on mainnet; ML-DSA-87 signed Aquarius swaps from a vault (XLM ↔ USDT0 through two hops, XLM ↔ AQUA) ran on mainnet with `npm run smoke:aquarius`.
 - [x] SushiSwap v3 as a third swap protocol (concentrated liquidity, every fee tier quoted), with ML-DSA-87 signed swaps from a vault on mainnet (`npm run smoke:sushi`). It holds the deepest XLM/USDC pool on Stellar and wins quotes for tokens such as BLNT.
 - [x] Curve StableSwap as a fourth swap protocol for stablecoin pairs: pools read from the Curve factory, quoted with `get_dy`, ML-DSA-87 signed USDC ↔ USDT0 swaps from a vault on mainnet (`npm run smoke:curve`). On USDT0/USDC it beats the other venues by a few hundredths of a percent up to about 10,000 USD; larger trades still go to Aquarius.

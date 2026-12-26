@@ -38,6 +38,9 @@ export interface HistoryItem {
   fee?: string;
 }
 
+/** What a click on the toolbar icon opens. */
+export type OpenAs = 'panel' | 'popup';
+
 export interface WalletState {
   hasWallet: boolean;
   unlocked: boolean;
@@ -52,6 +55,7 @@ export interface WalletState {
   accountName: string;
   /** this vault was on the ledger before */
   vaultSeen: boolean;
+  openAs: OpenAs;
 }
 /** Pages that show what they showed last until the ledger has answered. */
 export type SeenPage = 'market' | 'launchpad' | 'defi';
@@ -664,6 +668,8 @@ export type Request =
   | { type: 'depositLaunch'; token: string; amount: string }
   | { type: 'revealSeed'; password: string; accountId?: string }
   | { type: 'setAutoLock'; minutes: number }
+  /** `popupIn`: the window to show the popup in, once the panel it was chosen in is closed */
+  | { type: 'setOpenAs'; as: OpenAs; popupIn?: number }
   | { type: 'history' }
   | { type: 'quoteSwap'; from: string; to: string; amount: string; slippageBps: number }
   | { type: 'confirmSwap'; id: string; acknowledged: boolean; acceptFee?: string }

@@ -19,6 +19,7 @@ export default defineConfig({
     rollupOptions: {
       input: {
         sidepanel: resolve(root, 'sidepanel.html'),
+        popup: resolve(root, 'popup.html'),
         desktop: resolve(root, 'desktop.html'),
         approve: resolve(root, 'approve.html'),
       },

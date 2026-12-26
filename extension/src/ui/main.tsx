@@ -2,12 +2,13 @@ import { StrictMode, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 import { call, type WalletState } from '../lib/messages';
+import { layout, openFullPage } from './layout';
 import { Onboarding } from './screens/Onboarding';
 import { Lock } from './screens/Lock';
 import { Home } from './screens/Home';
 import { Spinner } from './components';
 
-function App({ wide }: { wide: boolean }) {
+function App() {
   const [state, setState] = useState<WalletState | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -33,16 +34,22 @@ function App({ wide }: { wide: boolean }) {
     return () => chrome.storage.onChanged.removeListener(onChange);
   }, [refresh]);
 
-  if (!state) {
+  // the setup shows recovery words or asks for them, and the popup would close halfway: it opens in a tab
+  const setupInTab = layout === 'popup' && state !== null && !state.hasWallet;
+  useEffect(() => {
+    if (setupInTab) void openFullPage();
+  }, [setupInTab]);
+
+  if (!state || setupInTab) {
     return <div className="flex min-h-screen items-center justify-center text-mute">{error ?? <Spinner />}</div>;
   }
   if (!state.hasWallet) return <Onboarding onDone={refresh} />;
   if (!state.unlocked) return <Lock onUnlocked={refresh} lockedUntil={state.lockedUntil} />;
-  return <Home key={state.network} state={state} wide={wide} onStateChange={refresh} />;
+  return <Home key={state.network} state={state} wide={layout === 'wide'} onStateChange={refresh} />;
 }
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <App wide={document.body.dataset.layout === 'wide'} />
+    <App />
   </StrictMode>,
 );

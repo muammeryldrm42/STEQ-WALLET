@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { call, type AccountSummary, type NetworkName, type Overview, type WalletState } from '../../lib/messages';
 import { FACTORY } from '../../lib/config';
 import { AddressText, Button, CopyButton, CopySeed, ErrorNote, Field, inputClass, Modal, short, WarnNote } from '../components';
+import { openWords, switchTo } from '../layout';
 import { WORDS_LABEL } from './Accounts';
 import { AddressBook } from './AddressBook';
 import { ConnectedSites } from './ConnectedSites';
@@ -13,9 +14,9 @@ const REPO_URL = 'https://github.com/muammeryldrm42/STEQ-WALLET';
 /** How long revealed recovery words stay available (24 words take a while to write down). */
 const SEED_SHOW_S = 60;
 
-type Page = 'home' | 'backups' | 'autolock' | 'password' | 'vaultkey' | 'sites' | 'permissions' | 'courier' | 'contacts' | 'network' | 'about' | 'reset';
+export type SettingsPage = 'home' | 'backups' | 'autolock' | 'password' | 'vaultkey' | 'sites' | 'permissions' | 'courier' | 'contacts' | 'network' | 'about' | 'reset';
 
-const TITLES: Record<Page, string> = {
+const TITLES: Record<SettingsPage, string> = {
   home: 'Settings',
   backups: 'Backups',
   autolock: 'Wallet lock',
@@ -50,6 +51,8 @@ const ICONS = {
   courier: 'M3 7h11v9H3zM14 10h4l3 3v3h-7M7.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3zM17.5 19a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3z',
   contacts: 'M6 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM12 11a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM8.5 15.5c.6-1.5 2-2.3 3.5-2.3s2.9.8 3.5 2.3',
   network: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM3.6 9h16.8M3.6 15h16.8M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18',
+  popup: 'M4 5h16v14H4zM4 9h16M13 12h4v4h-4z',
+  panel: 'M4 5h16v14H4zM15 5v14',
   reset: 'M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3',
   info: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 11v5M12 8h.01',
   chevron: 'M9 6l6 6-6 6',
@@ -133,18 +136,21 @@ function ConfirmRotate({ onDone, onCancel }: { onDone: (courier: string, note: s
 
 /** All wallet settings, as a grid of icons like other wallets; each opens its own page. */
 export function Settings({
+  page,
+  onPage,
   state,
   overview,
   onClose,
   onChanged,
 }: {
+  page: SettingsPage;
+  onPage: (p: SettingsPage) => void;
   state: WalletState;
   overview: Overview | null;
   onClose: () => void;
   /** Called after anything that changes wallet state (network, courier, reset). */
   onChanged: () => void;
 }) {
-  const [page, setPage] = useState<Page>('home');
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -156,11 +162,11 @@ export function Settings({
   const [rotated, setRotated] = useState<{ from: string; to: string } | null>(null);
   const courier = rotated && rotated.from === overview?.courier ? rotated.to : (overview?.courier ?? '');
 
-  const go = (p: Page) => {
+  const go = (p: SettingsPage) => {
     setError(null);
     setNote(null);
     setAskRotate(false);
-    setPage(p);
+    onPage(p);
   };
 
   async function run(label: string, fn: () => Promise<string | null>) {
@@ -212,10 +218,10 @@ export function Settings({
         <div className="flex flex-col gap-3">
           {messages}
           <Group title="Wallet security">
-            <Tile icon={ICONS.backups} label="Backups" onClick={() => go('backups')} />
+            <Tile icon={ICONS.backups} label="Backups" onClick={() => openWords('backups', () => go('backups'))} />
             <Tile icon={ICONS.lock} label="Wallet lock" onClick={() => go('autolock')} />
             <Tile icon={ICONS.password} label="Password" onClick={() => go('password')} />
-            {overview?.deployed && !overview.keyChanged && <Tile icon={ICONS.vaultkey} label="Change vault key" onClick={() => go('vaultkey')} />}
+            {overview?.deployed && !overview.keyChanged && <Tile icon={ICONS.vaultkey} label="Change vault key" onClick={() => openWords('vaultkey', () => go('vaultkey'))} />}
             {overview && <Tile icon={ICONS.courier} label="Courier" onClick={() => go('courier')} />}
             <Tile icon={ICONS.sites} label="Connected sites" onClick={() => go('sites')} />
             <Tile icon={ICONS.permissions} label="Spending permissions" onClick={() => go('permissions')} />
@@ -223,6 +229,11 @@ export function Settings({
           <Group title="General">
             <Tile icon={ICONS.contacts} label="Address book" onClick={() => go('contacts')} />
             <Tile icon={ICONS.network} label="Network" onClick={() => go('network')} />
+            {state.openAs === 'popup' ? (
+              <Tile icon={ICONS.panel} label="Switch to side panel" onClick={() => void run('open-as', () => switchTo('panel'))} />
+            ) : (
+              <Tile icon={ICONS.popup} label="Switch to popup" onClick={() => void run('open-as', () => switchTo('popup'))} />
+            )}
           </Group>
           <Group title="Advanced">
             <Tile icon={ICONS.reset} label="Reset wallet" onClick={() => go('reset')} danger />

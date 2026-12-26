@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { call, type AccountSummary } from '../../lib/messages';
 import { amountText, Button, ErrorNote, Field, inputClass, Modal, short, Spinner, WarnNote } from '../components';
+import { openWords } from '../layout';
 
 /** Short word for accounts whose words are not the ones new accounts come from. */
 export const WORDS_LABEL: Record<AccountSummary['words'], string> = { main: '', old: 'old words', other: 'imported' };
@@ -24,9 +25,9 @@ export function AccountButton({ name, onClick }: { name: string; onClick: () => 
 
 type View = 'list' | 'add' | 'import' | { rename: AccountSummary } | { remove: AccountSummary };
 
-export function Accounts({ onClose, onChanged }: { onClose: () => void; onChanged: () => void }) {
+export function Accounts({ start, onClose, onChanged }: { start: 'list' | 'import'; onClose: () => void; onChanged: () => void }) {
   const [list, setList] = useState<AccountSummary[] | null>(null);
-  const [view, setView] = useState<View>('list');
+  const [view, setView] = useState<View>(start);
   const [name, setName] = useState('');
   const [mnemonic, setMnemonic] = useState('');
   const [password, setPassword] = useState('');
@@ -95,7 +96,7 @@ export function Accounts({ onClose, onChanged }: { onClose: () => void; onChange
               Create account
             </Button>
           </form>
-          <button type="button" onClick={() => go('import')} className="flex items-center justify-between rounded-xl border border-line p-4 text-left hover:border-line2">
+          <button type="button" onClick={() => openWords('import', () => go('import'))} className="flex items-center justify-between rounded-xl border border-line p-4 text-left hover:border-line2">
             <span className="flex flex-col gap-1">
               <span className="font-semibold">Import a seed phrase</span>
               <span className="text-xs text-mute">Add another STEQ wallet, or bring in Freighter (now Varial) or any other Stellar wallet that has 12 or 24 words.</span>

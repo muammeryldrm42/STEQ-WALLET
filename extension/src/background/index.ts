@@ -23,7 +23,7 @@ import { rentTimes } from '../../../core/testnet.mjs';
 import { COURIER_WINDOW, COURIER_WORTH_STROOPS, latestCourier, readCouriers, spareXlm, type CourierEntry as Courier } from '../../../core/couriers.mjs';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { accountBalances, recentPayments, spotUsd, wentThrough } from '../lib/market';
-import type { CourierNft, RotationEnd, RotationResult, DappApproval, ErrorDetail, HistoryItem, LaunchPool, LaunchTrade, MarketPreview, NetworkName, OtherCourier, OtherToken, Overview, Reply, Request, SendPreview, SpendingPermission, SwapPreview, WaitingPayment, WalletState, SeenPage } from '../lib/messages';
+import type { CourierNft, RotationEnd, RotationResult, DappApproval, ErrorDetail, HistoryItem, LaunchPool, LaunchTrade, MarketPreview, NetworkName, OpenAs, OtherCourier, OtherToken, Overview, Reply, Request, SendPreview, SpendingPermission, SwapPreview, WaitingPayment, WalletState, SeenPage } from '../lib/messages';
 import { COURIER_MIN_XLM, FACTORY } from '../lib/config';
 import { AQUARIUS_ERRORS, AQUARIUS_ROUTERS, aquariusLine, defiDays, defiDepth, defiHistory, defiPage, planDefi, rememberPool, type DefiContext, type DefiPlan } from './defi';
 import { pastLedger } from '../../../core/aquarius.mjs';
@@ -606,13 +606,37 @@ chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === 'autolock') void lock();
 });
 
+// ---------- what the toolbar icon opens ----------
+
+/** The side panel, or the popup window if the user chose that in Settings. */
+const openAs = async () => (await chrome.storage.local.get<{ openAs?: OpenAs }>('openAs')).openAs ?? 'panel';
+
+let opening = Promise.resolve();
+/** Tells Chrome, one call after the other. */
+function applyOpening() {
+  opening = opening
+    .then(async () => {
+      const popup = (await openAs()) === 'popup';
+      await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: !popup });
+      await chrome.action.setPopup({ popup: popup ? 'popup.html' : '' });
+    })
+    .catch(() => undefined);
+  return opening;
+}
+// Chrome forgets the popup when the extension is switched off and on again. The first click on the icon then ends up here:
+// it opens the side panel, and the next one the popup.
+chrome.action.onClicked.addListener(({ windowId }) => {
+  void chrome.sidePanel.open({ windowId });
+  void applyOpening();
+});
+
 chrome.runtime.onInstalled.addListener(() => {
-  void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+  void applyOpening();
   void chrome.storage.session.setAccessLevel({ accessLevel: 'TRUSTED_CONTEXTS' });
   void cleanupStaleSession();
 });
 chrome.runtime.onStartup.addListener(() => {
-  void chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+  void applyOpening();
   void cleanupStaleSession();
 });
 
@@ -2857,6 +2881,7 @@ async function handle(req: Request): Promise<unknown> {
         accountId: activeAccount(meta).id,
         accountName: activeAccount(meta).name,
         vaultSeen: unlocked && (await vaultSeen(meta.network, meta.vault[meta.network])),
+        openAs: await openAs(),
       };
       return state;
     }
@@ -3889,6 +3914,15 @@ async function handle(req: Request): Promise<unknown> {
       const moved = await w.payCourier(server, cfg, fromCourier, courier.publicKey(), units);
       await pushHistory(network, me, { at: Date.now(), kind: 'courier', hash: moved.hash, summary: `Received ${fmt(units)} XLM from ${from.name}`, ok: true });
       return moved.hash;
+    }
+
+    case 'setOpenAs': {
+      const { popupIn: windowId } = req;
+      await chrome.storage.local.set({ openAs: req.as });
+      await applyOpening();
+      // opened at once, it would close together with the panel
+      if (windowId !== undefined) setTimeout(() => void chrome.action.openPopup({ windowId }).catch(() => undefined), 600);
+      return true;
     }
 
     case 'setAutoLock': {
@@ -4924,6 +4958,7 @@ async function handle(req: Request): Promise<unknown> {
       await checkPassword(keystore, req.password);
       await lock();
       await chrome.storage.local.clear();
+      await applyOpening();
       return true;
     }
   }

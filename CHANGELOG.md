@@ -17,6 +17,12 @@ How the wallet protects keys and signatures, with the day each part landed. Deta
 - **18 Dec, session hardening:** auto-lock counts only what the user does, revealed recovery words sit behind the password, start blurred and hide by themselves after 60 seconds or when focus leaves, only the active account's seed is opened and kept encrypted in session memory under a non-exportable key, and seeds are overwritten on lock.
 - **19 Dec, launchpad safety:** launchpad actions are signed only when the authorization tree matches the review exactly, fee redirects are refused to accounts that cannot receive the asset, tickers of real assets are reserved and token info can never be changed after launch.
 
+## 26 December: extension 0.5.41
+
+- **STEQ can open as a popup window.** **Switch to popup** in Settings makes the toolbar icon open a small window under it instead of the side panel, and **Switch to side panel** goes back. The side panel stays the default.
+- **Recovery words are safe from a closing popup.** Chrome closes a popup at the first click next to it. So from there the setup, Backups, Change vault key and Import a seed phrase open in a tab. A payment you have signed goes on after the popup is closed.
+- **"Move everything" fits the side panel.** Next to a long amount the button stuck out on the right.
+
 ## 26 December: extension 0.5.40
 
 - **Enter imports or saves an account.** In "Import a seed phrase" and "Rename account" the Enter key pressed Back: the words or the name you had typed were gone and nothing was saved. It now does the same as the button on the right.

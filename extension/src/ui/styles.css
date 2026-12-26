@@ -37,6 +37,26 @@ body,
   -webkit-font-smoothing: antialiased;
 }
 
+/* Chrome makes the popup as large as its page, up to 800 x 600 pixels. The page keeps to that size and scrolls inside
+   it, with a thin bar, and not while a dialog on top of it scrolls. */
+.popup,
+.popup body {
+  width: 400px;
+  height: 600px;
+  overflow: hidden;
+  scrollbar-color: var(--color-faint) var(--color-bg);
+}
+.popup * {
+  scrollbar-width: thin;
+}
+.popup #root {
+  height: 100%;
+  overflow-y: auto;
+}
+.popup #root:has([role="dialog"]) {
+  overflow: hidden;
+}
+
 button {
   cursor: pointer;
 }

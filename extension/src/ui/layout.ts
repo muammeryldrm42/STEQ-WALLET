@@ -1,3 +1,4 @@
+import { hasWindows } from '../lib/browser';
 import { call, type OpenAs } from '../lib/messages';
 
 /** Where this page stands: in the side panel, in the popup under the toolbar icon, or in a tab of its own ("wide"). */
@@ -6,11 +7,11 @@ export const layout = document.body.dataset.layout as OpenAs | 'wide';
 /** Opens the wallet in a tab, or goes to the one that is open already. `hash` names what to show there. */
 export async function openFullPage(hash = '') {
   const url = chrome.runtime.getURL('desktop.html');
-  const contexts = await chrome.runtime.getContexts({ contextTypes: [chrome.runtime.ContextType.TAB] });
+  const contexts = await chrome.runtime.getContexts({ contextTypes: [chrome.runtime.ContextType.TAB] }).catch(() => []);
   const existing = contexts.find((c) => c.documentUrl?.startsWith(url) && c.tabId >= 0);
   if (existing) {
     await chrome.tabs.update(existing.tabId, hash ? { active: true, url: url + hash } : { active: true });
-    if (existing.windowId >= 0) await chrome.windows.update(existing.windowId, { focused: true });
+    if (hasWindows && existing.windowId >= 0) await chrome.windows.update(existing.windowId, { focused: true });
   } else {
     await chrome.tabs.create({ url: url + hash });
   }

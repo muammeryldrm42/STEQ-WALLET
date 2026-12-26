@@ -2,9 +2,9 @@
 
 > **🧩 Try it now: [STEQ Wallet on the Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn)** · 🎬 [Demo video (5 min)](https://youtu.be/QlAfvT8e6Pg)
 >
-> **📦 Without the store: [steq-wallet-0.5.42.zip](https://github.com/muammeryldrm42/STEQ-WALLET/releases/download/v0.5.42/steq-wallet-0.5.42.zip)**, the same files that `npm run ext:build` makes. Unpack it, then `chrome://extensions` → Developer mode → **Load unpacked** → the folder that has `manifest.json` in it.
+> **📦 Without the store: [steq-wallet-0.5.43.zip](https://github.com/muammeryldrm42/STEQ-WALLET/releases/download/v0.5.43/steq-wallet-0.5.43.zip)**, the same files that `npm run ext:build` makes. Unpack it, then `chrome://extensions` → Developer mode → **Load unpacked** → the folder that has `manifest.json` in it.
 >
-> The extension is published, and the store version is the same as this repository (0.5.42). Install it and you can test everything from there, with nothing to build. It works on **both testnet and mainnet**; switch the network inside the wallet:
+> The extension is published, and the store version is the same as this repository (0.5.43). Install it and you can test everything from there, with nothing to build. It works on **both testnet and mainnet**; switch the network inside the wallet:
 >
 > - **Testnet:** create a wallet, fund it with friendbot, create the ML-DSA-87 vault, then send, swap, receive, connect to dApps, mint, buy and list NFTs, launch, trade and graduate tokens on the launchpad and STEQ DEX, and add liquidity to Aquarius pools (**DeFi** tab in the full page view).
 > - **Mainnet:** the same features on the live mainnet contracts listed below. A small amount of XLM on the courier covers the vault and the fees.

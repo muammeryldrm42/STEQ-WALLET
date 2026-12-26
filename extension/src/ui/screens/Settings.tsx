@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { hasSidePanel } from '../../lib/browser';
 import { call, type AccountSummary, type NetworkName, type Overview, type WalletState } from '../../lib/messages';
 import { FACTORY } from '../../lib/config';
 import { AddressText, Button, CopyButton, CopySeed, ErrorNote, Field, inputClass, Modal, short, WarnNote } from '../components';
@@ -229,11 +230,12 @@ export function Settings({
           <Group title="General">
             <Tile icon={ICONS.contacts} label="Address book" onClick={() => go('contacts')} />
             <Tile icon={ICONS.network} label="Network" onClick={() => go('network')} />
-            {state.openAs === 'popup' ? (
-              <Tile icon={ICONS.panel} label="Switch to side panel" onClick={() => void run('open-as', () => switchTo('panel'))} />
-            ) : (
-              <Tile icon={ICONS.popup} label="Switch to popup" onClick={() => void run('open-as', () => switchTo('popup'))} />
-            )}
+            {hasSidePanel &&
+              (state.openAs === 'popup' ? (
+                <Tile icon={ICONS.panel} label="Switch to side panel" onClick={() => void run('open-as', () => switchTo('panel'))} />
+              ) : (
+                <Tile icon={ICONS.popup} label="Switch to popup" onClick={() => void run('open-as', () => switchTo('popup'))} />
+              ))}
           </Group>
           <Group title="Advanced">
             <Tile icon={ICONS.reset} label="Reset wallet" onClick={() => go('reset')} danger />

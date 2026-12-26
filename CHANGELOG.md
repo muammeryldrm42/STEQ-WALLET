@@ -17,6 +17,12 @@ How the wallet protects keys and signatures, with the day each part landed. Deta
 - **18 Dec, session hardening:** auto-lock counts only what the user does, revealed recovery words sit behind the password, start blurred and hide by themselves after 60 seconds or when focus leaves, only the active account's seed is opened and kept encrypted in session memory under a non-exportable key, and seeds are overwritten on lock.
 - **19 Dec, launchpad safety:** launchpad actions are signed only when the authorization tree matches the review exactly, fee redirects are refused to accounts that cannot receive the asset, tickers of real assets are reserved and token info can never be changed after launch.
 
+## 27 December: extension 0.5.43
+
+- **STEQ opens in browsers without a side panel.** Some browsers take Chrome extensions but have no side panel, and there a click on the STEQ icon did nothing. It now opens the popup, and Settings leaves out the switch to a side panel that is not there.
+- **Website requests where there is no second window.** A browser on a phone cannot open one, so STEQ asks in a tab there, and goes back to the site after the answer.
+- In Chrome on a computer everything opens as before. Only the extension changed, no contract. Tried on testnet in Chrome as it is, and with the side panel and the windows taken away: from the first start to a signed payment on a website.
+
 ## 26 December: extension 0.5.42
 
 - **New words always open the right vault.** After a key change the new public key is on the ledger, and anyone can have the factory open an empty vault for it. New words entered in another browser then showed that empty vault instead of yours. Nothing could be taken: the money stayed where it was, and only your words open either vault. STEQ now asks the vault directory first, where only the owner of a key can write. A browser that already remembered the empty vault finds the right one by itself.

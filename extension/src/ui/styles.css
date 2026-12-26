@@ -57,6 +57,12 @@ body,
   overflow: hidden;
 }
 
+/* On a phone the page fills the popup it is given, and asks for this much where the popup goes by its page. */
+.popup-phone body {
+  min-width: 340px;
+  min-height: 560px;
+}
+
 button {
   cursor: pointer;
 }

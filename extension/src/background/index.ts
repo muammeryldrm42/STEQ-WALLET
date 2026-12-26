@@ -22,6 +22,7 @@ import { checkContract } from '../../../core/recipients.mjs';
 import { rentTimes } from '../../../core/testnet.mjs';
 import { COURIER_WINDOW, COURIER_WORTH_STROOPS, latestCourier, readCouriers, spareXlm, type CourierEntry as Courier } from '../../../core/couriers.mjs';
 import { bytesToHex } from '@noble/hashes/utils.js';
+import { hasSidePanel, hasWindows } from '../lib/browser';
 import { accountBalances, recentPayments, spotUsd, wentThrough } from '../lib/market';
 import type { CourierNft, RotationEnd, RotationResult, DappApproval, ErrorDetail, HistoryItem, LaunchPool, LaunchTrade, MarketPreview, NetworkName, OpenAs, OtherCourier, OtherToken, Overview, Reply, Request, SendPreview, SpendingPermission, SwapPreview, WaitingPayment, WalletState, SeenPage } from '../lib/messages';
 import { COURIER_MIN_XLM, FACTORY } from '../lib/config';
@@ -608,8 +609,8 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 
 // ---------- what the toolbar icon opens ----------
 
-/** The side panel, or the popup window if the user chose that in Settings. */
-const openAs = async () => (await chrome.storage.local.get<{ openAs?: OpenAs }>('openAs')).openAs ?? 'panel';
+/** The side panel, or the popup window: if the user chose that in Settings, and where there is no side panel. */
+const openAs = async (): Promise<OpenAs> => (hasSidePanel ? ((await chrome.storage.local.get<{ openAs?: OpenAs }>('openAs')).openAs ?? 'panel') : 'popup');
 
 let opening = Promise.resolve();
 /** Tells Chrome, one call after the other. */
@@ -617,16 +618,17 @@ function applyOpening() {
   opening = opening
     .then(async () => {
       const popup = (await openAs()) === 'popup';
-      await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: !popup });
+      if (hasSidePanel) await chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: !popup });
       await chrome.action.setPopup({ popup: popup ? 'popup.html' : '' });
     })
     .catch(() => undefined);
   return opening;
 }
 // Chrome forgets the popup when the extension is switched off and on again. The first click on the icon then ends up here:
-// it opens the side panel, and the next one the popup.
+// it opens the side panel, and the next one the popup. Without a side panel it opens the full page.
 chrome.action.onClicked.addListener(({ windowId }) => {
-  void chrome.sidePanel.open({ windowId });
+  if (hasSidePanel) void chrome.sidePanel.open({ windowId });
+  else void chrome.tabs.create({ url: chrome.runtime.getURL('desktop.html') });
   void applyOpening();
 });
 
@@ -2246,7 +2248,11 @@ interface DappRequest {
   /** the account that was active when the site asked: no other one ever answers */
   accountId: string;
   createdAt: number;
+  /** where the user is asked: a window, or a tab on a phone */
   windowId?: number;
+  tabId?: number;
+  /** the site's own tab */
+  siteTab?: number;
   /** what the site waits for */
   answer?: Promise<unknown>;
   resolve: (v: unknown) => void;
@@ -2284,17 +2290,27 @@ function finishDapp(id: string) {
   const r = dappRequests.get(id);
   dappRequests.delete(id);
   if (r?.windowId !== undefined) chrome.windows.remove(r.windowId).catch(() => undefined);
+  if (r?.tabId !== undefined) void closeTab(r.tabId, r.siteTab);
   return r;
 }
 
-chrome.windows.onRemoved.addListener((windowId) => {
+/** Closes the tab that asked. A user who still looks at it goes back to the site, not to whichever tab comes next. */
+async function closeTab(tabId: number, siteTab?: number) {
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  if (tab?.active && siteTab !== undefined) await chrome.tabs.update(siteTab, { active: true }).catch(() => undefined);
+  await chrome.tabs.remove(tabId).catch(() => undefined);
+}
+
+const onClosed = (place: 'windowId' | 'tabId') => (id: number) => {
   for (const r of dappRequests.values()) {
-    if (r.windowId === windowId) {
+    if (r[place] === id) {
       dappRequests.delete(r.id);
       void refuse(r, 'the user closed the STEQ window');
     }
   }
-});
+};
+if (hasWindows) chrome.windows.onRemoved.addListener(onClosed('windowId'));
+else chrome.tabs.onRemoved.addListener(onClosed('tabId'));
 
 /**
  * Checks the wallet password with the same attempt limit as unlocking, so a
@@ -2468,7 +2484,7 @@ async function sendConfirmed(me: string, req: { id: string }, p: Pending, note: 
  * site's page. After a no, a site gets its next window only once that has happened again, so it cannot keep opening
  * windows by itself.
  */
-async function askUser(origin: string, method: DappMethod, params: Record<string, unknown>, input: number): Promise<unknown> {
+async function askUser(origin: string, method: DappMethod, params: Record<string, unknown>, input: number, siteTab?: number): Promise<unknown> {
   const meta = await getMeta();
   const refusedAt = (await refusals())[origin] ?? 0;
   // nothing waits from here until the request is in the list, so requests made at the same moment see each other
@@ -2477,13 +2493,14 @@ async function askUser(origin: string, method: DappMethod, params: Record<string
   const twin = method === 'connect' && open.find((r) => r.method === 'connect' && r.network === meta.network && r.accountId === activeAccount(meta).id);
   if (twin) {
     if (input > twin.createdAt && twin.windowId !== undefined) void chrome.windows.update(twin.windowId, { focused: true }).catch(() => undefined);
+    if (input > twin.createdAt && twin.tabId !== undefined) void chrome.tabs.update(twin.tabId, { active: true }).catch(() => undefined);
     return twin.answer;
   }
   if (open.length >= MAX_PENDING_PER_SITE) throw new DappError(INVALID, 'too many open requests from this site');
   const id = crypto.randomUUID();
   let req!: DappRequest;
   const answer = new Promise((resolve, reject) => {
-    req = { id, origin, method, params, network: meta.network, accountId: activeAccount(meta).id, createdAt: Date.now(), resolve, reject };
+    req = { id, origin, method, params, network: meta.network, accountId: activeAccount(meta).id, createdAt: Date.now(), siteTab, resolve, reject };
     dappRequests.set(id, req);
     setTimeout(() => {
       if (dappRequests.has(id)) {
@@ -2491,15 +2508,18 @@ async function askUser(origin: string, method: DappMethod, params: Record<string
         void refuse(req, 'the request timed out');
       }
     }, DAPP_TTL_MS);
-    chrome.windows
-      .create({ url: chrome.runtime.getURL(`approve.html?id=${id}`), type: 'popup', width: 420, height: 700, focused: true })
-      .then((win) => {
-        req.windowId = win?.id;
-      })
-      .catch(() => {
-        dappRequests.delete(id);
-        reject(new DappError(-1, 'could not open the STEQ window'));
-      });
+    const url = chrome.runtime.getURL(`approve.html?id=${id}`);
+    const opened = hasWindows
+      ? chrome.windows.create({ url, type: 'popup', width: 420, height: 700, focused: true }).then((win) => {
+          req.windowId = win?.id;
+        })
+      : chrome.tabs.create({ url }).then((tab) => {
+          req.tabId = tab.id;
+        });
+    opened.catch(() => {
+      dappRequests.delete(id);
+      reject(new DappError(-1, 'could not open the STEQ window'));
+    });
   });
   req.answer = answer;
   return answer;
@@ -2514,8 +2534,8 @@ function checkOpts(opts: unknown, network: NetworkName, vault: string | null) {
   if (o.address && vault && o.address !== vault) throw new DappError(INVALID, 'STEQ can only sign for its active vault');
 }
 
-/** A request from a web page (through the content script). `origin` comes from Chrome and `input` from the content script, not from the page. */
-async function handleDapp(origin: string, method: string, params: Record<string, unknown>, input: number): Promise<unknown> {
+/** A request from a web page (through the content script). `origin` and `siteTab` come from Chrome and `input` from the content script, not from the page. */
+async function handleDapp(origin: string, method: string, params: Record<string, unknown>, input: number, siteTab?: number): Promise<unknown> {
   const meta = await getMeta();
   const network = meta.network;
   const vault = meta.vault[network];
@@ -2525,7 +2545,7 @@ async function handleDapp(origin: string, method: string, params: Record<string,
     case 'getAddress': {
       if (connected && vault) return { address: vault };
       if (params.skipRequestAccess) throw new DappError(USER_REJECTED, 'this site is not connected to STEQ');
-      return askUser(origin, 'connect', {}, input);
+      return askUser(origin, 'connect', {}, input, siteTab);
     }
     case 'disconnect': {
       delete sites[origin];
@@ -2557,7 +2577,7 @@ async function handleDapp(origin: string, method: string, params: Record<string,
       const field = method === 'signTransaction' ? 'xdr' : method === 'signAuthEntry' ? 'authEntry' : 'message';
       const v = params[field];
       if (typeof v !== 'string' || !v || v.length > 200_000) throw new DappError(INVALID, `missing or invalid ${field}`);
-      return askUser(origin, method, { [field]: v }, input);
+      return askUser(origin, method, { [field]: v }, input, siteTab);
     }
   }
   throw new DappError(INVALID, `unknown method ${method}`);
@@ -5039,7 +5059,7 @@ chrome.runtime.onMessage.addListener((req: Request | { type: 'dapp'; method: str
       sendResponse({ ok: false, error: 'forbidden', code: -3 });
       return false;
     }
-    handleDapp(origin, String(req.method), req.params ?? {}, Number(req.input) || 1)
+    handleDapp(origin, String(req.method), req.params ?? {}, Number(req.input) || 1, sender.tab.id)
       .then((data) => sendResponse({ ok: true, data }))
       .catch((e: unknown) => sendResponse({ ok: false, error: errorText(e), code: e instanceof DappError ? e.code : -1 }));
     return true;

@@ -22,6 +22,7 @@ How the wallet protects keys and signatures, with the day each part landed. Deta
 - **New words always open the right vault.** After a key change the new public key is on the ledger, and anyone can have the factory open an empty vault for it. New words entered in another browser then showed that empty vault instead of yours. Nothing could be taken: the money stayed where it was, and only your words open either vault. STEQ now asks the vault directory first, where only the owner of a key can write. A browser that already remembered the empty vault finds the right one by itself.
 - **The words of every change are recognised.** After two key changes, the words of the first change offered to create a new vault. STEQ now says that the vault answers to newer words, as it already did for the words the vault was made with, also when somebody who has seen them lists a vault of their own under them.
 - Tried on testnet in Chrome with a stranger's vault in the way, before and after the correction. Only the extension changed, no contract.
+- The built extension is also a zip under [Releases](https://github.com/muammeryldrm42/STEQ-WALLET/releases), for anyone who does not want to use the Chrome Web Store.
 
 ## 26 December: extension 0.5.41
 

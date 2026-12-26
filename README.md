@@ -12,7 +12,7 @@
 
 <a href="https://youtu.be/QlAfvT8e6Pg"><img src="store/images/demo-video.jpg" width="720" alt="Watch the STEQ Wallet demo video on YouTube (5:31)"></a>
 
-🎬 **Demo video:** [youtu.be/QlAfvT8e6Pg](https://youtu.be/QlAfvT8e6Pg) · 🧩 **Install:** [Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn) · 🌐 **Website:** [steqwallet.vercel.app](https://steqwallet.vercel.app) · 🧪 **dApp demo:** [steqwallet.vercel.app/demo](https://steqwallet.vercel.app/demo) · 🛠 **Build it yourself:** [How to run](#-how-to-run) · 📜 **What was built when:** [CHANGELOG.md](CHANGELOG.md) · 🛡️ **Security:** [SECURITY.md](SECURITY.md)
+🎬 **Demo video:** [youtu.be/QlAfvT8e6Pg](https://youtu.be/QlAfvT8e6Pg) · 🧩 **Install:** [Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn) · 📦 **Without the store:** [steq-wallet-0.5.42.zip](https://github.com/muammeryldrm42/STEQ-WALLET/releases/download/v0.5.42/steq-wallet-0.5.42.zip) · 🌐 **Website:** [steqwallet.vercel.app](https://steqwallet.vercel.app) · 🧪 **dApp demo:** [steqwallet.vercel.app/demo](https://steqwallet.vercel.app/demo) · 🛠 **Build it yourself:** [How to run](#-how-to-run) · 📜 **What was built when:** [CHANGELOG.md](CHANGELOG.md) · 🛡️ **Security:** [SECURITY.md](SECURITY.md)
 
 > 📖 **Short on purpose.** Every section says its main points first. Open **FULL DETAILS** under it for the design, the tests and the transactions.
 
@@ -872,6 +872,8 @@ On testnet: [`a94cba14…bfe4`](https://stellar.expert/explorer/testnet/tx/a94cb
 ## 🛠 How to run
 
 **To use it:** install STEQ from the **[Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn)**. The store version is the same as this repository (0.5.42) and works on testnet and mainnet.
+
+**Without the store, and with nothing to build:** download **[steq-wallet-0.5.42.zip](https://github.com/muammeryldrm42/STEQ-WALLET/releases/download/v0.5.42/steq-wallet-0.5.42.zip)** (from [Releases](https://github.com/muammeryldrm42/STEQ-WALLET/releases)) and unpack it. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked** and choose the folder that has `manifest.json` in it. It holds the same files that `npm run ext:build` makes.
 
 **To build and check it** (Node.js 22.13+; Rust 1.97 and Stellar CLI 30.0.1 only for the contracts):
 

@@ -1,6 +1,6 @@
 # STEQ Wallet
 
-[![build](https://github.com/muammeryldrm42/STEQ-WALLET/actions/workflows/build.yml/badge.svg)](https://github.com/muammeryldrm42/STEQ-WALLET/actions/workflows/build.yml) ![contract tests](https://img.shields.io/badge/contract_tests-81_passing-2ea44f) ![js tests](https://img.shields.io/badge/js_tests-227_passing-2ea44f) ![license](https://img.shields.io/badge/license-MIT-blue)
+[![build](https://github.com/muammeryldrm42/STEQ-WALLET/actions/workflows/build.yml/badge.svg)](https://github.com/muammeryldrm42/STEQ-WALLET/actions/workflows/build.yml) [![CodeQL](https://github.com/muammeryldrm42/STEQ-WALLET/actions/workflows/codeql.yml/badge.svg)](https://github.com/muammeryldrm42/STEQ-WALLET/actions/workflows/codeql.yml) [![contract tests](https://img.shields.io/badge/contract_tests-81_passing-2ea44f)](#-tests) [![js tests](https://img.shields.io/badge/js_tests-227_passing-2ea44f)](#-tests) [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 **A post-quantum Stellar wallet for Chrome.** Your funds live in a Soroban smart account (the *vault*) that only moves when it sees an **ML-DSA-87** signature (NIST FIPS 204), verified on chain with the ML-DSA-87 host function that Protocol 30 added (NIST security level 5).
 

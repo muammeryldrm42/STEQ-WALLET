@@ -40,7 +40,7 @@ STEQ is a wallet for every day, not only for the day Ed25519 breaks. You send, r
 - 🔁 **You already have a Stellar wallet.** Enter the 12 or 24 words of Freighter (now Varial), or of any other Stellar wallet that has them, and **Move everything** brings the tokens STEQ lists and the spare XLM into the vault. A send from there costs about 0.002 XLM.
 - 💻 **You build on Stellar.** Any contract that calls `require_auth()` works with the vault as it is, and a site connects through SEP-43. The vault contract, the JavaScript signing code and the test vectors are MIT licensed, so you can use them in your own app.
 
-**Not for you yet** if you want to store large amounts (the contracts are not audited), or if you need a phone app or a hardware wallet: STEQ runs in Chrome on a computer.
+**Not for you yet** if you want to store large amounts (the contracts are not audited), or if you need a phone app or a hardware wallet: STEQ is a browser extension.
 
 ## 🔧 How it works
 
@@ -275,6 +275,10 @@ The same run checks a SEP-53 signature against `public_key()` (and that a change
 Honest limits: many dApps still assume a `G...` account (they load the account from Horizon or use it as the transaction source). Those will not work with a contract wallet until they support smart accounts; dApps that build Soroban contract calls and accept `C...` addresses do.
 
 </details>
+
+## 📱 On a phone too
+
+STEQ is also made for phone browsers that take extensions from the Chrome Web Store. Tried in Yandex Browser on Android: the wallet opens and connects to the [dApp demo](https://steqwallet.vercel.app/demo). Swaps, payments and the rest work there as on a computer.
 
 ## 🎨 NFTs
 

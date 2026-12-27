@@ -526,6 +526,8 @@ The same run replayed the signed authorization (refused: `Error(Auth, ExistingVa
 
 ## 🚀 Live on mainnet
 
+🔐 **STEQ's first ML-DSA transaction on mainnet:** on 14 December 2026, 18:34 UTC, 1 XLM left a STEQ vault, approved by a post-quantum signature that the vault contract checked on chain: [`354b001f…b5f8`](https://stellar.expert/explorer/public/tx/354b001f5fba4b9af7e331a4e518c02a105c3c769b791257a05034b5d961b5f8). It was ML-DSA-65 then. STEQ has used ML-DSA-87 since 18 December.
+
 | What | Contract |
 | --- | --- |
 | Vault factory | [`CC6L5TTRBTRTW3MZ4UDE7HSGZSIER7GWZJMGMWKXUWKFGTOZOYQFIUSA`](https://stellar.expert/explorer/public/contract/CC6L5TTRBTRTW3MZ4UDE7HSGZSIER7GWZJMGMWKXUWKFGTOZOYQFIUSA) |

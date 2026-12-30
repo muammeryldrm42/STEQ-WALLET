@@ -17,6 +17,16 @@ How the wallet protects keys and signatures, with the day each part landed. Deta
 - **18 Dec, session hardening:** auto-lock counts only what the user does, revealed recovery words sit behind the password, start blurred and hide by themselves after 60 seconds or when focus leaves, only the active account's seed is opened and kept encrypted in session memory under a non-exportable key, and seeds are overwritten on lock.
 - **19 Dec, launchpad safety:** launchpad actions are signed only when the authorization tree matches the review exactly, fee redirects are refused to accounts that cannot receive the asset, tickers of real assets are reserved and token info can never be changed after launch.
 
+## 30 December: Android app (beta)
+
+- **STEQ is an Android app too.** The same screens, vault and recovery words as the extension, on mainnet and testnet: send, receive, swap, NFTs and the marketplace, the launchpad and STEQ DEX, Aquarius pools and the vault key change. Connecting to websites comes later. The APK is under [Releases](https://github.com/muammeryldrm42/STEQ-WALLET/releases), for Android 8 and later.
+- **Built from the extension's own source.** The new folder [`android-app`](android-app/README.md) holds a small native shell. The screens and the background file of the extension run in it unchanged, the background file in a web worker. Two short files stand in for the Chrome functions they use, and a small Java part does the storage, the clipboard, the back button and the lock alarm.
+- **Made for the phone.** The back button closes a window, then goes back to the wallet, then leaves the app. The name and the buttons fit in one row, and the clock, the battery and the camera hole no longer cover the page when the phone is turned sideways.
+- **The auto-lock works in the background.** Android stops the timers of an app that is not in front, so STEQ sets one of Android's own alarms. If the wallet does not answer it, the app ends itself.
+- **The screen is private.** No screenshots or screen recording, no other app can draw over the wallet (Android 12 and later), and the keyboard is asked not to learn what is typed. Copied recovery words are marked as sensitive and taken off the clipboard again. The app is left out of Android's backups.
+- **How it came about:** a first version on 29 December could use testnet only. Mainnet came after it had been tried on a phone, and the points of a security check of the app were closed on 30 December, before it was published.
+- Tried at phone size on testnet from the first start to a vault key change, and on an Android phone. The extension and the contracts did not change.
+
 ## 27 December: extension 0.5.43
 
 - **STEQ opens in browsers without a side panel.** Some browsers take Chrome extensions but have no side panel, and there a click on the STEQ icon did nothing. It now opens the popup, and Settings leaves out the switch to a side panel that is not there.

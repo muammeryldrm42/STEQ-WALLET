@@ -12,7 +12,7 @@
 
 <a href="https://youtu.be/QlAfvT8e6Pg"><img src="store/images/demo-video.jpg" width="720" alt="Watch the STEQ Wallet demo video on YouTube (5:31)"></a>
 
-🎬 **Demo video:** [youtu.be/QlAfvT8e6Pg](https://youtu.be/QlAfvT8e6Pg) · 🧩 **Install:** [Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn) · 📦 **Without the store:** [steq-wallet-0.5.43.zip](https://github.com/muammeryldrm42/STEQ-WALLET/releases/download/v0.5.43/steq-wallet-0.5.43.zip) · 🌐 **Website:** [steqwallet.vercel.app](https://steqwallet.vercel.app) · 🧪 **dApp demo:** [steqwallet.vercel.app/demo](https://steqwallet.vercel.app/demo) · 🛠 **Build it yourself:** [How to run](#-how-to-run) · 📜 **What was built when:** [CHANGELOG.md](CHANGELOG.md) · 🛡️ **Security:** [SECURITY.md](SECURITY.md)
+🎬 **Demo video:** [youtu.be/QlAfvT8e6Pg](https://youtu.be/QlAfvT8e6Pg) · 🧩 **Install:** [Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn) · 📦 **Without the store:** [steq-wallet-0.5.43.zip](https://github.com/muammeryldrm42/STEQ-WALLET/releases/download/v0.5.43/steq-wallet-0.5.43.zip) · 📱 **Android app (beta):** [steq-wallet-android-3.apk](https://github.com/muammeryldrm42/STEQ-WALLET/releases/download/android-beta-1/steq-wallet-android-3.apk) · 🌐 **Website:** [steqwallet.vercel.app](https://steqwallet.vercel.app) · 🧪 **dApp demo:** [steqwallet.vercel.app/demo](https://steqwallet.vercel.app/demo) · 🛠 **Build it yourself:** [How to run](#-how-to-run) · 📜 **What was built when:** [CHANGELOG.md](CHANGELOG.md) · 🛡️ **Security:** [SECURITY.md](SECURITY.md)
 
 > 📖 **Short on purpose.** Every section says its main points first. Open **FULL DETAILS** under it for the design, the tests and the transactions.
 
@@ -280,7 +280,55 @@ Honest limits: many dApps still assume a `G...` account (they load the account f
 
 STEQ is also made for phone browsers that take extensions from the Chrome Web Store. Tried in Yandex Browser on Android: the wallet opens and connects to the [dApp demo](https://steqwallet.vercel.app/demo). Swaps, payments and the rest work there as on a computer.
 
-**Android beta:** STEQ is also an app, with the same screens, vault and recovery words. Send, receive, swap, NFTs, the launchpad and Aquarius pools work in it; connecting to websites comes later. Get the APK under [Releases](https://github.com/muammeryldrm42/steq-wallet/releases), the code is in [`android-app`](android-app/README.md).
+### 🤖 Android app (beta)
+
+STEQ is also an Android app, with the same screens, the same vault and the same recovery words as the extension, on mainnet and testnet. Every spend from the vault is signed with ML-DSA-87 on the phone itself.
+
+**Install:** download [steq-wallet-android-3.apk](https://github.com/muammeryldrm42/STEQ-WALLET/releases/download/android-beta-1/steq-wallet-android-3.apk) on the phone and open it. Android asks once if your browser may install apps. It needs Android 8 or later.
+
+**Works:** send, receive, swap, NFTs and the marketplace, the launchpad and STEQ DEX, Aquarius pools, changing the vault key. **Not yet:** connecting to websites (dApps).
+
+<details>
+<summary><b>📖 FULL DETAILS</b>: using it next to the extension, how it is built, how it keeps your words safe, what was tested, honest limits</summary>
+
+### 🤝 Next to the extension
+
+- 🔑 **One wallet, two places.** Restore the app with the words of your extension, or the other way round, and both open the same vault.
+- 🔁 **After a vault key change** the new words count everywhere. Restore the other one with the new words. Until then it shows the vault but cannot spend from it, and says why.
+- 📱 **Made to be held in a hand.** The screens fit the width of a phone, turning it sideways works too, and the phone's back button goes back one step at a time.
+
+### 🧱 How it is built
+
+- The app is a small native shell (Capacitor) around one web view. Every file is inside the APK, and no code is loaded from a website.
+- The screens and the wallet service are the extension's own source files, unchanged. So the review screen, the checks before signing and the ML-DSA-87 code are the same ones, and an improvement in the extension reaches the app with the next build.
+- There is no STEQ server here either. The app talks to the same Stellar nodes as the extension.
+- The code and the steps to build it yourself are in [`android-app`](android-app/README.md).
+
+### 🛡️ How it keeps your words safe
+
+- 🔐 **Sealed on the phone.** The words are saved only encrypted with your password (Argon2id, AES-256-GCM), in the app's private folder. The app is left out of Android's backups.
+- 🙈 **No screenshots, no screen recording,** and no picture of the wallet in the list of open apps.
+- 🪟 **No other app can draw over the wallet** on Android 12 and later. Before that, a touch through such a window does nothing.
+- ⏱️ **The auto-lock also works when the app is not in front.** Android stops the timers of such an app, so STEQ sets one of Android's own alarms. It rings when the lock is due or some minutes later. If the wallet does not answer it, the app ends itself, which takes the words out of the memory.
+- 📋 **Copied words do not stay on the clipboard.** They are marked as sensitive and taken off again after 30 seconds, or some minutes later when the app is not in front.
+- 🌐 **Internet is the only permission that reaches outside the phone.** The app has no access to your contacts, camera, files or location.
+
+### 🧪 What was tested
+
+- The app's own files were run at phone size on testnet: creating a wallet and a vault, sending, swapping, minting, listing and buying NFTs, launching and trading a token, graduation and STEQ DEX liquidity, Aquarius pools of two kinds, and a vault key change with the new words opening the same vault in a second app.
+- Locking, a restart, a phone with no storage left, no internet in the middle and wrong passwords were tried as well: nothing was lost or half saved, and guessing the password is slowed down as in the extension.
+- On Android 15, a screenshot of the wallet comes out black, and the alarm ends an app that does not answer.
+- It was installed and used on an Android phone and on an emulated Pixel 7, there also with a vault on mainnet.
+
+### 🧭 Honest limits
+
+- It is a beta and has not been audited, like the contracts. Use small amounts.
+- It cannot connect to dApps yet.
+- It is not in the Play Store, so it does not update by itself. New versions come out under [Releases](https://github.com/muammeryldrm42/STEQ-WALLET/releases). Install them over the old one and your wallet stays.
+- It needs Android System WebView 138 or later. If the one on the phone is older, STEQ asks you to update it first.
+- There is no iPhone app.
+
+</details>
 
 ## 🎨 NFTs
 
@@ -1104,6 +1152,7 @@ Honest list of what exists today and what does not:
 - [x] Mainnet deployment: factory live, vault deploy, ML-DSA-87 transfer, replay refusal and Soroswap swaps verified on mainnet with small amounts
 - [x] Published on the [Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn) after Google's review (listing text, permission justifications, screenshots and the privacy policy are in `store/` and `site/app/privacy`).
 - [x] Payments to exchanges: a memo (text or ID) or an `M...` address, the check for a forgotten memo, refused token contracts, and tokens STEQ does not list. Driven through the extension on testnet, including payments stopped halfway, finished later and taken back. On mainnet the checks and the previews ran against real exchange addresses, and a payment with a memo from a vault was credited by an exchange.
+- [x] Android app (beta) from the extension's own source: wallet, vault, payments, swaps, NFTs, marketplace, launchpad, STEQ DEX, Aquarius pools and the vault key change, run at phone size on testnet and used on an Android phone. No dApp connection yet, and not in the Play Store.
 - [x] Spending permissions listed and taken back, for tokens and for NFTs, driven through the extension on testnet.
 - [x] Incoming transfers in the Activity tab, for every token, listed or not, read from token transfer events (Protocol 23 makes classic payments emit them too, so exchange deposits to the courier appear). Public RPCs keep about 7 days of events and refuse large ranges, so the wallet scans in small chunks, starts about a day back on first use and caches what it found per vault. After a longer break it catches up two days at a time, as far back as the nodes remember.
 - [x] Address-poisoning warnings: an incoming transfer from an address that starts and ends like one you have used (same first and last 4 characters) is flagged, and so is dust from unknown senders. Sending to such a lookalike shows a red warning on the review screen. This was found on our own mainnet courier: seconds after the deployer funded it, a 0.0001 XLM transfer arrived from `GDEQMF2Q…F6Y4`, imitating the deployer `GDEQDBAW…F6Y4` ([tx](https://stellar.expert/explorer/public/tx/e6b8661247c2413f7761c64732e01724c6e5eae50840b47e87a593ee13d1980a)).

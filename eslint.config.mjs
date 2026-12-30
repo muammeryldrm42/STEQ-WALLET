@@ -8,7 +8,7 @@ import tseslint from 'typescript-eslint';
 const unused = ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }];
 
 export default defineConfig(
-  globalIgnores(['**/dist/', 'target/', 'site/.next/', 'site/out/']),
+  globalIgnores(['**/dist/', 'target/', 'site/.next/', 'site/out/', 'android-app/android/']),
   js.configs.recommended,
   {
     linterOptions: { reportUnusedDisableDirectives: 'error' },

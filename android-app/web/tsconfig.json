@@ -1,0 +1,5 @@
+{
+  "extends": "../../extension/tsconfig.json",
+  "compilerOptions": { "types": ["vite/client"], "lib": ["ES2023", "DOM", "DOM.Iterable", "WebWorker"] },
+  "include": ["page-chrome.ts", "worker-chrome.ts", "wire.ts", "env.d.ts"]
+}

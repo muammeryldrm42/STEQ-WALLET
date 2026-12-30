@@ -40,7 +40,7 @@ STEQ is a wallet for every day, not only for the day Ed25519 breaks. You send, r
 - 🔁 **You already have a Stellar wallet.** Enter the 12 or 24 words of Freighter (now Varial), or of any other Stellar wallet that has them, and **Move everything** brings the tokens STEQ lists and the spare XLM into the vault. A send from there costs about 0.002 XLM.
 - 💻 **You build on Stellar.** Any contract that calls `require_auth()` works with the vault as it is, and a site connects through SEP-43. The vault contract, the JavaScript signing code and the test vectors are MIT licensed, so you can use them in your own app.
 
-**Not for you yet** if you want to store large amounts (the contracts are not audited), or if you need a phone app or a hardware wallet: STEQ is a browser extension.
+**Not for you yet** if you want to store large amounts (the contracts are not audited), or if you need an iPhone app or a hardware wallet: STEQ is a browser extension and an Android beta.
 
 ## 🔧 How it works
 
@@ -279,6 +279,8 @@ Honest limits: many dApps still assume a `G...` account (they load the account f
 ## 📱 On a phone too
 
 STEQ is also made for phone browsers that take extensions from the Chrome Web Store. Tried in Yandex Browser on Android: the wallet opens and connects to the [dApp demo](https://steqwallet.vercel.app/demo). Swaps, payments and the rest work there as on a computer.
+
+**Android beta:** STEQ is also an app, with the same screens, vault and recovery words. Send, receive, swap, NFTs, the launchpad and Aquarius pools work in it; connecting to websites comes later. Get the APK under [Releases](https://github.com/muammeryldrm42/steq-wallet/releases), the code is in [`android-app`](android-app/README.md).
 
 ## 🎨 NFTs
 
@@ -1063,6 +1065,7 @@ contracts/launch-token SEP-41 launch token: fixed supply, no admin, no mint
 contracts/test-oracle  stand-in for the Reflector oracle on testnet
 core/               keys, encryption, signing and wallet operations shared by scripts and the extension, with their types
 extension/          Chrome extension (Manifest V3, React, Tailwind)
+android-app/        Android app (beta): the extension's screens and wallet service in a small native shell
 scripts/            deploy, end-to-end tests (protocol, dApp), mainnet smoke tests, test-vector generator
 store/              Chrome Web Store listing text, permission justifications and images
 site/               landing page and the /demo dApp (Next.js static export); site/lib/steq-module.ts is the Wallets Kit module

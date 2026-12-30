@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- app_name and title_activity_main come from app/build.gradle: the trial has a name of its own -->
+    <string name="package_name">app.vercel.steqwallet</string>
+    <string name="custom_url_scheme">app.vercel.steqwallet</string>
+</resources>

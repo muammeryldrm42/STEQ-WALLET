@@ -1,0 +1,17 @@
+{
+  "name": "steq-android",
+  "private": true,
+  "type": "module",
+  "description": "STEQ Wallet as an Android app: the extension's own screens and wallet service in a small native shell.",
+  "scripts": {
+    "build": "vite build --config vite.config.ts && vite build --config vite.config.ts --mode worker && cap copy android",
+    "typecheck": "tsc -p web"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.2.1",
+    "@capacitor/core": "9.2.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "9.2.1"
+  }
+}

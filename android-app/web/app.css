@@ -1,0 +1,29 @@
+/* An app does not flash or select its buttons when they are touched. Text that can be copied stays selectable. */
+html {
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+button,
+[role='tab'] {
+  user-select: none;
+}
+/* the name and the buttons in one row on a phone */
+@media (max-width: 560px) {
+  header {
+    padding-inline: 1.25rem;
+  }
+  header > div:first-child > span.text-mute {
+    display: none;
+  }
+}
+/* the narrowest phones: the four pages stay in one line */
+@media (max-width: 400px) {
+  [role='tablist'].px-8 {
+    gap: 1rem;
+    padding-inline: 1.25rem;
+  }
+  [role='tablist'].px-8 > [role='tab'] {
+    font-size: 14px;
+    white-space: nowrap;
+  }
+}

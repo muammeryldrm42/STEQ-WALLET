@@ -1,0 +1,22 @@
+{
+  "appId": "app.vercel.steqwallet",
+  "appName": "STEQ Wallet",
+  "webDir": "dist",
+  "loggingBehavior": "none",
+  "zoomEnabled": false,
+  "backgroundColor": "#0a0c0f",
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false,
+    "minWebViewVersion": 138
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "native",
+      "style": "DARK"
+    }
+  },
+  "server": {
+    "errorPath": "update.html"
+  }
+}

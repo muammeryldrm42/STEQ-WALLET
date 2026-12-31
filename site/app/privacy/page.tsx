@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 
 export const metadata: Metadata = {
   title: 'Privacy policy · STEQ Wallet',
-  description: 'What the STEQ Wallet browser extension stores, what it sends and to whom.',
+  description: 'What the STEQ Wallet browser extension and the Android app store, what they send and to whom.',
 };
 
 const RPCS = [
@@ -27,7 +27,7 @@ export default function Privacy() {
         ← STEQ
       </a>
       <h1 className="mt-4 font-display text-4xl font-bold tracking-tight">Privacy policy</h1>
-      <p className="mt-2 text-[14px] text-mute">STEQ Wallet browser extension · last updated December 22, 2026</p>
+      <p className="mt-2 text-[14px] text-mute">STEQ Wallet browser extension and Android app (beta) · last updated December 31, 2026</p>
 
       <p className={p}>
         STEQ Wallet is a self-custodial Stellar wallet. There is no STEQ account, no STEQ server and no analytics. The developer never receives your keys, your
@@ -90,6 +90,34 @@ export default function Privacy() {
         </a>
         .
       </p>
+
+      <h2 id="android" className={`${h2} scroll-mt-6`}>
+        The Android app (beta)
+      </h2>
+      <p className={p}>
+        The Android app is the same wallet, so everything above is true for it as well, with these differences:
+      </p>
+      <ul className="mt-3 flex list-disc flex-col gap-2 pl-6 text-[15.5px] leading-relaxed text-soft">
+        <li>
+          <strong className="text-ink">Where it is kept.</strong> The app keeps the same things in its own private folder on your phone, and your recovery phrase only encrypted with your password. The folder is left out of Android&apos;s backups. Uninstalling the app or using &quot;Reset
+          wallet&quot; deletes all of it.
+        </li>
+        <li>
+          <strong className="text-ink">Whom it contacts.</strong> The same servers as the extension, for the same reasons. The app has no analytics, no advertising and no crash reports, and it does not look for updates.
+        </li>
+        <li>
+          <strong className="text-ink">Permissions.</strong> It uses the internet, and it asks Android to keep the windows of other apps off the wallet. It has no access to your contacts, camera, microphone or location. Of your files it sees only a picture you choose yourself, for example as the logo of a token.
+        </li>
+        <li>
+          <strong className="text-ink">Clipboard.</strong> If you copy your recovery phrase, the app marks it as sensitive and empties the clipboard after 30 seconds, or some minutes later when the app is not in front. It reads the clipboard only when you paste.
+        </li>
+        <li>
+          <strong className="text-ink">Websites.</strong> The app cannot connect to websites yet, so the part about websites does not apply to it.
+        </li>
+        <li>
+          <strong className="text-ink">Others involved.</strong> The app is downloaded from GitHub, and Android shows its screens with Android System WebView, a part of the phone. Both have privacy policies of their own.
+        </li>
+      </ul>
     </main>
   );
 }

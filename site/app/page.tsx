@@ -44,9 +44,12 @@ function Nav() {
     ['Security', '#security'],
     ['Mainnet', '#mainnet'],
     ['FAQ', '#faq'],
+    ['Docs', '/docs'],
     ['dApp demo', '/demo'],
     ['Demo video', VIDEO],
   ];
+  // a tablet held upright has no room for all of them in one row
+  const onlyWide = ['Swaps', 'Mainnet', 'Demo video'];
   return (
     <header className="sticky top-0 z-30 border-b border-black/[0.07] bg-bg/85 backdrop-blur">
       <nav aria-label="Main" className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-6 px-6 sm:px-8">
@@ -54,9 +57,9 @@ function Nav() {
           <Logo size={28} />
           <span className="font-display text-lg font-bold tracking-[0.06em]">STEQ</span>
         </a>
-        <ul className="hidden flex-1 items-center gap-7 pl-6 md:flex">
+        <ul className="hidden flex-1 items-center gap-5 pl-6 whitespace-nowrap md:flex xl:gap-7">
           {links.map(([label, href]) => (
-            <li key={href}>
+            <li key={href} className={onlyWide.includes(label) ? 'hidden lg:block' : ''}>
               <a href={href} {...(href.startsWith('http') ? { target: '_blank', rel: 'noreferrer' } : {})} className="text-[15px] font-medium text-soft hover:text-ink">
                 {label}
               </a>
@@ -426,6 +429,9 @@ function Footer() {
         </a>
         <a href={`${EXPERT}/contract/${FACTORY}`} target="_blank" rel="noreferrer" className="hover:text-ink">
           Mainnet contract
+        </a>
+        <a href="/docs" className="hover:text-ink">
+          Docs
         </a>
         <a href="/privacy" className="hover:text-ink">
           Privacy

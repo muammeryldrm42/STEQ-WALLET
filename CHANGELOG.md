@@ -17,6 +17,14 @@ How the wallet protects keys and signatures, with the day each part landed. Deta
 - **18 Dec, session hardening:** auto-lock counts only what the user does, revealed recovery words sit behind the password, start blurred and hide by themselves after 60 seconds or when focus leaves, only the active account's seed is opened and kept encrypted in session memory under a non-exportable key, and seeds are overwritten on lock.
 - **19 Dec, launchpad safety:** launchpad actions are signed only when the authorization tree matches the review exactly, fee redirects are refused to accounts that cannot receive the asset, tickers of real assets are reserved and token info can never be changed after launch.
 
+## 31 December: docs on the website
+
+- **[steqwallet.vercel.app/docs](https://steqwallet.vercel.app/docs)** explains STEQ in 24 short pages: how it works, installing it, the first steps on testnet and mainnet, receiving, sending and swapping, tokens and history, accounts, bringing an existing wallet, the courier, using STEQ on websites, NFTs, the launchpad, Aquarius pools, the Android app, fees, words and password, changing the vault key, connecting a website, the contracts, what the wallet's messages mean, and a glossary.
+- The menu shows every topic with its headings, Previous and Next lead through all of them, and it fits a phone.
+- The menu on the home page has a Docs button and stays in one row on tablets.
+- The [privacy policy](https://steqwallet.vercel.app/privacy) covers the Android app too.
+- The extension, the Android app and the contracts did not change.
+
 ## 30 December: Android app (beta)
 
 - **STEQ is an Android app too.** The same screens, vault and recovery words as the extension, on mainnet and testnet: send, receive, swap, NFTs and the marketplace, the launchpad and STEQ DEX, Aquarius pools and the vault key change. Connecting to websites comes later. The APK is under [Releases](https://github.com/muammeryldrm42/STEQ-WALLET/releases), for Android 8 and later.

@@ -12,7 +12,7 @@
 
 <a href="https://youtu.be/QlAfvT8e6Pg"><img src="store/images/demo-video.jpg" width="720" alt="Watch the STEQ Wallet demo video on YouTube (5:31)"></a>
 
-🎬 **Demo video:** [youtu.be/QlAfvT8e6Pg](https://youtu.be/QlAfvT8e6Pg) · 🧩 **Install:** [Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn) · 📦 **Without the store:** [steq-wallet-0.5.43.zip](https://github.com/muammeryldrm42/STEQ-WALLET/releases/download/v0.5.43/steq-wallet-0.5.43.zip) · 📱 **Android app (beta):** [steq-wallet-android-3.apk](https://github.com/muammeryldrm42/STEQ-WALLET/releases/download/android-beta-1/steq-wallet-android-3.apk) · 🌐 **Website:** [steqwallet.vercel.app](https://steqwallet.vercel.app) · 🧪 **dApp demo:** [steqwallet.vercel.app/demo](https://steqwallet.vercel.app/demo) · 🛠 **Build it yourself:** [How to run](#-how-to-run) · 📜 **What was built when:** [CHANGELOG.md](CHANGELOG.md) · 🛡️ **Security:** [SECURITY.md](SECURITY.md)
+🎬 **Demo video:** [youtu.be/QlAfvT8e6Pg](https://youtu.be/QlAfvT8e6Pg) · 🧩 **Install:** [Chrome Web Store](https://chromewebstore.google.com/detail/coihgecnnlccfahoaheggkbjhjhmgnkn) · 📦 **Without the store:** [steq-wallet-0.5.43.zip](https://github.com/muammeryldrm42/STEQ-WALLET/releases/download/v0.5.43/steq-wallet-0.5.43.zip) · 📱 **Android app (beta):** [steq-wallet-android-3.apk](https://github.com/muammeryldrm42/STEQ-WALLET/releases/download/android-beta-1/steq-wallet-android-3.apk) · 🌐 **Website:** [steqwallet.vercel.app](https://steqwallet.vercel.app) · 📖 **Docs:** [steqwallet.vercel.app/docs](https://steqwallet.vercel.app/docs) · 🧪 **dApp demo:** [steqwallet.vercel.app/demo](https://steqwallet.vercel.app/demo) · 🛠 **Build it yourself:** [How to run](#-how-to-run) · 📜 **What was built when:** [CHANGELOG.md](CHANGELOG.md) · 🛡️ **Security:** [SECURITY.md](SECURITY.md)
 
 > 📖 **Short on purpose.** Every section says its main points first. Open **FULL DETAILS** under it for the design, the tests and the transactions.
 
@@ -1012,12 +1012,12 @@ The deployer secret is written to `.env`, which is git-ignored. See `.env.exampl
 
 ## 🌍 Website
 
-[steqwallet.vercel.app](https://steqwallet.vercel.app) describes STEQ and holds the `/demo` dApp. It has nothing to do with the wallet's keys. The code is in `site/`.
+[steqwallet.vercel.app](https://steqwallet.vercel.app) describes STEQ and holds the [`/docs`](https://steqwallet.vercel.app/docs) and the `/demo` dApp. It has nothing to do with the wallet's keys. The code is in `site/`.
 
 <details>
 <summary><b>📖 FULL DETAILS</b>: run it locally, deploy it on Vercel</summary>
 
-`site/` is the project's landing page (Next.js, static export), live at [steqwallet.vercel.app](https://steqwallet.vercel.app). It also holds the [`/demo`](https://steqwallet.vercel.app/demo) dApp and the [privacy policy](https://steqwallet.vercel.app/privacy). It has nothing to do with the wallet's keys: it only describes STEQ and links to the code and the mainnet contracts.
+`site/` is the project's landing page (Next.js, static export), live at [steqwallet.vercel.app](https://steqwallet.vercel.app). It also holds the [`/docs`](https://steqwallet.vercel.app/docs) (first steps, everyday use, safety, connecting a website, contract addresses), the [`/demo`](https://steqwallet.vercel.app/demo) dApp and the [privacy policy](https://steqwallet.vercel.app/privacy). It has nothing to do with the wallet's keys: it only describes STEQ and links to the code and the mainnet contracts.
 
 ```bash
 cd site
@@ -1116,7 +1116,7 @@ extension/          Chrome extension (Manifest V3, React, Tailwind)
 android-app/        Android app (beta): the extension's screens and wallet service in a small native shell
 scripts/            deploy, end-to-end tests (protocol, dApp), mainnet smoke tests, test-vector generator
 store/              Chrome Web Store listing text, permission justifications and images
-site/               landing page and the /demo dApp (Next.js static export); site/lib/steq-module.ts is the Wallets Kit module
+site/               landing page, the /docs and the /demo dApp (Next.js static export); site/lib/steq-module.ts is the Wallets Kit module
 wasm/               built contracts (reproducible, checked by CI)
 test-vectors/       ML-DSA-87 vectors from @noble/post-quantum
 deployments/        contract ids and transaction hashes per network
